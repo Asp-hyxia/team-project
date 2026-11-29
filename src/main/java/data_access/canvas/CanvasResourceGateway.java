@@ -6,6 +6,7 @@ import use_case.ask_page.PageGateway;
 import use_case.ask_page.PageContent;
 import use_case.ask_page.AskPageException;
 import use_case.browse_course.CourseBrowseGateway;
+import use_case.browse_course.CourseNavigation;
 import entity.Course;
 import entity.CourseResource;
 import use_case.find_resources.DiscoveryException;
@@ -80,19 +81,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         for (CourseResource.Type type : CourseResource.Type.values()) {
             String section = type == CourseResource.Type.PAGE ? "pages" : "files";
             try {
-                List<JsonNode> items = getAll("/api/v1/courses/" + courseId + "/" + section + "?per_page=100", warnings);
-                for (JsonNode item : items) {
-                    if (item.path("locked_for_user").asBoolean() || item.path("hidden_for_user").asBoolean()
-                            || (type == CourseResource.Type.PAGE && !item.path("published").asBoolean(true))) { continue; }
-                    String id = type == CourseResource.Type.PAGE ? required(item, "url")
-                            : Long.toString(positiveId(item, "id"));
-                    if (id.contains("/") || id.contains("?") || id.contains("#") || id.equals(".") || id.equals("..")) {
-                        throw new DiscoveryException(INVALID_RESPONSE);
-                    }
-                    String title = required(item, type == CourseResource.Type.PAGE ? "title" : "display_name");
-                    resources.add(new CourseResource(id, courseId, title, type,
-                            source("/courses/" + courseId + "/" + section + "/" + id)));
-                }
+                resources.addAll(readDirectory(courseId, type, warnings));
                 successfulSections++;
             }
             catch (DiscoveryException exception) {
@@ -103,6 +92,74 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         }
         if (successfulSections == 0) { throw firstFailure; }
         return new ResourceListing(resources, warnings);
+    }
+
+    private List<CourseResource> readDirectory(long courseId, CourseResource.Type type, List<String> warnings)
+            throws DiscoveryException {
+        boolean pages = type == CourseResource.Type.PAGE;
+        String path = "/courses/" + courseId + (pages ? "/pages" : "/files");
+        List<CourseResource> resources = new ArrayList<>();
+        for (JsonNode item : getAll("/api/v1" + path + "?per_page=100", warnings)) {
+            if (item.path("locked_for_user").asBoolean() || item.path("hidden_for_user").asBoolean()
+                    || (pages && !item.path("published").asBoolean(true))) { continue; }
+            String id = pages ? required(item, "url") : Long.toString(positiveId(item, "id"));
+            if (!PageContent.isValidSlug(id)) { throw new DiscoveryException(INVALID_RESPONSE); }
+            resources.add(new CourseResource(id, courseId, required(item, pages ? "title" : "display_name"), type,
+                    source(path + "/" + id)));
+        }
+        return resources;
+    }
+
+    @Override
+    public CourseNavigation.Listing listSection(long courseId, CourseNavigation.Section section)
+            throws DiscoveryException {
+        if (courseId <= 0) { throw new DiscoveryException(INVALID_INPUT); }
+        List<String> warnings = new ArrayList<>();
+        List<CourseNavigation.Entry> entries = new ArrayList<>();
+        if (section == CourseNavigation.Section.MODULES) {
+            for (JsonNode module : getAll("/api/v1/courses/" + courseId + "/modules?per_page=100", warnings)) {
+                if (module.path("published").asBoolean(true)) {
+                    entries.add(new CourseNavigation.Entry(required(module, "name"), positiveId(module, "id"), 0, null));
+                }
+            }
+        } else {
+            CourseResource.Type type = section == CourseNavigation.Section.PAGES
+                    ? CourseResource.Type.PAGE : CourseResource.Type.FILE;
+            for (CourseResource resource : readDirectory(courseId, type, warnings)) {
+                entries.add(new CourseNavigation.Entry(resource.getTitle(), 0, 0,
+                        origin.resolve(resource.getSourceUrl().getRawPath())));
+            }
+        }
+        return new CourseNavigation.Listing(entries, warnings);
+    }
+
+    @Override
+    public CourseNavigation.Listing listModuleItems(long courseId, long moduleId) throws DiscoveryException {
+        if (courseId <= 0 || moduleId <= 0) { throw new DiscoveryException(INVALID_INPUT); }
+        String course = "/courses/" + courseId;
+        List<String> warnings = new ArrayList<>();
+        List<CourseNavigation.Entry> entries = new ArrayList<>();
+        for (JsonNode item : getAll("/api/v1" + course + "/modules/" + moduleId + "/items?per_page=100", warnings)) {
+            if (!item.path("published").asBoolean(true)) { continue; }
+            String type = required(item, "type");
+            URI target = null;
+            if (!"SubHeader".equals(type) && !item.path("locked_for_user").asBoolean()) {
+                String path = course + "/modules/items/" + positiveId(item, "id");
+                String slug = item.path("page_url").asText("");
+                if ("Page".equals(type) && PageContent.isValidSlug(slug)) { path = course + "/pages/" + slug; }
+                if ("File".equals(type) && item.path("content_id").asLong() > 0) {
+                    path = course + "/files/" + item.path("content_id").asLong();
+                }
+                try {
+                    target = new URI(origin.getScheme(), origin.getAuthority(), path, null, null);
+                } catch (URISyntaxException exception) {
+                    throw new DiscoveryException(INVALID_RESPONSE);
+                }
+            }
+            entries.add(new CourseNavigation.Entry(required(item, "title"), 0,
+                    Math.max(0, Math.min(20, item.path("indent").asInt())), target));
+        }
+        return new CourseNavigation.Listing(entries, warnings);
     }
     @Override
     public PageContent readPage(long courseId, String slug) throws AskPageException {

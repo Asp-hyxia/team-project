@@ -8,6 +8,8 @@ import use_case.find_resources.DiscoveryException;
 public interface CourseBrowseGateway {
     Home readHome(long courseId) throws DiscoveryException;
     PageContent readCoursePage(long courseId, String slug) throws DiscoveryException;
+    CourseNavigation.Listing listSection(long courseId, CourseNavigation.Section section) throws DiscoveryException;
+    CourseNavigation.Listing listModuleItems(long courseId, long moduleId) throws DiscoveryException;
 
     final class Home {
         private final Course course;

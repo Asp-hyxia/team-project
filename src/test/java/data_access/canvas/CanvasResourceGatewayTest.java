@@ -3,6 +3,7 @@ package data_access.canvas;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.*;
 import use_case.find_resources.*;
+import use_case.browse_course.CourseNavigation.Section;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -37,6 +38,20 @@ class CanvasResourceGatewayTest {
                 body = "{\"id\":2,\"name\":\"Lectures\",\"default_view\":\"modules\"}";
             }
             else if (path.equals("/api/v1/courses/1/front_page")) { body = singlePage; status = frontStatus; }
+            else if (path.endsWith("/modules")) {
+                body = "[{\"id\":29,\"name\":\"Start Here\"},{\"id\":3,\"name\":\"Week One\"},"
+                        + "{\"id\":9,\"name\":\"Draft\",\"published\":false}]";
+            }
+            else if (path.endsWith("/modules/29/items")) {
+                if (exchange.getRequestURI().getQuery().equals("page=2")) {
+                    body = "[{\"id\":10,\"title\":\"Syllabus\",\"type\":\"File\",\"content_id\":21}]";
+                } else {
+                    String link = "http://127.0.0.1:" + server.getAddress().getPort() + path + "?page=2";
+                    exchange.getResponseHeaders().add("Link", "<" + link + ">; rel=\"next\"");
+                    body = "[{\"type\":\"SubHeader\",\"title\":\"Readings\"},"
+                        + "{\"id\":14,\"title\":\"Timeline\",\"type\":\"Page\",\"page_url\":\"timeline\",\"indent\":1}]";
+                }
+            }
             else if (path.endsWith("favorites/courses")) {
                 body = "[{\"id\":1,\"name\":\"Design\",\"course_code\":\"CSC207\",\"workflow_state\":\"available\"},"
                         + "{\"id\":2,\"name\":\"Inactive\",\"workflow_state\":\"available\"}]";
@@ -56,6 +71,45 @@ class CanvasResourceGatewayTest {
         server.start(); gateway = new CanvasResourceGateway(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "test-canvas-only");
     }
     @AfterEach void stop() { server.stop(0); }
+
+    @Test void findsModulesWithoutItemsAndPreservesOrderAcrossItemPages() throws Exception {
+        var modules = gateway.listSection(2, Section.MODULES);
+        assertEquals(1, calls.get());
+        assertEquals("Start Here", modules.entries.get(0).title);
+        assertEquals("Week One", modules.entries.get(1).title);
+        assertEquals(2, modules.entries.size());
+        var items = gateway.listModuleItems(2, 29);
+        assertEquals(3, calls.get());
+        assertNull(items.entries.get(0).source);
+        assertEquals(1, items.entries.get(1).indent);
+        assertEquals("/courses/2/pages/timeline", items.entries.get(1).source.getPath());
+        assertEquals("/courses/2/files/21", items.entries.get(2).source.getPath());
+    }
+
+    @Test void browsingDirectoriesIsIndependentOfFavoritesAndReportsDeniedSeparatelyFromEmpty() throws Exception {
+        pages = "[]";
+        filesStatus = 403;
+        assertTrue(gateway.listSection(2, Section.PAGES).entries.isEmpty());
+        assertEquals(DiscoveryException.Code.PERMISSION_DENIED,
+                assertThrows(DiscoveryException.class, () -> gateway.listSection(2, Section.FILES)).getCode());
+        assertEquals(2, calls.get());
+    }
+
+    @Test void reopeningRemembersOnlyTheVerifiedCanonicalCourseLink() throws Exception {
+        URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        List<String> saved = new java.util.ArrayList<>();
+        var browser = new use_case.browse_course.BrowseCourseInteractor(gateway, origin,
+                new use_case.browse_course.RecentCourses() {
+                    @Override public List<String> list() { return List.copyOf(saved); }
+                    @Override public void remember(URI course) {
+                        if (!saved.contains(course.toString())) { saved.add(course.toString()); }
+                    }
+                });
+        String link = origin.resolve("/courses/2").toString();
+        browser.open(link + "?extra=ignored");
+        assertEquals(List.of(link), browser.recentCourses());
+        assertEquals(2, browser.open(browser.recentCourses().get(0)).course().getId());
+    }
 
     @Test void opensWikiHomeAndOnlyFollowsSameCourseCanvasPages() throws Exception {
         URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());

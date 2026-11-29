@@ -2,6 +2,7 @@ package app;
 
 import data_access.UnconfiguredAgentGateway;
 import data_access.canvas.CanvasResourceGateway;
+import data_access.canvas.LocalRecentCourses;
 import data_access.gemini.GeminiAgentGateway;
 import data_access.mcp.HttpMcpToolGateway;
 import data_access.mcp.McpPageGateway;
@@ -35,7 +36,7 @@ public final class Main {
             if (mcpUrl == null || mcpUrl.isBlank()) {
                 URI canvasOrigin = URI.create(required("CANVAS_ORIGIN"));
                 CanvasResourceGateway canvas = new CanvasResourceGateway(canvasOrigin, required("CANVAS_TOKEN"));
-                browser = new BrowseCourseInteractor(canvas, canvasOrigin);
+                browser = new BrowseCourseInteractor(canvas, canvasOrigin, new LocalRecentCourses(canvasOrigin));
                 mcpToken = UUID.randomUUID().toString();
                 localServer = new CanvasMcpServer(canvas, mcpToken);
                 endpoint = localServer.getEndpoint();
