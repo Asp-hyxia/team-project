@@ -18,6 +18,7 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import use_case.ask_page.AgentGateway;
+import use_case.browse_course.BrowseCourseInteractor;
 
 /** Launch with Canvas origin/token or an existing compatible MCP endpoint/token. */
 public final class Main {
@@ -30,14 +31,19 @@ public final class Main {
             String mcpUrl = System.getenv("MCP_URL");
             String mcpToken = System.getenv("MCP_TOKEN");
             URI endpoint;
+            BrowseCourseInteractor browser;
             if (mcpUrl == null || mcpUrl.isBlank()) {
-                CanvasResourceGateway canvas = new CanvasResourceGateway(
-                        URI.create(required("CANVAS_ORIGIN")), required("CANVAS_TOKEN"));
+                URI canvasOrigin = URI.create(required("CANVAS_ORIGIN"));
+                CanvasResourceGateway canvas = new CanvasResourceGateway(canvasOrigin, required("CANVAS_TOKEN"));
+                browser = new BrowseCourseInteractor(canvas, canvasOrigin);
                 mcpToken = UUID.randomUUID().toString();
                 localServer = new CanvasMcpServer(canvas, mcpToken);
                 endpoint = localServer.getEndpoint();
             }
-            else { endpoint = URI.create(mcpUrl); }
+            else {
+                endpoint = URI.create(mcpUrl);
+                browser = null;
+            }
             HttpMcpToolGateway tools = new HttpMcpToolGateway(endpoint, mcpToken,
                     Set.of("list_courses", "list_resources", "read_page"));
             AgentGateway agent = System.getenv("GEMINI_API_KEY") == null || System.getenv("GEMINI_API_KEY").isBlank()
@@ -45,7 +51,8 @@ public final class Main {
             CanvasMcpServer server = localServer;
             SwingUtilities.invokeLater(() -> {
                 JFrame frame = new JFrame("Canvas Academic Assistant");
-                frame.setContentPane(AppBuilder.build(new McpResourceGateway(tools), new McpPageGateway(tools), agent, worker));
+                frame.setContentPane(AppBuilder.build(new McpResourceGateway(tools),
+                        new McpPageGateway(tools), agent, worker, browser));
                 frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
                 frame.addWindowListener(new WindowAdapter() {
                     @Override public void windowClosed(WindowEvent event) {

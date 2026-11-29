@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import use_case.ask_page.PageGateway;
 import use_case.ask_page.PageContent;
 import use_case.ask_page.AskPageException;
+import use_case.browse_course.CourseBrowseGateway;
 import entity.Course;
 import entity.CourseResource;
 import use_case.find_resources.DiscoveryException;
@@ -26,7 +27,7 @@ import java.util.regex.Pattern;
 import static use_case.find_resources.DiscoveryException.Code.*;
 
 /** Canvas GET-only adapter. Tokens never leave the configured origin or enter output DTOs. */
-public final class CanvasResourceGateway implements ResourceGateway, PageGateway {
+public final class CanvasResourceGateway implements ResourceGateway, PageGateway, CourseBrowseGateway {
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
     private static final int MAX_PAGES = 20;
     private final URI origin;
@@ -112,45 +113,86 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             if (listCourses().stream().noneMatch(course -> course.getId() == courseId)) {
                 throw new AskPageException(AskPageException.Code.PERMISSION_DENIED);
             }
-            URI endpoint = new URI(origin.getScheme(), origin.getAuthority(),
-                    "/api/v1/courses/" + courseId + "/pages/" + slug, null, null);
+        }
+        catch (DiscoveryException exception) {
+            throw new AskPageException(exception.getCode() == PERMISSION_DENIED
+                    ? AskPageException.Code.PERMISSION_DENIED : AskPageException.Code.PAGE_UNAVAILABLE);
+        }
+        try {
+            return readCoursePage(courseId, slug);
+        }
+        catch (DiscoveryException exception) {
+            AskPageException.Code code;
+            switch (exception.getCode()) {
+                case PERMISSION_DENIED: code = AskPageException.Code.PERMISSION_DENIED; break;
+                case INVALID_RESPONSE: code = AskPageException.Code.INVALID_RESPONSE; break;
+                default: code = AskPageException.Code.PAGE_UNAVAILABLE;
+            }
+            throw new AskPageException(code);
+        }
+    }
+
+    @Override
+    public Home readHome(long courseId) throws DiscoveryException {
+        if (courseId <= 0) { throw new DiscoveryException(INVALID_INPUT); }
+        String path = "/courses/" + courseId;
+        JsonNode item = getObject("/api/v1" + path);
+        if (positiveId(item, "id") != courseId) { throw new DiscoveryException(INVALID_RESPONSE); }
+        Course course = new Course(courseId, required(item, "name"), item.path("course_code").asText(""));
+        String defaultView = item.path("default_view").asText("");
+        PageContent front = null;
+        DiscoveryException.Code frontPageFailure = null;
+        if ("wiki".equals(defaultView)) {
+            try {
+                front = readPageObject(courseId, getObject("/api/v1" + path + "/front_page"), null);
+            }
+            catch (DiscoveryException exception) {
+                frontPageFailure = exception.getCode();
+            }
+        }
+        return new Home(course, defaultView, origin.resolve(path), front, frontPageFailure);
+    }
+
+    @Override
+    public PageContent readCoursePage(long courseId, String slug) throws DiscoveryException {
+        if (courseId <= 0 || !PageContent.isValidSlug(slug)) { throw new DiscoveryException(INVALID_INPUT); }
+        return readPageObject(courseId, getObject("/api/v1/courses/" + courseId + "/pages/" + slug), slug);
+    }
+
+    private PageContent readPageObject(long courseId, JsonNode page, String expectedSlug) throws DiscoveryException {
+        if (page.path("locked_for_user").asBoolean() || !page.path("published").asBoolean(true)) {
+            throw new DiscoveryException(PERMISSION_DENIED);
+        }
+        String slug = required(page, "url");
+        if (!PageContent.isValidSlug(slug) || (expectedSlug != null && !expectedSlug.equals(slug))) {
+            throw new DiscoveryException(INVALID_RESPONSE);
+        }
+        return new PageContent(courseId, slug, required(page, "title"), required(page, "body"),
+                source("/courses/" + courseId + "/pages/" + slug));
+    }
+
+    private JsonNode getObject(String path) throws DiscoveryException {
+        try {
+            URI endpoint = new URI(origin.getScheme(), origin.getAuthority(), path, null, null);
             HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(20))
                     .header("Authorization", "Bearer " + token).header("Accept", "application/json").GET().build();
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() == 401 || response.statusCode() == 403) {
-                throw new AskPageException(AskPageException.Code.PERMISSION_DENIED);
-            }
-            if (response.statusCode() != 200) {
-                throw new AskPageException(AskPageException.Code.PAGE_UNAVAILABLE);
-            }
-            JsonNode page = json.readTree(response.body());
-            if (page == null || !page.isObject() || !slug.equals(page.path("url").asText())) {
-                throw new AskPageException(AskPageException.Code.INVALID_RESPONSE);
-            }
-            if (page.path("locked_for_user").asBoolean() || !page.path("published").asBoolean(true)) {
-                throw new AskPageException(AskPageException.Code.PERMISSION_DENIED);
-            }
-            if (!page.path("title").isTextual() || !page.path("body").isTextual()
-                    || page.path("title").asText().isBlank() || page.path("body").asText().isBlank()) {
-                throw new AskPageException(AskPageException.Code.INVALID_RESPONSE);
-            }
-            return new PageContent(courseId, slug, page.path("title").asText(), page.path("body").asText(),
-                    source("/courses/" + courseId + "/pages/" + slug));
-        }
-        catch (DiscoveryException exception) {
-            AskPageException.Code code = exception.getCode() == PERMISSION_DENIED
-                    ? AskPageException.Code.PERMISSION_DENIED : AskPageException.Code.PAGE_UNAVAILABLE;
-            throw new AskPageException(code);
+            int status = response.statusCode();
+            if (status == 401 || status == 403) { throw new DiscoveryException(PERMISSION_DENIED); }
+            if (status != 200) { throw new DiscoveryException(UNAVAILABLE); }
+            JsonNode item = json.readTree(response.body());
+            if (item == null || !item.isObject()) { throw new DiscoveryException(INVALID_RESPONSE); }
+            return item;
         }
         catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new AskPageException(AskPageException.Code.PAGE_UNAVAILABLE);
+            throw new DiscoveryException(DISCONNECTED);
         }
-        catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
-            throw new AskPageException(AskPageException.Code.INVALID_RESPONSE);
+        catch (com.fasterxml.jackson.core.JsonProcessingException | URISyntaxException exception) {
+            throw new DiscoveryException(INVALID_RESPONSE);
         }
-        catch (IOException | URISyntaxException exception) {
-            throw new AskPageException(AskPageException.Code.PAGE_UNAVAILABLE);
+        catch (IOException exception) {
+            throw new DiscoveryException(DISCONNECTED);
         }
     }
 

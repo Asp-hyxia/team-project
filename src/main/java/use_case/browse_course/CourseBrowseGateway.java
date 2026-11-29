@@ -1,0 +1,34 @@
+package use_case.browse_course;
+
+import entity.Course;
+import java.net.URI;
+import use_case.ask_page.PageContent;
+import use_case.find_resources.DiscoveryException;
+
+public interface CourseBrowseGateway {
+    Home readHome(long courseId) throws DiscoveryException;
+    PageContent readCoursePage(long courseId, String slug) throws DiscoveryException;
+
+    final class Home {
+        private final Course course;
+        private final String defaultView;
+        private final URI source;
+        private final PageContent frontPage;
+        private final DiscoveryException.Code frontPageFailure;
+
+        public Home(Course course, String defaultView, URI source, PageContent frontPage,
+                    DiscoveryException.Code frontPageFailure) {
+            this.course = course;
+            this.defaultView = defaultView;
+            this.source = source;
+            this.frontPage = frontPage;
+            this.frontPageFailure = frontPageFailure;
+        }
+
+        public Course course() { return course; }
+        public String defaultView() { return defaultView; }
+        public URI source() { return source; }
+        public PageContent frontPage() { return frontPage; }
+        public DiscoveryException.Code frontPageFailure() { return frontPageFailure; }
+    }
+}

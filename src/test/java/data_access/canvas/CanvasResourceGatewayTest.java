@@ -18,6 +18,7 @@ class CanvasResourceGatewayTest {
     private int filesStatus = 200;
     private String singlePage = "{\"url\":\"timeline\",\"title\":\"Timeline\",\"body\":\"<p>Due Friday.</p>\",\"published\":true}";
     private int singleStatus = 200;
+    private int frontStatus = 200;
     private String next;
     private final AtomicInteger calls = new AtomicInteger();
     @BeforeEach void start() throws Exception {
@@ -29,6 +30,13 @@ class CanvasResourceGatewayTest {
             String path = exchange.getRequestURI().getPath();
             int status = 200; String body;
             if (path.equals("/api/v1/courses")) { body = "[{\"id\":1}]"; }
+            else if (path.equals("/api/v1/courses/1")) {
+                body = "{\"id\":1,\"name\":\"Design\",\"default_view\":\"wiki\"}";
+            }
+            else if (path.equals("/api/v1/courses/2")) {
+                body = "{\"id\":2,\"name\":\"Lectures\",\"default_view\":\"modules\"}";
+            }
+            else if (path.equals("/api/v1/courses/1/front_page")) { body = singlePage; status = frontStatus; }
             else if (path.endsWith("favorites/courses")) {
                 body = "[{\"id\":1,\"name\":\"Design\",\"course_code\":\"CSC207\",\"workflow_state\":\"available\"},"
                         + "{\"id\":2,\"name\":\"Inactive\",\"workflow_state\":\"available\"}]";
@@ -48,6 +56,28 @@ class CanvasResourceGatewayTest {
         server.start(); gateway = new CanvasResourceGateway(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "test-canvas-only");
     }
     @AfterEach void stop() { server.stop(0); }
+
+    @Test void opensWikiHomeAndOnlyFollowsSameCourseCanvasPages() throws Exception {
+        URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+        var browser = new use_case.browse_course.BrowseCourseInteractor(gateway, origin);
+        var home = browser.open(origin.resolve("/courses/1").toString());
+        assertEquals("Design", home.course().getName());
+        assertEquals("Timeline", home.frontPage().title);
+        assertEquals(home.frontPage().text, browser.follow(1, origin.resolve("/courses/1/pages/timeline")).text);
+        assertThrows(DiscoveryException.class, () -> browser.follow(1, origin.resolve("/courses/2/pages/timeline")));
+        assertThrows(DiscoveryException.class, () -> browser.open("https://other.invalid/courses/1"));
+        assertEquals(3, calls.get());
+    }
+
+    @Test void inaccessibleHomeKeepsCourseLinkAndModulesSkipFrontPage() throws Exception {
+        frontStatus = 403;
+        var home = gateway.readHome(1);
+        assertNull(home.frontPage());
+        assertEquals("/courses/1", home.source().getPath());
+        assertEquals(DiscoveryException.Code.PERMISSION_DENIED, home.frontPageFailure());
+        assertEquals("modules", gateway.readHome(2).defaultView());
+        assertEquals(3, calls.get());
+    }
     @Test void currentScopeAndCanonicalSourcesExcludeSignedUrls() throws Exception {
         assertEquals(1, gateway.listCourses().size());
         ResourceListing result = gateway.listResources(1);
