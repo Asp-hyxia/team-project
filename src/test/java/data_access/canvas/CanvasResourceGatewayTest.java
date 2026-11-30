@@ -6,9 +6,15 @@ import use_case.find_resources.*;
 import use_case.browse_course.CourseNavigation.Section;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
+import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.DeadlineReadException;
+import use_case.summarize_announcements.AnnouncementGateway;
+import use_case.summarize_announcements.SummarizeAnnouncementsException;
 
 class CanvasResourceGatewayTest {
     private HttpServer server;
@@ -20,6 +26,9 @@ class CanvasResourceGatewayTest {
     private String singlePage = "{\"url\":\"timeline\",\"title\":\"Timeline\",\"body\":\"<p>Due Friday.</p>\",\"published\":true}";
     private int singleStatus = 200;
     private int frontStatus = 200;
+    private int announcementsStatus = 200;
+    private int assignmentsStatus = 200;
+    private String announcementContext = "course_1";
     private String next;
     private final AtomicInteger calls = new AtomicInteger();
     @BeforeEach void start() throws Exception {
@@ -31,6 +40,24 @@ class CanvasResourceGatewayTest {
             String path = exchange.getRequestURI().getPath();
             int status = 200; String body;
             if (path.equals("/api/v1/courses")) { body = "[{\"id\":1}]"; }
+            else if (path.equals("/api/v1/announcements")) {
+                String query = exchange.getRequestURI().getQuery();
+                assertTrue(query.contains("context_codes[]=course_1"));
+                assertTrue(query.contains("active_only=true"));
+                body = "[{\"id\":71,\"context_code\":\"" + announcementContext + "\","
+                        + "\"posted_at\":\"2026-11-30T04:59:00Z\",\"title\":\"Course update\",\"message\":\"<p>Notes</p>\"},"
+                        + "{\"id\":72,\"context_code\":\"course_1\",\"posted_at\":\"2026-11-30T05:00:00Z\","
+                        + "\"title\":\"Next day\",\"message\":\"Tomorrow\"}]";
+                status = announcementsStatus;
+            }
+            else if (path.equals("/api/v1/courses/1/assignments")) {
+                assertTrue(exchange.getRequestURI().getQuery().contains("override_assignment_dates=true"));
+                body = "[{\"id\":31,\"course_id\":1,\"name\":\"Second\",\"due_at\":\"2026-12-08T15:00:00Z\"},"
+                        + "{\"id\":32,\"course_id\":1,\"name\":\"First\",\"due_at\":\"2026-12-01T10:00:00-05:00\"},"
+                        + "{\"id\":33,\"course_id\":1,\"name\":\"Undated\",\"due_at\":null},"
+                        + "{\"id\":34,\"course_id\":1,\"name\":\"Draft\",\"due_at\":\"2026-11-20T10:00:00Z\",\"published\":false}]";
+                status = assignmentsStatus;
+            }
             else if (path.equals("/api/v1/courses/1")) {
                 body = "{\"id\":1,\"name\":\"Design\",\"default_view\":\"wiki\"}";
             }
@@ -38,6 +65,11 @@ class CanvasResourceGatewayTest {
                 body = "{\"id\":2,\"name\":\"Lectures\",\"default_view\":\"modules\"}";
             }
             else if (path.equals("/api/v1/courses/1/front_page")) { body = singlePage; status = frontStatus; }
+            else if (path.endsWith("/tabs")) {
+                body = "[{\"id\":\"home\",\"label\":\"Home\",\"html_url\":\"/courses/1\"},"
+                        + "{\"id\":\"files\",\"label\":\"Files\",\"html_url\":\"/courses/1/files\",\"hidden\":true},"
+                        + "{\"id\":\"syllabus\",\"label\":\"Syllabus\",\"html_url\":\"/courses/1/assignments/syllabus\"}]";
+            }
             else if (path.endsWith("/modules")) {
                 body = "[{\"id\":29,\"name\":\"Start Here\"},{\"id\":3,\"name\":\"Week One\"},"
                         + "{\"id\":9,\"name\":\"Draft\",\"published\":false}]";
@@ -71,6 +103,45 @@ class CanvasResourceGatewayTest {
         server.start(); gateway = new CanvasResourceGateway(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "test-canvas-only");
     }
     @AfterEach void stop() { server.stop(0); }
+
+    @Test void announcementsUseRanContractAndIncludeTheEntireTorontoEndDate() throws Exception {
+        AnnouncementGateway announcements = gateway;
+        LocalDate date = LocalDate.of(2026, 11, 29);
+        var result = announcements.listAnnouncements(1, date, date);
+        assertEquals(1, result.size());
+        assertEquals("Course update", result.get(0).getTitle());
+        assertEquals("<p>Notes</p>", result.get(0).getContent());
+        assertEquals("/courses/1/discussion_topics/71", result.get(0).getSourceUrl().getPath());
+
+        announcementContext = "course_2";
+        assertEquals(SummarizeAnnouncementsException.Code.INVALID_RESPONSE,
+                assertThrows(SummarizeAnnouncementsException.class,
+                        () -> announcements.listAnnouncements(1, date, date)).getCode());
+        announcementsStatus = 403;
+        assertEquals(SummarizeAnnouncementsException.Code.PERMISSION_DENIED,
+                assertThrows(SummarizeAnnouncementsException.class,
+                        () -> announcements.listAnnouncements(1, date, date)).getCode());
+    }
+
+    @Test void assignmentDeadlineContractReturnsSortedPublishedDatedItems() throws Exception {
+        DeadlineGateway assignments = gateway;
+        var result = assignments.listAssignmentDeadlines(1);
+        assertEquals(2, result.size());
+        assertEquals(32L, result.get(0).getId());
+        assertEquals(Instant.parse("2026-12-01T15:00:00Z"), result.get(0).getDueAt());
+        assertEquals("/courses/1/assignments/32", result.get(0).getSourceUrl().getPath());
+
+        assignmentsStatus = 403;
+        assertEquals(DeadlineReadException.Code.PERMISSION_DENIED, assertThrows(DeadlineReadException.class,
+                () -> assignments.listAssignmentDeadlines(1)).getCode());
+    }
+
+    @Test void courseNavigationKeepsVisibleTabsAndTheirCanvasLinks() throws Exception {
+        var tabs = gateway.readHome(1).tabs();
+        assertEquals(List.of("Home", "Syllabus"), tabs.stream().map(tab -> tab.title)
+                .collect(java.util.stream.Collectors.toList()));
+        assertEquals("/courses/1/assignments/syllabus", tabs.get(1).source.getPath());
+    }
 
     @Test void findsModulesWithoutItemsAndPreservesOrderAcrossItemPages() throws Exception {
         var modules = gateway.listSection(2, Section.MODULES);
@@ -120,7 +191,7 @@ class CanvasResourceGatewayTest {
         assertEquals(home.frontPage().text, browser.follow(1, origin.resolve("/courses/1/pages/timeline")).text);
         assertThrows(DiscoveryException.class, () -> browser.follow(1, origin.resolve("/courses/2/pages/timeline")));
         assertThrows(DiscoveryException.class, () -> browser.open("https://other.invalid/courses/1"));
-        assertEquals(3, calls.get());
+        assertEquals(4, calls.get());
     }
 
     @Test void inaccessibleHomeKeepsCourseLinkAndModulesSkipFrontPage() throws Exception {
@@ -130,7 +201,7 @@ class CanvasResourceGatewayTest {
         assertEquals("/courses/1", home.source().getPath());
         assertEquals(DiscoveryException.Code.PERMISSION_DENIED, home.frontPageFailure());
         assertEquals("modules", gateway.readHome(2).defaultView());
-        assertEquals(3, calls.get());
+        assertEquals(8, calls.get());
     }
     @Test void currentScopeAndCanonicalSourcesExcludeSignedUrls() throws Exception {
         assertEquals(1, gateway.listCourses().size());

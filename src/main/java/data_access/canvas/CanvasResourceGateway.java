@@ -9,32 +9,50 @@ import use_case.browse_course.CourseBrowseGateway;
 import use_case.browse_course.CourseNavigation;
 import entity.Course;
 import entity.CourseResource;
+import entity.AcademicDeadline;
+import entity.Announcement;
+import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.DeadlineReadException;
+import use_case.summarize_announcements.AnnouncementGateway;
+import use_case.summarize_announcements.SummarizeAnnouncementsException;
 import use_case.find_resources.DiscoveryException;
 import use_case.find_resources.ResourceGateway;
 import use_case.find_resources.ResourceListing;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
 import static use_case.find_resources.DiscoveryException.Code.*;
 
 /** Canvas GET-only adapter. Tokens never leave the configured origin or enter output DTOs. */
-public final class CanvasResourceGateway implements ResourceGateway, PageGateway, CourseBrowseGateway {
+public final class CanvasResourceGateway implements ResourceGateway, PageGateway, CourseBrowseGateway,
+        AnnouncementGateway, DeadlineGateway {
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
     private static final int MAX_PAGES = 20;
+    private static final int MAX_PDF_BYTES = 4 * 1024 * 1024;
+    private static final ZoneId ANNOUNCEMENT_ZONE = ZoneId.of("America/Toronto");
     private final URI origin;
     private final String token;
     private final HttpClient client;
     private final ObjectMapper json = new ObjectMapper();
+    private final Map<Long, Map<String, PageContent>> visited = new ConcurrentHashMap<>();
 
     public CanvasResourceGateway(URI origin, String token) {
         this(origin, token, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -78,7 +96,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         List<String> warnings = new ArrayList<>();
         int successfulSections = 0;
         DiscoveryException firstFailure = null;
-        for (CourseResource.Type type : CourseResource.Type.values()) {
+        for (CourseResource.Type type : List.of(CourseResource.Type.PAGE, CourseResource.Type.FILE)) {
             String section = type == CourseResource.Type.PAGE ? "pages" : "files";
             try {
                 resources.addAll(readDirectory(courseId, type, warnings));
@@ -193,8 +211,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
     public Home readHome(long courseId) throws DiscoveryException {
         if (courseId <= 0) { throw new DiscoveryException(INVALID_INPUT); }
         String path = "/courses/" + courseId;
-        JsonNode item = getObject("/api/v1" + path);
-        if (positiveId(item, "id") != courseId) { throw new DiscoveryException(INVALID_RESPONSE); }
+        JsonNode item = courseMetadata(courseId);
         Course course = new Course(courseId, required(item, "name"), item.path("course_code").asText(""));
         String defaultView = item.path("default_view").asText("");
         PageContent front = null;
@@ -207,13 +224,254 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
                 frontPageFailure = exception.getCode();
             }
         }
-        return new Home(course, defaultView, origin.resolve(path), front, frontPageFailure);
+        List<String> warnings = new ArrayList<>();
+        List<CourseNavigation.Tab> tabs;
+        try {
+            tabs = readTabs(courseId, warnings);
+        } catch (DiscoveryException exception) {
+            tabs = List.of();
+            warnings.add("Canvas course navigation could not be loaded. Reopen the course to retry.");
+        }
+        if (front == null && !"modules".equals(defaultView)) {
+            tabs = fallbackTabs(courseId, tabs);
+        }
+        return new Home(course, defaultView, origin.resolve(path), front, frontPageFailure, tabs,
+                String.join(" ", warnings));
+    }
+
+    private List<CourseNavigation.Tab> fallbackTabs(long courseId, List<CourseNavigation.Tab> current) {
+        List<CourseNavigation.Tab> tabs = new ArrayList<>(current);
+        for (CourseNavigation.Section section : CourseNavigation.Section.values()) {
+            if (tabs.stream().anyMatch(tab -> tab.section == section)) { continue; }
+            try {
+                if (!listSection(courseId, section).entries.isEmpty()) {
+                    String id = section.name().toLowerCase(java.util.Locale.ROOT);
+                    String title = Character.toUpperCase(id.charAt(0)) + id.substring(1);
+                    tabs.add(new CourseNavigation.Tab(id, title, section,
+                            origin.resolve("/courses/" + courseId + "/" + id)));
+                }
+            } catch (DiscoveryException ignored) {
+                // A fallback section appears only when Canvas confirms it contains visible items.
+            }
+        }
+        return tabs;
+    }
+
+    private List<CourseNavigation.Tab> readTabs(long courseId, List<String> warnings) throws DiscoveryException {
+        List<CourseNavigation.Tab> tabs = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (JsonNode item : getAll("/api/v1/courses/" + courseId + "/tabs?per_page=100", warnings)) {
+            String visibility = item.path("visibility").asText("");
+            if (item.path("hidden").asBoolean() || "none".equals(visibility) || "admins".equals(visibility)) {
+                continue;
+            }
+            String id = required(item, "id");
+            if (!seen.add(id)) { continue; }
+            String title = required(item, "label");
+            String url = required(item, "html_url");
+            URI target;
+            try {
+                target = origin.resolve(url);
+            } catch (IllegalArgumentException exception) {
+                warnings.add("A Canvas navigation link could not be read.");
+                continue;
+            }
+            boolean https = "https".equalsIgnoreCase(target.getScheme());
+            boolean local = origin.getAuthority().equals(target.getAuthority())
+                    && origin.getScheme().equals(target.getScheme());
+            if (!(https || local) || target.getHost() == null || target.getUserInfo() != null) { continue; }
+            CourseNavigation.Section section = null;
+            if (local) {
+                switch (id) {
+                    case "modules": section = CourseNavigation.Section.MODULES; break;
+                    case "wiki":
+                    case "pages": section = CourseNavigation.Section.PAGES; break;
+                    case "files": section = CourseNavigation.Section.FILES; break;
+                    default: break;
+                }
+            }
+            tabs.add(new CourseNavigation.Tab(id, title, section, target));
+        }
+        return tabs;
+    }
+
+    void verifyCourseAccess(long courseId) throws DiscoveryException { courseMetadata(courseId); }
+
+    @Override
+    public List<Announcement> listAnnouncements(long courseId, LocalDate startDate, LocalDate endDate)
+            throws SummarizeAnnouncementsException {
+        if (courseId <= 0 || startDate == null || endDate == null || endDate.isBefore(startDate)) {
+            throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_INPUT);
+        }
+        Instant start;
+        Instant end;
+        try {
+            start = startDate.atStartOfDay(ANNOUNCEMENT_ZONE).toInstant();
+            end = endDate.plusDays(1).atStartOfDay(ANNOUNCEMENT_ZONE).toInstant();
+        } catch (DateTimeException exception) {
+            throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_INPUT);
+        }
+        try {
+            String name = required(courseMetadata(courseId), "name");
+            String context = "course_" + courseId;
+            String path = "/api/v1/announcements?context_codes%5B%5D=" + context
+                    + "&active_only=true&start_date=" + start + "&end_date=" + end + "&per_page=100";
+            List<Announcement> announcements = new ArrayList<>();
+            Set<Long> seen = new HashSet<>();
+            for (JsonNode item : completeAcademicList(path)) {
+                if (!context.equals(required(item, "context_code"))) { throw new DiscoveryException(INVALID_RESPONSE); }
+                Instant posted = timestamp(item, "posted_at");
+                if (posted.isBefore(start) || !posted.isBefore(end)) { continue; }
+                long id = positiveId(item, "id");
+                if (seen.add(id)) {
+                    announcements.add(new Announcement(Long.toString(id), courseId, name, posted,
+                            required(item, "title"), required(item, "message"),
+                            source("/courses/" + courseId + "/discussion_topics/" + id)));
+                }
+            }
+            announcements.sort(Comparator.comparing(Announcement::getTime).reversed());
+            return List.copyOf(announcements);
+        } catch (DiscoveryException failure) {
+            switch (failure.getCode()) {
+                case PERMISSION_DENIED:
+                    throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.PERMISSION_DENIED);
+                case INVALID_RESPONSE:
+                    throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
+                default:
+                    throw new SummarizeAnnouncementsException(
+                            SummarizeAnnouncementsException.Code.ANNOUNCEMENTS_UNAVAILABLE);
+            }
+        }
+    }
+
+    @Override
+    public List<AcademicDeadline> listAssignmentDeadlines(long courseId) throws DeadlineReadException {
+        if (courseId <= 0) { throw new DeadlineReadException(DeadlineReadException.Code.INVALID_INPUT); }
+        try {
+            verifyCourseAccess(courseId);
+            String path = "/courses/" + courseId + "/assignments";
+            List<AcademicDeadline> deadlines = new ArrayList<>();
+            Set<Long> seen = new HashSet<>();
+            for (JsonNode item : completeAcademicList("/api/v1" + path + "?override_assignment_dates=true&per_page=100")) {
+                if (positiveId(item, "course_id") != courseId) { throw new DiscoveryException(INVALID_RESPONSE); }
+                if (!item.path("published").asBoolean(true) || !item.hasNonNull("due_at")) { continue; }
+                long id = positiveId(item, "id");
+                if (seen.add(id)) {
+                    deadlines.add(new AcademicDeadline(id, courseId, required(item, "name"),
+                            timestamp(item, "due_at"), source(path + "/" + id)));
+                }
+            }
+            deadlines.sort(Comparator.comparing(AcademicDeadline::getDueAt).thenComparingLong(AcademicDeadline::getId));
+            return List.copyOf(deadlines);
+        } catch (DiscoveryException failure) {
+            switch (failure.getCode()) {
+                case PERMISSION_DENIED: throw new DeadlineReadException(DeadlineReadException.Code.PERMISSION_DENIED);
+                case INVALID_RESPONSE: throw new DeadlineReadException(DeadlineReadException.Code.INVALID_RESPONSE);
+                default: throw new DeadlineReadException(DeadlineReadException.Code.ASSIGNMENTS_UNAVAILABLE);
+            }
+        }
+    }
+
+    private List<JsonNode> completeAcademicList(String path) throws DiscoveryException {
+        List<String> warnings = new ArrayList<>();
+        List<JsonNode> items = getAll(path, warnings);
+        if (!warnings.isEmpty()) { throw new DiscoveryException(UNAVAILABLE); }
+        return items;
+    }
+
+    private static Instant timestamp(JsonNode item, String field) throws DiscoveryException {
+        try {
+            return Instant.parse(required(item, field));
+        } catch (DateTimeException exception) {
+            throw new DiscoveryException(INVALID_RESPONSE);
+        }
+    }
+
+    private JsonNode courseMetadata(long courseId) throws DiscoveryException {
+        if (courseId <= 0) { throw new DiscoveryException(INVALID_INPUT); }
+        JsonNode course = getObject("/api/v1/courses/" + courseId);
+        if (positiveId(course, "id") != courseId) { throw new DiscoveryException(INVALID_RESPONSE); }
+        return course;
     }
 
     @Override
     public PageContent readCoursePage(long courseId, String slug) throws DiscoveryException {
         if (courseId <= 0 || !PageContent.isValidSlug(slug)) { throw new DiscoveryException(INVALID_INPUT); }
-        return readPageObject(courseId, getObject("/api/v1/courses/" + courseId + "/pages/" + slug), slug);
+        PageContent page = readPageObject(courseId, getObject("/api/v1/courses/" + courseId + "/pages/" + slug), slug);
+        Map<String, PageContent> coursePages = visited.computeIfAbsent(courseId, ignored -> new ConcurrentHashMap<>());
+        if (coursePages.size() < 100 || coursePages.containsKey(slug)) { coursePages.put(slug, page); }
+        return page;
+    }
+
+    List<PageContent> visitedPages(long courseId) {
+        List<PageContent> pages = new ArrayList<>(visited.getOrDefault(courseId, Map.of()).values());
+        pages.sort(Comparator.comparing(page -> page.slug));
+        return List.copyOf(pages);
+    }
+
+    URI resolveCourseLink(PageContent page, String address) {
+        try {
+            URI link = origin.resolve(page.source.getRawPath()).resolve(address.replace(" ", "%20")).normalize();
+            if (!origin.getScheme().equalsIgnoreCase(link.getScheme())
+                    || !origin.getAuthority().equalsIgnoreCase(link.getAuthority()) || link.getUserInfo() != null) {
+                return null;
+            }
+            return link;
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    JsonNode readFileMetadata(long courseId, long fileId) throws DiscoveryException {
+        JsonNode file = getObject("/api/v1/courses/" + courseId + "/files/" + fileId);
+        if (positiveId(file, "id") != fileId) { throw new DiscoveryException(INVALID_RESPONSE); }
+        if (file.path("locked_for_user").asBoolean() || file.path("hidden_for_user").asBoolean()) {
+            throw new DiscoveryException(PERMISSION_DENIED);
+        }
+        return file;
+    }
+
+    byte[] downloadPdf(JsonNode file) throws DiscoveryException {
+        if (!"application/pdf".equalsIgnoreCase(file.path("content-type").asText())) {
+            throw new DiscoveryException(INVALID_INPUT);
+        }
+        if (file.path("size").asLong(0) > MAX_PDF_BYTES) { throw new DiscoveryException(UNAVAILABLE); }
+        try {
+            URI target = origin.resolve(required(file, "url"));
+            for (int redirect = 0; redirect <= 3; redirect++) {
+                boolean sameOrigin = origin.getScheme().equalsIgnoreCase(target.getScheme())
+                        && origin.getAuthority().equalsIgnoreCase(target.getAuthority());
+                if ((!sameOrigin && !"https".equalsIgnoreCase(target.getScheme()))
+                        || target.getHost() == null || target.getUserInfo() != null) {
+                    throw new DiscoveryException(INVALID_RESPONSE);
+                }
+                HttpRequest.Builder request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(20)).GET();
+                if (sameOrigin) { request.header("Authorization", "Bearer " + token); }
+                HttpResponse<InputStream> response = client.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
+                try (InputStream stream = response.body()) {
+                    int status = response.statusCode();
+                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                        String location = response.headers().firstValue("Location").orElse("");
+                        if (location.isBlank()) { throw new DiscoveryException(INVALID_RESPONSE); }
+                        target = target.resolve(location);
+                        continue;
+                    }
+                    if (status == 401 || status == 403) { throw new DiscoveryException(PERMISSION_DENIED); }
+                    if (status != 200) { throw new DiscoveryException(UNAVAILABLE); }
+                    byte[] bytes = stream.readNBytes(MAX_PDF_BYTES + 1);
+                    if (bytes.length > MAX_PDF_BYTES) { throw new DiscoveryException(UNAVAILABLE); }
+                    return bytes;
+                }
+            }
+            throw new DiscoveryException(UNAVAILABLE);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new DiscoveryException(DISCONNECTED);
+        } catch (IllegalArgumentException exception) {
+            throw new DiscoveryException(INVALID_RESPONSE);
+        } catch (IOException exception) {
+            throw new DiscoveryException(DISCONNECTED);
+        }
     }
 
     private PageContent readPageObject(long courseId, JsonNode page, String expectedSlug) throws DiscoveryException {
@@ -253,10 +511,11 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         }
     }
 
-    private URI source(String path) throws DiscoveryException {
+    URI source(String path) throws DiscoveryException {
         try {
             // In production this is HTTPS. Local fixture origins use a synthetic HTTPS source.
-            return new URI("https", null, origin.getHost(), -1, path, null, null);
+            int port = "https".equals(origin.getScheme()) ? origin.getPort() : -1;
+            return new URI("https", null, origin.getHost(), port, path, null, null);
         }
         catch (URISyntaxException exception) { throw new DiscoveryException(INVALID_RESPONSE); }
     }

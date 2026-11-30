@@ -9,6 +9,8 @@ import use_case.ask_page.PageGateway;
 import use_case.ask_page.PageContent;
 import use_case.ask_page.AskPageException;
 import use_case.find_resources.*;
+import use_case.question_answering.CourseContentGateway;
+import use_case.question_answering.CourseQuestionException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -25,6 +27,7 @@ public final class CanvasMcpServer implements AutoCloseable {
     public static final String VERSION = "2025-03-26";
     private final ResourceGateway resources;
     private final PageGateway pages;
+    private final CourseContentGateway content;
     private final String bearer;
     private final HttpServer server;
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
@@ -35,7 +38,13 @@ public final class CanvasMcpServer implements AutoCloseable {
     }
 
     public CanvasMcpServer(ResourceGateway resources, PageGateway pages, String bearer) throws IOException {
+        this(resources, pages, null, bearer);
+    }
+
+    public CanvasMcpServer(ResourceGateway resources, PageGateway pages, CourseContentGateway content,
+                           String bearer) throws IOException {
         this.pages = pages;
+        this.content = content;
         if (bearer == null || bearer.isBlank()) { throw new IllegalArgumentException("MCP credential required."); }
         this.resources = resources; this.bearer = bearer;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -95,6 +104,9 @@ public final class CanvasMcpServer implements AutoCloseable {
         String name = params.path("name").asText();
         JsonNode args = params.path("arguments");
         if (!args.isObject()) { throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT); }
+        if (content != null && ("list_content".equals(name) || "read_content".equals(name))) {
+            return callContent(name, args);
+        }
         if ("list_courses".equals(name) && args.size() == 0) {
             List<Map<String, Object>> items = new ArrayList<>();
             for (entity.Course course : resources.listCourses()) {
@@ -140,8 +152,72 @@ public final class CanvasMcpServer implements AutoCloseable {
         }
         throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
     }
+
+    private Map<String, Object> callContent(String name, JsonNode arguments) throws DiscoveryException {
+        boolean read = "read_content".equals(name);
+        JsonNode course = arguments.path("course_id");
+        JsonNode id = arguments.path("content_id");
+        JsonNode parent = arguments.path("parent_id");
+        JsonNode cursor = arguments.path("cursor");
+        int expected = read ? 2 : 1 + (parent.isMissingNode() ? 0 : 1) + (cursor.isMissingNode() ? 0 : 1);
+        if (arguments.size() != expected || !course.isIntegralNumber() || !course.canConvertToLong()
+                || course.asLong() <= 0 || (read && !id.isTextual())) {
+            throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
+        }
+        try {
+            if (read) {
+                CourseContentGateway.Page page = content.readContent(course.asLong(), id.asText());
+                byte[] pdf = page.pdf();
+                if (pdf != null) {
+                    return Map.of("resource", contentResource(page.resource), "text", page.text,
+                            "media_type", "application/pdf", "data", java.util.Base64.getEncoder().encodeToString(pdf));
+                }
+                return Map.of("resource", contentResource(page.resource), "text", page.text);
+            }
+            if ((!parent.isMissingNode() && !parent.isTextual())
+                    || (!cursor.isMissingNode() && (!cursor.isTextual() || !cursor.asText().matches("[0-9]{1,8}")))) {
+                throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
+            }
+            int offset = cursor.isMissingNode() ? 0 : Integer.parseInt(cursor.asText());
+            ResourceListing listing = content.listContent(course.asLong(), parent.asText(null));
+            List<CourseResource> resources = listing.getResources();
+            if (offset > resources.size()) { throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT); }
+            List<Map<String, Object>> items = new ArrayList<>();
+            int end = Math.min(offset + 100, resources.size());
+            for (CourseResource resource : resources.subList(offset, end)) { items.add(contentResource(resource)); }
+            if (end < resources.size()) {
+                return Map.of("items", items, "warnings", listing.getWarnings(), "next_cursor", Integer.toString(end));
+            }
+            return Map.of("items", items, "warnings", listing.getWarnings());
+        } catch (CourseQuestionException failure) {
+            switch (failure.getCode()) {
+                case INVALID_INPUT: throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
+                case PERMISSION_DENIED: throw new DiscoveryException(DiscoveryException.Code.PERMISSION_DENIED);
+                case INVALID_RESPONSE: throw new DiscoveryException(DiscoveryException.Code.INVALID_RESPONSE);
+                default: throw new DiscoveryException(DiscoveryException.Code.UNAVAILABLE);
+            }
+        }
+    }
+
+    private static Map<String, Object> contentResource(CourseResource resource) {
+        return Map.of("id", resource.getId(), "course_id", resource.getCourseId(), "title", resource.getTitle(),
+                "type", resource.getType().name(), "source_url", resource.getSourceUrl().toString(),
+                "locations", resource.getLocations());
+    }
+
     private List<Map<String, Object>> availableTools() {
         List<Map<String, Object>> definitions = new ArrayList<>(toolDefinitions());
+        if (content != null) {
+            Map<String, Object> courseId = Map.of("type", "integer", "minimum", 1);
+            definitions.add(Map.of("name", "list_content", "description", "List authorized course content metadata.",
+                    "inputSchema", Map.of("type", "object", "properties", Map.of("course_id", courseId,
+                            "parent_id", Map.of("type", "string"), "cursor", Map.of("type", "string")),
+                            "required", List.of("course_id"), "additionalProperties", false)));
+            definitions.add(Map.of("name", "read_content", "description", "Read one authorized Canvas Page or PDF.",
+                    "inputSchema", Map.of("type", "object", "properties", Map.of(
+                            "course_id", courseId, "content_id", Map.of("type", "string")),
+                            "required", List.of("course_id", "content_id"), "additionalProperties", false)));
+        }
         if (pages != null) {
             definitions.add(Map.of("name", "read_page", "description", "Read an authorized Canvas Page body.",
                     "inputSchema", Map.of("type", "object", "properties", Map.of(

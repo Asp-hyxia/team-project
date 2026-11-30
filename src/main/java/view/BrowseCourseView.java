@@ -4,64 +4,93 @@ import interface_adapter.browse_course.BrowseCourseController;
 import interface_adapter.browse_course.BrowseCourseViewModel;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
+import java.awt.FlowLayout;
 import java.io.IOException;
 import java.net.URI;
+import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
-import javax.swing.JPopupMenu;
-import javax.swing.JMenuItem;
 import javax.swing.JTextField;
 import javax.swing.event.HyperlinkEvent;
+import org.jsoup.Jsoup;
+import org.jsoup.safety.Safelist;
 
 public final class BrowseCourseView extends JPanel {
-    private final JTextField address = new JTextField(35);
+    private final JTextField address = new JTextField(24);
     private final JButton open = new JButton("Open course");
     private final JButton original = new JButton("Open original in Canvas");
     private final JButton recent = new JButton("Recent courses");
-    private final JButton failedPage = new JButton("Open requested Page in Canvas");
     private final JLabel title = new JLabel();
     private final JLabel status = new JLabel();
     private final JEditorPane preview = new JEditorPane("text/html", "");
-    private final CourseDirectoryTree directory;
-    private long courseRevision;
+    private final JPanel courseContent = new JPanel(new BorderLayout());
     private String renderedHtml = "";
+    private URI renderedSource;
+    private long courseRevision;
 
     public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model) {
+        this(controller, model, null);
+    }
+
+    BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser) {
         super(new BorderLayout(8, 8));
+        Consumer<URI> openLink = browser == null ? this::openExternal : browser;
         JLabel label = new JLabel("Canvas course URL");
         label.setLabelFor(address);
-        JPanel controls = new JPanel();
-        controls.add(label);
-        controls.add(address);
-        controls.add(open);
-        controls.add(recent);
-        controls.add(original);
+        JPanel linkRow = new JPanel(new BorderLayout(6, 0));
+        linkRow.add(label, BorderLayout.WEST);
+        linkRow.add(address, BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
+        actions.add(open);
+        actions.add(recent);
+        actions.add(original);
+        JPanel controls = new JPanel(new BorderLayout());
+        controls.add(linkRow, BorderLayout.NORTH);
+        controls.add(actions, BorderLayout.SOUTH);
         JPanel header = new JPanel(new BorderLayout());
         title.putClientProperty("html.disable", Boolean.TRUE);
         header.add(controls, BorderLayout.NORTH);
         header.add(title, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
+        CourseDirectoryTree directory = new CourseDirectoryTree(controller, openLink);
+        JScrollPane directoryPane = new JScrollPane(directory);
+        JSplitPane previewLayout = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, directoryPane, new JScrollPane(preview));
+        previewLayout.setDividerLocation(230);
+        courseContent.add(previewLayout, BorderLayout.CENTER);
+        add(courseContent, BorderLayout.CENTER);
+        add(status, BorderLayout.SOUTH);
         preview.setEditable(false);
-        directory = new CourseDirectoryTree(controller, (source, inApp) -> {
-            var state = model.state();
-            if (state.loading) { return; }
-            if (!inApp || !controller.follow(state.courseId, source)) { openExternal(source); }
-        });
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT,
-                new JScrollPane(directory), new JScrollPane(preview));
-        split.setDividerLocation(270);
-        add(split, BorderLayout.CENTER);
-        JPanel footer = new JPanel(new BorderLayout());
-        footer.add(status, BorderLayout.CENTER);
-        footer.add(failedPage, BorderLayout.EAST);
-        add(footer, BorderLayout.SOUTH);
 
         open.addActionListener(event -> controller.open(address.getText()));
+        address.addActionListener(event -> open.doClick());
+        original.addActionListener(event -> {
+            var state = model.state();
+            openLink.accept(state.pageSource == null ? state.source : state.pageSource);
+        });
+        preview.addHyperlinkListener(event -> {
+            var state = model.state();
+            if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED || state.loading
+                    || state.pageSource == null || event.getDescription() == null) { return; }
+            try {
+                URI target = state.pageSource.resolve(event.getDescription().replace(" ", "%20"));
+                if (controller.isModulesLink(state.courseId, target)) {
+                    directory.showModules();
+                    return;
+                }
+                if (!controller.follow(state.courseId, target, () -> openLink.accept(target))) {
+                    openLink.accept(target);
+                }
+            } catch (IllegalArgumentException exception) {
+                status.setText("This link could not be opened.");
+            }
+        });
         recent.addActionListener(event -> {
             JPopupMenu menu = new JPopupMenu();
             for (String link : controller.recentCourses()) {
@@ -79,35 +108,25 @@ public final class BrowseCourseView extends JPanel {
             }
             menu.show(recent, 0, recent.getHeight());
         });
-        address.addActionListener(event -> open.doClick());
-        original.addActionListener(event -> openExternal(model.state().source));
-        failedPage.addActionListener(event -> openExternal(model.failedPage()));
-        preview.addHyperlinkListener(event -> {
-            var state = model.state();
-            if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED || state.loading
-                    || state.source == null || event.getDescription() == null) { return; }
-            try {
-                URI link = state.source.resolve(event.getDescription().replace(" ", "%20"));
-                if (controller.isModulesLink(state.courseId, link)) {
-                    directory.showModules();
-                } else if (!controller.follow(state.courseId, link)) {
-                    openExternal(link);
-                }
-            } catch (IllegalArgumentException exception) {
-                status.setText("This link could not be opened.");
-            }
-        });
-
         model.addListener(event -> {
             var state = model.state();
-            if (model.courseRevision() != courseRevision) {
+            if (state.courseId > 0 && !state.loading && model.courseRevision() != courseRevision) {
                 courseRevision = model.courseRevision();
-                directory.showCourse(state.courseId, model.modulesHome(), state.html.isEmpty() && !model.modulesHome());
+                directory.showCourse(state.courseId, model.modulesHome(), model.tabs(), model.navigationWarning());
+                if (state.pageSource == null && previewLayout.getParent() == courseContent) {
+                    previewLayout.setLeftComponent(null);
+                    courseContent.remove(previewLayout);
+                    courseContent.add(directoryPane, BorderLayout.CENTER);
+                } else if (state.pageSource != null && directoryPane.getParent() == courseContent) {
+                    courseContent.remove(directoryPane);
+                    previewLayout.setLeftComponent(directoryPane);
+                    courseContent.add(previewLayout, BorderLayout.CENTER);
+                }
+                courseContent.revalidate();
+                courseContent.repaint();
             }
-            failedPage.setVisible(model.failedPage() != null);
             render(state);
         });
-        failedPage.setVisible(false);
         render(model.state());
     }
 
@@ -116,13 +135,42 @@ public final class BrowseCourseView extends JPanel {
         open.setEnabled(!state.loading);
         recent.setEnabled(!state.loading);
         original.setEnabled(state.source != null);
-        title.setText(state.title);
+        title.setText(state.courseName);
         status.setText(state.status);
-        if (!renderedHtml.equals(state.html)) {
+        if (!renderedHtml.equals(state.html) || !java.util.Objects.equals(renderedSource, state.pageSource)) {
             renderedHtml = state.html;
-            preview.setText(CanvasPageHtml.preview(renderedHtml));
+            renderedSource = state.pageSource;
+            preview.setText(state.pageSource == null ? "" : safePreview(state));
             preview.setCaretPosition(0);
         }
+    }
+
+    private static String safePreview(BrowseCourseViewModel.State state) {
+        var document = Jsoup.parseBodyFragment(state.html);
+        document.select("a[data-api-endpoint]").forEach(link -> {
+            try {
+                URI metadata = state.pageSource.resolve(link.attr("data-api-endpoint")).normalize();
+                String prefix = "/api/v1/courses/" + state.courseId + "/";
+                String path = metadata.getRawPath();
+                if (path != null && path.startsWith(prefix) && metadata.getUserInfo() == null
+                        && state.pageSource.getScheme().equalsIgnoreCase(metadata.getScheme())
+                        && state.pageSource.getAuthority().equalsIgnoreCase(metadata.getAuthority())) {
+                    String item = path.substring(prefix.length());
+                    if (item.startsWith("pages/") || item.equals("modules")) {
+                        link.attr("href", path.substring("/api/v1".length()));
+                    }
+                }
+            } catch (IllegalArgumentException ignored) {
+                // The original href remains available.
+            }
+        });
+        return Jsoup.clean(document.body().html(), state.pageSource.toASCIIString(),
+                Safelist.relaxed().removeTags("img").removeProtocols("a", "href", "ftp", "mailto"));
+    }
+
+    public void openCourse(String courseUrl) {
+        address.setText(courseUrl);
+        open.doClick(0);
     }
 
     private void openExternal(URI target) {

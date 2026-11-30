@@ -1,14 +1,65 @@
 package integration;
 
 import data_access.canvas.CanvasResourceGateway;
+import data_access.canvas.CanvasCourseContentGateway;
+import data_access.mcp.HttpMcpToolGateway;
+import data_access.mcp.McpCourseContentGateway;
+import infrastructure.mcp.CanvasMcpServer;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import support.BrowseCanvasFixture;
 import use_case.browse_course.BrowseCourseInteractor;
 import use_case.browse_course.CourseNavigation.Section;
 import use_case.find_resources.DiscoveryException;
+import use_case.question_answering.CourseContentGateway;
+import use_case.question_answering.CourseQuestionException;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrowseCourseIntegrationTest {
+    @Test void mcpExposesSharedCatalogAndReadsTheSelectedPage() throws Exception {
+        try (var canvas = new BrowseCanvasFixture()) {
+            var gateway = new CanvasResourceGateway(canvas.origin(), "uc3-fixture");
+            try (var server = new CanvasMcpServer(gateway, gateway,
+                    new CanvasCourseContentGateway(gateway), "mcp-fixture")) {
+                var tools = new HttpMcpToolGateway(server.getEndpoint(), "mcp-fixture",
+                        Set.of("list_content", "read_content"));
+                assertEquals(2, tools.listTools().size());
+                var catalog = tools.callTool("list_content", Map.of("course_id", 42));
+                assertEquals(4, ((List<?>) catalog.get("items")).size());
+                var page = tools.callTool("read_content", Map.of("course_id", 42, "content_id", "notes"));
+                assertEquals("notes", ((Map<?, ?>) page.get("resource")).get("id"));
+                assertTrue(page.get("text").toString().contains("Bring your notes."));
+                var section = tools.callTool("list_content", Map.of("course_id", 42, "parent_id", "module/12", "cursor", "1"));
+                assertEquals(2, ((List<?>) section.get("items")).size());
+                var pdf = new McpCourseContentGateway(tools).readContent(42, "file/7");
+                assertEquals("Read the syllabus.", pdf.text);
+                assertEquals("%PDF", new String(pdf.pdf(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
+            }
+        }
+    }
+
+    @Test void sharedCatalogDeduplicatesAndReadsOnlyTheSelectedPage() throws Exception {
+        try (var canvas = new BrowseCanvasFixture()) {
+            CourseContentGateway content = new CanvasCourseContentGateway(
+                    new CanvasResourceGateway(canvas.origin(), "uc3-fixture"));
+            var listing = content.listContent(42);
+            assertTrue(listing.getWarnings().isEmpty());
+            assertEquals(List.of("welcome", "notes", "file/7", "modules/items/18"),
+                    listing.getResources().stream().map(entity.CourseResource::getId)
+                            .collect(java.util.stream.Collectors.toList()));
+            assertEquals(List.of("Home", "PAGES"), listing.getResources().get(0).getLocations());
+            assertTrue(listing.getResources().get(1).getLocations().contains("Home"));
+            assertEquals(List.of("FILES", "Modules / Start Here #12"), listing.getResources().get(2).getLocations());
+            assertFalse(canvas.requests().contains("/api/v1/courses/42/pages/notes"));
+            assertEquals("Notes", content.readContent(42, "notes").resource.getTitle());
+            assertTrue(content.readContent(42, "notes").text.contains("Bring your notes."));
+            assertEquals(CourseQuestionException.Code.INVALID_INPUT, assertThrows(CourseQuestionException.class,
+                    () -> content.readContent(42, "file/nope")).getCode());
+        }
+    }
+
     @Test void canvasAuthorizationAndDirectoryFailuresAreIsolated() throws Exception {
         try (var canvas = new BrowseCanvasFixture()) {
             var origin = canvas.origin();

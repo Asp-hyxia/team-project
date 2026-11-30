@@ -38,8 +38,8 @@ class CourseDirectoryTreeTest {
             BrowseCourseController controller = new BrowseCourseController(
                     new BrowseCourseInteractor(gateway, URI.create("https://canvas.example")),
                     new BrowseCoursePresenter(new BrowseCourseViewModel()), Runnable::run, Runnable::run);
-            CourseDirectoryTree tree = new CourseDirectoryTree(controller, (url, preview) -> { });
-            tree.showCourse(1, true, false);
+            CourseDirectoryTree tree = new CourseDirectoryTree(controller, url -> { });
+            tree.showCourse(1, true, List.of(), "");
             assertEquals(List.of("MODULES"), calls);
             var module = tree.getPathForRow(1);
             tree.expandPath(module);

@@ -4,12 +4,13 @@ import interface_adapter.browse_course.BrowseCourseController;
 import interface_adapter.browse_course.BrowseCourseViewModel.Directory;
 import interface_adapter.browse_course.BrowseCourseViewModel.Row;
 import interface_adapter.browse_course.BrowseCourseViewModel.Section;
+import interface_adapter.browse_course.BrowseCourseViewModel.Tab;
 import java.awt.Component;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.net.URI;
-import java.util.Locale;
-import java.util.function.BiConsumer;
+import java.util.List;
+import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.JTree;
@@ -25,6 +26,7 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     private static final class Node extends DefaultMutableTreeNode {
         final Section section;
         final Row row;
+        URI link;
         boolean loading;
         boolean loaded;
 
@@ -42,7 +44,7 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     private Node modules;
     private long courseId;
 
-    CourseDirectoryTree(BrowseCourseController controller, BiConsumer<URI, Boolean> open) {
+    CourseDirectoryTree(BrowseCourseController controller, Consumer<URI> open) {
         this.controller = controller;
         setModel(tree);
         setRootVisible(false);
@@ -79,35 +81,44 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         });
     }
 
-    private void activate(TreePath path, BiConsumer<URI, Boolean> open) {
+    private void activate(TreePath path, Consumer<URI> open) {
         if (path == null) { return; }
         Node node = (Node) path.getLastPathComponent();
         if (node.row != null && node.row.source != null) {
-            Node parent = (Node) node.getParent();
-            open.accept(node.row.source, parent.section == Section.PAGES);
+            open.accept(node.row.source);
+        } else if (node.link != null) {
+            open.accept(node.link);
         }
     }
 
-    void showCourse(long id, boolean modulesHome, boolean fallback) {
+    void showCourse(long id, boolean modulesHome, List<Tab> tabs, String warning) {
         courseId = id;
+        modules = null;
         Node root = new Node("", null, null);
-        for (Section section : Section.values()) {
-            String name = section.name().toLowerCase(Locale.ROOT);
-            Node node = new Node(Character.toUpperCase(name.charAt(0)) + name.substring(1), section, null);
-            pending(node);
+        for (Tab tab : tabs) {
+            Node node = new Node(tab.title, tab.section, null);
+            node.link = tab.source;
+            if (tab.section != null) { pending(node); }
             root.add(node);
-            if (section == Section.MODULES) { modules = node; }
+            if (tab.section == Section.MODULES) { modules = node; }
         }
+        if (modulesHome && modules == null) {
+            modules = new Node("Modules", Section.MODULES, null);
+            pending(modules);
+            root.insert(modules, 0);
+        }
+        if (!warning.isEmpty()) { root.add(new Node(warning, null, null)); }
         tree.setRoot(root);
-        if (modulesHome || fallback) { showModules(); }
-        if (fallback) {
-            expandPath(new TreePath(((Node) root.getChildAt(1)).getPath()));
-            expandPath(new TreePath(((Node) root.getChildAt(2)).getPath()));
-        }
+        if (modulesHome) { showModules(); }
     }
 
     void showModules() {
-        if (modules == null) { return; }
+        if (modules == null) {
+            modules = new Node("Modules", Section.MODULES, null);
+            pending(modules);
+            Node root = (Node) tree.getRoot();
+            tree.insertNodeInto(modules, root, root.getChildCount());
+        }
         TreePath path = new TreePath(modules.getPath());
         expandPath(path);
         setSelectionPath(path);

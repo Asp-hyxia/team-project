@@ -8,6 +8,20 @@ public final class CourseNavigation {
 
     public enum Section { MODULES, PAGES, FILES }
 
+    public static final class Tab {
+        public final String id;
+        public final String title;
+        public final Section section;
+        public final URI source;
+
+        public Tab(String id, String title, Section section, URI source) {
+            this.id = id;
+            this.title = title;
+            this.section = section;
+            this.source = source;
+        }
+    }
+
     public static final class Entry {
         public final String title;
         public final long moduleId;

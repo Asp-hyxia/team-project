@@ -40,20 +40,21 @@ public final class BrowseCourseController {
         }, presenter::failure);
     }
 
-    public boolean follow(long courseId, URI destination) {
-        if (!input.canPreview(courseId, destination)) {
-            return false;
-        }
+    public List<String> recentCourses() { return input.recentCourses(); }
+
+    public boolean isModulesLink(long courseId, URI target) { return input.isModulesLink(courseId, target); }
+
+    public boolean follow(long courseId, URI target, Runnable fallback) {
+        if (!input.canPreview(courseId, target)) { return false; }
         load(() -> {
-            var page = input.follow(courseId, destination);
+            var page = input.follow(courseId, target);
             return () -> presenter.page(page);
-        }, error -> presenter.pageFailure(destination, error));
+        }, failure -> {
+            presenter.failure(failure);
+            if (failure.getCode() != DiscoveryException.Code.DISCONNECTED) { fallback.run(); }
+        });
         return true;
     }
-
-    public boolean isModulesLink(long courseId, URI link) { return input.isModulesLink(courseId, link); }
-
-    public List<String> recentCourses() { return input.recentCourses(); }
 
     public void listSection(long courseId, BrowseCourseViewModel.Section section,
                             Consumer<BrowseCourseViewModel.Directory> complete) {

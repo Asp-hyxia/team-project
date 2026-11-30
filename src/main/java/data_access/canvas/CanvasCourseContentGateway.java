@@ -1,0 +1,228 @@
+package data_access.canvas;
+
+import entity.CourseResource;
+import java.io.IOException;
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Element;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import use_case.ask_page.PageContent;
+import use_case.browse_course.CourseBrowseGateway;
+import use_case.browse_course.CourseNavigation;
+import use_case.find_resources.DiscoveryException;
+import use_case.find_resources.ResourceListing;
+import use_case.question_answering.CourseContentGateway;
+import use_case.question_answering.CourseQuestionException;
+
+/** Adapts Canvas browsing to the Page-based UC2 port. */
+public final class CanvasCourseContentGateway implements CourseContentGateway {
+    private final CanvasResourceGateway canvas;
+
+    public CanvasCourseContentGateway(CanvasResourceGateway canvas) { this.canvas = canvas; }
+
+    @Override
+    public ResourceListing listContent(long courseId) throws CourseQuestionException {
+        try {
+            CourseBrowseGateway.Home home = canvas.readHome(courseId);
+            Map<String, CourseResource> catalog = new LinkedHashMap<>();
+            List<String> warnings = new ArrayList<>();
+            if (home.frontPage() != null) {
+                PageContent page = home.frontPage();
+                add(catalog, courseId, page.source, page.title, "Home");
+            } else if (home.frontPageFailure() != null) {
+                warnings.add("Home could not be read (" + home.frontPageFailure() + ").");
+            }
+
+            int availableSections = 0;
+            DiscoveryException firstFailure = null;
+            for (CourseNavigation.Section section : List.of(CourseNavigation.Section.PAGES,
+                    CourseNavigation.Section.FILES, CourseNavigation.Section.MODULES)) {
+                try {
+                    CourseNavigation.Listing listing = canvas.listSection(courseId, section);
+                    availableSections++;
+                    warnings.addAll(listing.warnings);
+                    for (CourseNavigation.Entry row : listing.entries) {
+                        if (row.moduleId > 0) {
+                            addModule(catalog, warnings, courseId, row);
+                        } else {
+                            add(catalog, courseId, row.source, row.title, section.name());
+                        }
+                    }
+                } catch (DiscoveryException failure) {
+                    if (firstFailure == null) { firstFailure = failure; }
+                    boolean listed = home.tabs().stream().anyMatch(tab -> tab.section == section);
+                    if (listed || !home.navigationWarning().isEmpty()) {
+                        warnings.add(section.name() + " could not be listed (" + failure.getCode() + ").");
+                    }
+                }
+            }
+            if (catalog.isEmpty() && availableSections == 0) { throw firstFailure; }
+            if (home.frontPage() != null) { discoverLinks(catalog, home.frontPage(), "Home"); }
+            for (PageContent page : canvas.visitedPages(courseId)) {
+                discoverLinks(catalog, page, "Page / " + page.title);
+            }
+            return new ResourceListing(new ArrayList<>(catalog.values()), warnings);
+        } catch (DiscoveryException failure) {
+            throw translate(failure);
+        }
+    }
+
+    @Override
+    public ResourceListing listContent(long courseId, String parentId) throws CourseQuestionException {
+        if (parentId == null) { return listContent(courseId); }
+        try {
+            canvas.verifyCourseAccess(courseId);
+            Map<String, CourseResource> entries = new LinkedHashMap<>();
+            if ("home".equals(parentId)) {
+                var home = canvas.readHome(courseId);
+                if (home.frontPageFailure() != null) { throw new DiscoveryException(home.frontPageFailure()); }
+                if (home.frontPage() != null) { discoverLinks(entries, home.frontPage(), "Home"); }
+                return new ResourceListing(new ArrayList<>(entries.values()), List.of());
+            }
+            CourseNavigation.Listing listing;
+            if (parentId.matches("module/[1-9][0-9]*")) {
+                listing = canvas.listModuleItems(courseId, Long.parseLong(parentId.substring(7)));
+            } else {
+                listing = canvas.listSection(courseId, CourseNavigation.Section.valueOf(
+                        parentId.toUpperCase(java.util.Locale.ROOT)));
+            }
+            for (CourseNavigation.Entry row : listing.entries) {
+                if (row.moduleId > 0) {
+                    String id = "module/" + row.moduleId;
+                    entries.put(id, new CourseResource(id, courseId, row.title, CourseResource.Type.MODULE_ITEM,
+                            canvas.source("/courses/" + courseId + "/modules/" + row.moduleId)));
+                } else if (row.source != null) {
+                    add(entries, courseId, row.source, row.title, parentId);
+                }
+            }
+            return new ResourceListing(new ArrayList<>(entries.values()), listing.warnings);
+        } catch (IllegalArgumentException failure) {
+            throw new CourseQuestionException(CourseQuestionException.Code.INVALID_INPUT);
+        } catch (DiscoveryException failure) {
+            throw translate(failure);
+        }
+    }
+
+    private void discoverLinks(Map<String, CourseResource> catalog, PageContent page, String location)
+            throws DiscoveryException {
+        for (Element link : Jsoup.parseBodyFragment(page.text).select("a[href], a[data-api-endpoint]")) {
+            URI target = catalogLink(page, link.attr("data-api-endpoint"));
+            if (target == null) { target = catalogLink(page, link.attr("href")); }
+            if (target == null) { continue; }
+            String title = link.text().strip();
+            if (title.isEmpty()) { title = target.getPath().substring(target.getPath().lastIndexOf('/') + 1); }
+            add(catalog, page.courseId, target, title, location);
+        }
+    }
+
+    private URI catalogLink(PageContent page, String address) throws DiscoveryException {
+        if (address.isBlank()) { return null; }
+        URI target = canvas.resolveCourseLink(page, address);
+        if (target == null || target.getPath() == null) { return null; }
+        String path = target.getPath();
+        if (path.startsWith("/api/v1/")) { path = path.substring("/api/v1".length()); }
+        String prefix = "/courses/" + page.courseId + "/";
+        if (!path.startsWith(prefix)) { return null; }
+        String item = path.substring(prefix.length());
+        if (item.startsWith("pages/") && PageContent.isValidSlug(item.substring("pages/".length()))) {
+            return canvas.source(path);
+        }
+        if (item.matches("files/[1-9][0-9]*/?(?:download|preview)?/?")) {
+            return canvas.source(prefix + "files/" + item.substring("files/".length()).split("/")[0]);
+        }
+        return null;
+    }
+
+    private void addModule(Map<String, CourseResource> catalog, List<String> warnings, long courseId,
+                           CourseNavigation.Entry module) {
+        try {
+            CourseNavigation.Listing items = canvas.listModuleItems(courseId, module.moduleId);
+            warnings.addAll(items.warnings);
+            for (CourseNavigation.Entry item : items.entries) {
+                if (item.source != null) {
+                    add(catalog, courseId, item.source, item.title, "Modules / " + module.title + " #" + module.moduleId);
+                }
+            }
+        } catch (DiscoveryException failure) {
+            warnings.add("Module " + module.title + " could not be listed (" + failure.getCode() + ").");
+        }
+    }
+
+    private void add(Map<String, CourseResource> catalog, long courseId, URI target, String title, String location)
+            throws DiscoveryException {
+        String path = target.getPath().substring(("/courses/" + courseId + "/").length());
+        CourseResource.Type type;
+        String id;
+        if (path.startsWith("pages/")) {
+            type = CourseResource.Type.PAGE;
+            id = path.substring("pages/".length());
+        } else if (path.startsWith("files/")) {
+            type = CourseResource.Type.FILE;
+            id = "file/" + path.substring("files/".length());
+        } else {
+            type = CourseResource.Type.MODULE_ITEM;
+            id = path;
+        }
+        CourseResource old = catalog.get(id);
+        LinkedHashSet<String> locations = new LinkedHashSet<>();
+        if (old != null) { locations.addAll(old.getLocations()); }
+        locations.add(location);
+        catalog.put(id, new CourseResource(id, courseId, old == null ? title : old.getTitle(), type,
+                canvas.source(target.getPath()), List.copyOf(locations)));
+    }
+
+    @Override
+    public Page readContent(long courseId, String contentId) throws CourseQuestionException {
+        boolean file = contentId != null && contentId.matches("file/[1-9][0-9]*");
+        if (courseId <= 0 || (!file && (!PageContent.isValidSlug(contentId) || contentId.contains("%")))) {
+            throw new CourseQuestionException(CourseQuestionException.Code.INVALID_INPUT);
+        }
+        try {
+            canvas.verifyCourseAccess(courseId);
+            if (file) { return readPdf(courseId, contentId); }
+            PageContent page = canvas.readCoursePage(courseId, contentId);
+            return new Page(new CourseResource(page.slug, page.courseId, page.title, CourseResource.Type.PAGE,
+                    page.source), page.text);
+        } catch (DiscoveryException failure) {
+            throw translate(failure);
+        }
+    }
+
+    private Page readPdf(long courseId, String id) throws DiscoveryException {
+        long fileId;
+        try {
+            fileId = Long.parseLong(id.substring("file/".length()));
+        } catch (NumberFormatException exception) {
+            throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
+        }
+        var file = canvas.readFileMetadata(courseId, fileId);
+        byte[] bytes = canvas.downloadPdf(file);
+        String title = file.path("display_name").asText("");
+        if (title.isBlank()) { throw new DiscoveryException(DiscoveryException.Code.INVALID_RESPONSE); }
+        try (var document = Loader.loadPDF(bytes)) {
+            String text = document.getCurrentAccessPermission().canExtractContent()
+                    ? new PDFTextStripper().getText(document).strip() : "";
+            return new Page(new CourseResource(id, courseId, title, CourseResource.Type.FILE,
+                    canvas.source("/courses/" + courseId + "/files/" + fileId)), text, bytes);
+        } catch (IOException exception) {
+            throw new DiscoveryException(DiscoveryException.Code.INVALID_RESPONSE);
+        }
+    }
+
+    private static CourseQuestionException translate(DiscoveryException failure) {
+        CourseQuestionException.Code code;
+        switch (failure.getCode()) {
+            case INVALID_INPUT: code = CourseQuestionException.Code.INVALID_INPUT; break;
+            case PERMISSION_DENIED: code = CourseQuestionException.Code.PERMISSION_DENIED; break;
+            case INVALID_RESPONSE: code = CourseQuestionException.Code.INVALID_RESPONSE; break;
+            default: code = CourseQuestionException.Code.CONTENT_UNAVAILABLE;
+        }
+        return new CourseQuestionException(code);
+    }
+}

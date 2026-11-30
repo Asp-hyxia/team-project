@@ -8,6 +8,18 @@ import java.util.List;
 public final class BrowseCourseViewModel {
     public enum Section { MODULES, PAGES, FILES }
 
+    public static final class Tab {
+        public final String title;
+        public final Section section;
+        public final URI source;
+
+        Tab(String title, Section section, URI source) {
+            this.title = title;
+            this.section = section;
+            this.source = source;
+        }
+    }
+
     public static final class Row {
         public final String title;
         public final long moduleId;
@@ -36,18 +48,17 @@ public final class BrowseCourseViewModel {
     public static final class State {
         public final long courseId;
         public final String courseName;
-        public final String title;
         public final String html;
+        public final URI pageSource;
         public final URI source;
         public final String status;
         public final boolean loading;
 
-        State(long courseId, String courseName, String title, String html,
-              URI source, String status, boolean loading) {
+        State(long courseId, String courseName, URI source, String html, URI pageSource, String status, boolean loading) {
             this.courseId = courseId;
             this.courseName = courseName;
-            this.title = title;
             this.html = html;
+            this.pageSource = pageSource;
             this.source = source;
             this.status = status;
             this.loading = loading;
@@ -55,22 +66,25 @@ public final class BrowseCourseViewModel {
     }
 
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
-    private State state = new State(0, "", "", "", null, "", false);
+    private State state = new State(0, "", null, "", null, "", false);
     private boolean modulesHome;
+    private List<Tab> tabs = List.of();
+    private String navigationWarning = "";
     private long courseRevision;
-    private URI failedPage;
 
     public State state() { return state; }
     public boolean modulesHome() { return modulesHome; }
+    public List<Tab> tabs() { return tabs; }
+    public String navigationWarning() { return navigationWarning; }
     public long courseRevision() { return courseRevision; }
-    public URI failedPage() { return failedPage; }
 
-    void courseOpened(boolean modulesHome) {
+    void courseOpened(boolean modulesHome, List<Tab> tabs, String navigationWarning) {
         this.modulesHome = modulesHome;
+        this.tabs = List.copyOf(tabs);
+        this.navigationWarning = navigationWarning;
         courseRevision++;
     }
 
-    void setFailedPage(URI failedPage) { this.failedPage = failedPage; }
 
     public void addListener(PropertyChangeListener listener) {
         changes.addPropertyChangeListener(listener);
