@@ -33,9 +33,9 @@ class BrowseCourseIntegrationTest {
                 assertTrue(page.get("text").toString().contains("Bring your notes."));
                 var section = tools.callTool("list_content", Map.of("course_id", 42, "parent_id", "module/12", "cursor", "1"));
                 assertEquals(2, ((List<?>) section.get("items")).size());
-                var pdf = new McpCourseContentGateway(tools).readContent(42, "file/7");
+                var pdf = new McpCourseContentGateway(tools).readPdf(42, "file/7");
                 assertEquals("Read the syllabus.", pdf.text);
-                assertEquals("%PDF", new String(pdf.pdf(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
+                assertEquals("%PDF", new String(pdf.bytes(), 0, 4, java.nio.charset.StandardCharsets.US_ASCII));
             }
         }
     }

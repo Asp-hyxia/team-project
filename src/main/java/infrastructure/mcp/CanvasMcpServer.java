@@ -10,6 +10,7 @@ import use_case.ask_page.PageContent;
 import use_case.ask_page.AskPageException;
 import use_case.find_resources.*;
 import use_case.question_answering.CourseContentGateway;
+import use_case.browse_course.CanvasContentGateway;
 import use_case.question_answering.CourseQuestionException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -27,7 +28,7 @@ public final class CanvasMcpServer implements AutoCloseable {
     public static final String VERSION = "2025-03-26";
     private final ResourceGateway resources;
     private final PageGateway pages;
-    private final CourseContentGateway content;
+    private final CanvasContentGateway content;
     private final String bearer;
     private final HttpServer server;
     private final ExecutorService workers = Executors.newFixedThreadPool(2);
@@ -41,7 +42,7 @@ public final class CanvasMcpServer implements AutoCloseable {
         this(resources, pages, null, bearer);
     }
 
-    public CanvasMcpServer(ResourceGateway resources, PageGateway pages, CourseContentGateway content,
+    public CanvasMcpServer(ResourceGateway resources, PageGateway pages, CanvasContentGateway content,
                            String bearer) throws IOException {
         this.pages = pages;
         this.content = content;
@@ -166,12 +167,12 @@ public final class CanvasMcpServer implements AutoCloseable {
         }
         try {
             if (read) {
-                CourseContentGateway.Page page = content.readContent(course.asLong(), id.asText());
-                byte[] pdf = page.pdf();
-                if (pdf != null) {
-                    return Map.of("resource", contentResource(page.resource), "text", page.text,
-                            "media_type", "application/pdf", "data", java.util.Base64.getEncoder().encodeToString(pdf));
+                if (id.asText().startsWith("file/")) {
+                    var pdf = content.readPdf(course.asLong(), id.asText());
+                    return Map.of("resource", contentResource(pdf.resource), "text", pdf.text,
+                            "media_type", "application/pdf", "data", java.util.Base64.getEncoder().encodeToString(pdf.bytes()));
                 }
+                CourseContentGateway.Page page = content.readContent(course.asLong(), id.asText());
                 return Map.of("resource", contentResource(page.resource), "text", page.text);
             }
             if ((!parent.isMissingNode() && !parent.isTextual())

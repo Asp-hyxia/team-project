@@ -38,10 +38,6 @@ class BrowseCourseEndToEndTest {
                 JSplitPane workspace = edt(() -> {
                     var tabs = AppBuilder.build(new DemoResourceGateway(), gateway, new UnconfiguredAgentGateway(),
                             worker, browse, content, prompt -> {
-                                if (prompt.getUserParts().get(0).contains("What are the notes?")) {
-                                    assertTrue(prompt.getUserParts().get(1).contains("Bring your notes."));
-                                    return "Automatic reference answer.";
-                                }
                                 assertTrue(prompt.getUserParts().get(1).contains("Course home"));
                                 return "Fixture answer.";
                             });
@@ -80,9 +76,8 @@ class BrowseCourseEndToEndTest {
                 });
                 drain(worker);
                 drain(worker);
-                String automatic = edt(() -> find(questions, JEditorPane.class).getText());
-                assertTrue(automatic.contains("Automatic reference answer."), automatic);
-                assertTrue(automatic.contains("/courses/42/pages/notes"));
+                String withNoReference = edt(() -> find(questions, JEditorPane.class).getText());
+                assertTrue(withNoReference.contains("Select a Page reference."), withNoReference);
                 edt(() -> {
                     find(browser, JButton.class, button -> "Open course".equals(button.getText())).doClick(0);
                     return null;

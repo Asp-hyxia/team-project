@@ -110,17 +110,9 @@ public final class AppBuilder {
             long courseId = state.courseId;
             if (state.loading) { return; }
             if (courseId == 0 || Long.valueOf(courseId).equals(workspace.getClientProperty("courseId"))) {
-                if (workspace.getRightComponent() instanceof CourseQuestionView) {
-                    Object previous = workspace.getClientProperty("pageSource");
-                    if (!java.util.Objects.equals(previous, state.pageSource)) {
-                        workspace.putClientProperty("pageSource", state.pageSource);
-                        ((CourseQuestionView) workspace.getRightComponent()).refreshCatalog();
-                    }
-                }
                 return;
             }
             workspace.putClientProperty("courseId", courseId);
-            workspace.putClientProperty("pageSource", state.pageSource);
             CourseQuestionViewModel model = new CourseQuestionViewModel();
             CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
             CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, questionModel,

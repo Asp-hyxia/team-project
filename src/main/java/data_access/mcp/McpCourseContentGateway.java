@@ -7,17 +7,18 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashSet;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import use_case.find_resources.DiscoveryException;
 import use_case.find_resources.ResourceListing;
 import use_case.mcp.McpToolGateway;
-import use_case.question_answering.CourseContentGateway;
+import use_case.browse_course.CanvasContentGateway;
 import use_case.question_answering.CourseQuestionException;
 
 /** Maps the UC3 MCP tool results into the UC2 content interface. */
-public final class McpCourseContentGateway implements CourseContentGateway {
+public final class McpCourseContentGateway implements CanvasContentGateway {
     private final McpToolGateway tools;
     private final ObjectMapper json = new ObjectMapper();
 
@@ -25,14 +26,20 @@ public final class McpCourseContentGateway implements CourseContentGateway {
 
     @Override
     public ResourceListing listContent(long courseId) throws CourseQuestionException {
+        return listContent(courseId, null);
+    }
+
+    @Override
+    public ResourceListing listContent(long courseId, String parentId) throws CourseQuestionException {
         List<CourseResource> resources = new ArrayList<>();
         Set<String> warnings = new LinkedHashSet<>();
         Set<String> seen = new LinkedHashSet<>();
         String cursor = null;
         try {
             do {
-                Map<String, Object> args = cursor == null ? Map.of("course_id", courseId)
-                        : Map.of("course_id", courseId, "cursor", cursor);
+                Map<String, Object> args = new HashMap<>(Map.of("course_id", courseId));
+                if (parentId != null) { args.put("parent_id", parentId); }
+                if (cursor != null) { args.put("cursor", cursor); }
                 JsonNode result = json.valueToTree(tools.callTool("list_content", args));
                 if (!result.path("items").isArray()) { throw invalid(); }
                 for (JsonNode item : result.path("items")) { resources.add(resource(item, courseId)); }
@@ -56,14 +63,26 @@ public final class McpCourseContentGateway implements CourseContentGateway {
                     Map.of("course_id", courseId, "content_id", contentId)));
             CourseResource resource = resource(page.path("resource"), courseId);
             if (!contentId.equals(resource.getId())) { throw invalid(); }
-            byte[] pdf = null;
-            if (resource.getType() == CourseResource.Type.FILE) {
-                if (!"application/pdf".equals(text(page, "media_type"))) { throw invalid(); }
-                String encoded = text(page, "data");
-                if (encoded.length() > 5_592_408) { throw invalid(); }
-                pdf = Base64.getDecoder().decode(encoded);
-            }
-            return new Page(resource, text(page, "text"), pdf);
+            if (resource.getType() != CourseResource.Type.PAGE) { throw invalid(); }
+            return new Page(resource, text(page, "text"));
+        } catch (DiscoveryException exception) {
+            throw translate(exception);
+        } catch (IllegalArgumentException exception) {
+            throw invalid();
+        }
+    }
+
+    @Override
+    public Pdf readPdf(long courseId, String contentId) throws CourseQuestionException {
+        try {
+            JsonNode page = json.valueToTree(tools.callTool("read_content",
+                    Map.of("course_id", courseId, "content_id", contentId)));
+            CourseResource resource = resource(page.path("resource"), courseId);
+            if (!contentId.equals(resource.getId()) || resource.getType() != CourseResource.Type.FILE
+                    || !"application/pdf".equals(text(page, "media_type"))) { throw invalid(); }
+            String encoded = text(page, "data");
+            if (encoded.length() > 5_592_408) { throw invalid(); }
+            return new Pdf(resource, text(page, "text"), Base64.getDecoder().decode(encoded));
         } catch (DiscoveryException exception) {
             throw translate(exception);
         } catch (IllegalArgumentException exception) {

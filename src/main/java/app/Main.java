@@ -68,8 +68,7 @@ public final class Main {
             AgentGateway agent = System.getenv("GEMINI_API_KEY") == null || System.getenv("GEMINI_API_KEY").isBlank()
                     ? new UnconfiguredAgentGateway() : GeminiAgentGateway.fromEnvironment();
             CanvasMcpServer server = localServer;
-            QuestionModelGateway questionModel = content == null ? null
-                    : agent instanceof QuestionModelGateway ? (QuestionModelGateway) agent : questionModel();
+            QuestionModelGateway questionModel = content == null ? null : questionModel();
             SwingUtilities.invokeLater(() -> {
                 JFrame frame = new JFrame("Canvas Academic Assistant");
                 frame.setContentPane(AppBuilder.build(new McpResourceGateway(tools),

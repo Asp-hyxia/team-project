@@ -14,14 +14,14 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import use_case.ask_page.PageContent;
 import use_case.browse_course.CourseBrowseGateway;
+import use_case.browse_course.CanvasContentGateway;
 import use_case.browse_course.CourseNavigation;
 import use_case.find_resources.DiscoveryException;
 import use_case.find_resources.ResourceListing;
-import use_case.question_answering.CourseContentGateway;
 import use_case.question_answering.CourseQuestionException;
 
 /** Adapts Canvas browsing to the Page-based UC2 port. */
-public final class CanvasCourseContentGateway implements CourseContentGateway {
+public final class CanvasCourseContentGateway implements CanvasContentGateway {
     private final CanvasResourceGateway canvas;
 
     public CanvasCourseContentGateway(CanvasResourceGateway canvas) { this.canvas = canvas; }
@@ -179,13 +179,11 @@ public final class CanvasCourseContentGateway implements CourseContentGateway {
 
     @Override
     public Page readContent(long courseId, String contentId) throws CourseQuestionException {
-        boolean file = contentId != null && contentId.matches("file/[1-9][0-9]*");
-        if (courseId <= 0 || (!file && (!PageContent.isValidSlug(contentId) || contentId.contains("%")))) {
+        if (courseId <= 0 || !PageContent.isValidSlug(contentId) || contentId.contains("%")) {
             throw new CourseQuestionException(CourseQuestionException.Code.INVALID_INPUT);
         }
         try {
             canvas.verifyCourseAccess(courseId);
-            if (file) { return readPdf(courseId, contentId); }
             PageContent page = canvas.readCoursePage(courseId, contentId);
             return new Page(new CourseResource(page.slug, page.courseId, page.title, CourseResource.Type.PAGE,
                     page.source), page.text);
@@ -194,7 +192,20 @@ public final class CanvasCourseContentGateway implements CourseContentGateway {
         }
     }
 
-    private Page readPdf(long courseId, String id) throws DiscoveryException {
+    @Override
+    public Pdf readPdf(long courseId, String id) throws CourseQuestionException {
+        if (courseId <= 0 || id == null || !id.matches("file/[1-9][0-9]*")) {
+            throw new CourseQuestionException(CourseQuestionException.Code.INVALID_INPUT);
+        }
+        try {
+            canvas.verifyCourseAccess(courseId);
+            return loadPdf(courseId, id);
+        } catch (DiscoveryException failure) {
+            throw translate(failure);
+        }
+    }
+
+    private Pdf loadPdf(long courseId, String id) throws DiscoveryException {
         long fileId;
         try {
             fileId = Long.parseLong(id.substring("file/".length()));
@@ -208,7 +219,7 @@ public final class CanvasCourseContentGateway implements CourseContentGateway {
         try (var document = Loader.loadPDF(bytes)) {
             String text = document.getCurrentAccessPermission().canExtractContent()
                     ? new PDFTextStripper().getText(document).strip() : "";
-            return new Page(new CourseResource(id, courseId, title, CourseResource.Type.FILE,
+            return new Pdf(new CourseResource(id, courseId, title, CourseResource.Type.FILE,
                     canvas.source("/courses/" + courseId + "/files/" + fileId)), text, bytes);
         } catch (IOException exception) {
             throw new DiscoveryException(DiscoveryException.Code.INVALID_RESPONSE);
