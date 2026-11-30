@@ -134,8 +134,9 @@ public final class Main {
                     URI url = URI.create(course.getText().strip());
                     if ("https".equalsIgnoreCase(url.getScheme()) && url.getHost() != null
                             && url.getUserInfo() == null && url.getRawPath() != null
+                            && url.getRawQuery() == null && url.getRawFragment() == null
                             && url.getRawPath().matches("/courses/[1-9][0-9]*/?")
-                            && secret.length > 0) {
+                            && !new String(secret).isBlank()) {
                         result.set(new Connection(url.resolve("/"), new String(secret).strip(), url.toString()));
                         break;
                     }

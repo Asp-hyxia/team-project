@@ -26,15 +26,19 @@ All use cases have a student as the actor and begin with an action in the applic
 | UC3 - Browse and Read Canvas Course Content | Add or open a course, then browse its home and resources | Preview a custom HTML home or show native Modules. Expand modules on demand. Continue supported Page links in the preview and open files or module resources in Canvas. | Empty or partial catalog, inaccessible item, or Canvas failure | MVP | Rosalind Zhou (`@RosalindZhou`) |
 | UC4 - Save and Reopen Course Resources | Save a UC3 catalog item or a UC2 answer citation | Store the title and Canvas link. Reopen or remove the saved link after restart. | Invalid link or storage failure | MVP | Sophia Yang (`@sophiaysh16-spec`) |
 | UC5 - Summarize Announcements | Click **Summarize** on one announcement in a course group | Show the summary on that row and add extracted deadline evidence to the shared repository. | No announcements, analysis failure, or deadline save failure | MVP | Ran Yan (`@Asp-hyxia`) |
-| UC6 - Generate Deadline Briefing | View the deadline timeline and choose a date range | Merge assignment due dates and UC5 evidence, show sources and date conflicts, and let the student add a dated item to UC1. | No deadlines, partial retrieval, or conflicting dates | MVP | TBD |
+| UC6 - Generate Deadline Briefing | View the deadline timeline and choose a date range | Merge assignment due dates and UC5 evidence, show sources and date conflicts, and let the student add a dated item to UC1. | No deadlines, partial retrieval, or conflicting dates | MVP | Anqi Feng (`@fbgfaqzxm1003`) |
 
 UC3 supplies the shared course catalog and item reader used by Swing and the UC2 agent. The MVP catalogs Pages and PDFs from the course home, directories, and Modules. Students can select whole resources as references from the same window. See the [UC3 browsing and navigation design](docs/UC3_CANVAS_BROWSING.md) and [shared content contract](PROJECT_BLUEPRINT.md#shared-course-content-contract).
 
+UC2 owns the shared AI module. Use cases that need AI can request a final result or opt in to progressive text through their own Presenter. See the [AI streaming design](PROJECT_BLUEPRINT.md#streaming-in-swing) and [shared AI interface](docs/SHARED_ENTITIES_AND_INTERFACES.md#shared-ai-calls-and-streaming).
+
 The Dashboard groups announcements by course and shows a shared deadline timeline from Canvas assignments and processed announcements. UC1 saves tasks selected from the timeline. See the [announcement, deadline, saved-source, and To-Do workflows](docs/ACADEMIC_WORKFLOWS.md).
 
-Each of the six members must lead at least one MVP use case. UC1–UC6 are in scope. Remaining leads need team confirmation. See [team work split](TEAM_WORK_SPLIT.md).
+Each of the six members must lead at least one MVP use case. UC1–UC6 are in scope. See [team work split](TEAM_WORK_SPLIT.md).
 
 ## Domain Entities
+
+See [Shared Entities and Interfaces](docs/SHARED_ENTITIES_AND_INTERFACES.md) for the six-use-case data model, Java contracts, and implementation status.
 
 | Entity           | Instance variables                                         | Relevant methods                                                        |
 |------------------|------------------------------------------------------------|-------------------------------------------------------------------------|
@@ -47,11 +51,28 @@ Each of the six members must lead at least one MVP use case. UC1–UC6 are in sc
 |--------------------------------------------------------------------------|-------------------------------------------------|------------------------------------------------|
 | [Canvas REST API](https://developerdocs.instructure.com/services/canvas) | Read authorized course resources through MCP    | Yes - course listing and Page reading verified |
 | [Gemini API](https://ai.google.dev/api/generate-content)                 | Answer questions using retrieved course content | Yes - verified with `gemini-3.1-flash-lite`    |
+| [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) | Answer UC2 questions from sample Page text | Live streaming verified with `deepseek-flash` in the Swing demo |
 
 
 ## Run and Test
 
 Requires JDK 11+ and Maven. Run `mvn test` for offline tests; API keys are unnecessary for these tests.
+
+### UC2 offline Page question demo
+
+Run `app.Main` in IntelliJ with `--uc2-demo` in **Program arguments**. Enter **When is the project demo?** and select the Project Timeline or use the course default, then click **Send**. Swing displays the simulated answer followed by the title and example Canvas URL of the Page it read.
+
+The UC2 Interactor depends on two Java interfaces. `CourseContentGateway` lists resources and reads a whole Page by course and content ID. `QuestionModelGateway` accepts an `AnswerPrompt` and returns the answer. The demo supplies both implementations locally and needs no credentials. The demo citation points to an example Canvas domain.
+
+### UC2 DeepSeek Page question demo
+
+Run `app.Main` with `--uc2-deepseek` in **Program arguments**. Set `DEEPSEEK_API_KEY` in the local run configuration and optionally set `DEEPSEEK_MODEL` (defaults to `deepseek-flash`).
+
+Ask the same question as in the offline demo. This mode sends your question and the sample Page text to DeepSeek, displays the answer as it arrives, then adds the sample Page citation. It uses the built-in course and needs no Canvas credentials.
+
+Keep the window open and send a follow-up to continue the conversation. The window shows each question, answer, and source. DeepSeek receives the most recent six completed turns as context and the current turn's Page references as evidence. Closing the window ends the conversation.
+
+### Live prototype
 
 For a live demo, import `pom.xml` in IntelliJ and run `app.Main`. Add these environment variables to its run configuration.
 
@@ -59,7 +80,7 @@ For a live demo, import `pom.xml` in IntelliJ and run `app.Main`. Add these envi
 |------------------|--------------------------------------------------|
 | `CANVAS_ORIGIN`  | Your Canvas origin, e.g. `https://q.utoronto.ca` |
 | `CANVAS_TOKEN`   | Your local Canvas access token                   |
-| `GEMINI_API_KEY` | Your local Gemini API key                        |
-| `GEMINI_MODEL`   | Optional; defaults to `gemini-3.1-flash-lite`    |
+| `GEMINI_API_KEY` | Your local AI API key                        |
+| `GEMINI_MODEL`   | Optional; defaults to `deepseek-flash`    |
 
 In the current prototype, select a course, search resources, select a Page, then choose **Ask about selected page**. If the directory is unavailable, enter a known Page slug (e.g. `project-timeline-2`) and choose **Use page slug**. Ask a question and check the answer and Canvas source link. Credentials belong in local configuration.
