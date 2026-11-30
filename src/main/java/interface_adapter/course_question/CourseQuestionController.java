@@ -29,6 +29,14 @@ public final class CourseQuestionController {
         submit(() -> interactor.ask(input));
     }
 
+    public int referenceCount(long courseId, List<String> selectedContentIds) {
+        return interactor.referenceCount(courseId, selectedContentIds);
+    }
+
+    public int referenceLimit() {
+        return CourseQuestionInputBoundary.MAX_REFERENCES;
+    }
+
     private void submit(Runnable task) {
         try {
             worker.execute(() -> {
