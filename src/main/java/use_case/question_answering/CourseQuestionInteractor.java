@@ -24,7 +24,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
     private static final int MAX_HISTORY_TURNS = 6;
     private static final int MAX_CANDIDATES = 12;
     private static final Pattern SOURCE_REQUEST = Pattern.compile("\\[\\[READ_SOURCE:([0-9]{1,2})\\]\\]");
-    private static final String SOURCE_PREFIX = "[[READ_SOURCE:";
+    private static final String SOURCE_PREFIX = "[[READ_SOURCE";
 
     private final CourseContentGateway content;
     private final PdfReferenceGateway pdfs;
