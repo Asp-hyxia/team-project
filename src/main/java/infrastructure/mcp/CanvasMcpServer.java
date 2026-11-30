@@ -203,7 +203,7 @@ public final class CanvasMcpServer implements AutoCloseable {
     private static Map<String, Object> contentResource(CourseResource resource) {
         return Map.of("id", resource.getId(), "course_id", resource.getCourseId(), "title", resource.getTitle(),
                 "type", resource.getType().name(), "source_url", resource.getSourceUrl().toString(),
-                "locations", resource.getLocations());
+                "locations", resource.getLocations(), "media_type", resource.getMediaType());
     }
 
     private List<Map<String, Object>> availableTools() {

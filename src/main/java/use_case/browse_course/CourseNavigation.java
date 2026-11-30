@@ -27,12 +27,18 @@ public final class CourseNavigation {
         public final long moduleId;
         public final int indent;
         public final URI source;
+        public final String mediaType;
 
         public Entry(String title, long moduleId, int indent, URI source) {
+            this(title, moduleId, indent, source, "");
+        }
+
+        public Entry(String title, long moduleId, int indent, URI source, String mediaType) {
             this.title = title;
             this.moduleId = moduleId;
             this.indent = indent;
             this.source = source;
+            this.mediaType = mediaType;
         }
     }
 

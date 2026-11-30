@@ -51,7 +51,7 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
                         if (row.moduleId > 0) {
                             addModule(catalog, warnings, courseId, row);
                         } else {
-                            add(catalog, courseId, row.source, row.title, section.name());
+                            add(catalog, courseId, row.source, row.title, section.name(), row.mediaType);
                         }
                     }
                 } catch (DiscoveryException failure) {
@@ -98,7 +98,7 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
                     entries.put(id, new CourseResource(id, courseId, row.title, CourseResource.Type.MODULE_ITEM,
                             canvas.source("/courses/" + courseId + "/modules/" + row.moduleId)));
                 } else if (row.source != null) {
-                    add(entries, courseId, row.source, row.title, parentId);
+                    add(entries, courseId, row.source, row.title, parentId, row.mediaType);
                 }
             }
             return new ResourceListing(new ArrayList<>(entries.values()), listing.warnings);
@@ -156,6 +156,11 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
 
     private void add(Map<String, CourseResource> catalog, long courseId, URI target, String title, String location)
             throws DiscoveryException {
+        add(catalog, courseId, target, title, location, "");
+    }
+
+    private void add(Map<String, CourseResource> catalog, long courseId, URI target, String title, String location,
+                     String mediaType) throws DiscoveryException {
         String path = target.getPath().substring(("/courses/" + courseId + "/").length());
         CourseResource.Type type;
         String id;
@@ -174,7 +179,8 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
         if (old != null) { locations.addAll(old.getLocations()); }
         locations.add(location);
         catalog.put(id, new CourseResource(id, courseId, old == null ? title : old.getTitle(), type,
-                canvas.source(target.getPath()), List.copyOf(locations)));
+                canvas.source(target.getPath()), List.copyOf(locations),
+                old != null && mediaType.isBlank() ? old.getMediaType() : mediaType));
     }
 
     @Override
@@ -220,7 +226,8 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
             String text = document.getCurrentAccessPermission().canExtractContent()
                     ? new PDFTextStripper().getText(document).strip() : "";
             return new Pdf(new CourseResource(id, courseId, title, CourseResource.Type.FILE,
-                    canvas.source("/courses/" + courseId + "/files/" + fileId)), text, bytes);
+                    canvas.source("/courses/" + courseId + "/files/" + fileId), List.of(), "application/pdf"),
+                    text, bytes);
         } catch (IOException exception) {
             throw new DiscoveryException(DiscoveryException.Code.INVALID_RESPONSE);
         }

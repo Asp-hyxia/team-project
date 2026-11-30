@@ -95,7 +95,7 @@ public final class McpCourseContentGateway implements CanvasContentGateway {
         if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() != courseId) { throw invalid(); }
         return new CourseResource(text(node, "id"), courseId, text(node, "title"),
                 CourseResource.Type.valueOf(text(node, "type")), URI.create(text(node, "source_url")),
-                strings(node.path("locations")));
+                strings(node.path("locations")), node.path("media_type").asText(""));
     }
 
     private static List<String> strings(JsonNode values) throws CourseQuestionException {

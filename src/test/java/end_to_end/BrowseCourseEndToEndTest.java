@@ -42,7 +42,17 @@ class BrowseCourseEndToEndTest {
                 JSplitPane workspace = edt(() -> {
                     var tabs = AppBuilder.buildMcpWorkspace(tools, new UnconfiguredAgentGateway(),
                             worker, browse, prompt -> {
-                                assertTrue(prompt.getUserParts().get(1).contains("Course home"));
+                                String references = String.join("\n", prompt.getUserParts());
+                                if (references.contains("Bring your notes.") && !references.contains("Read the syllabus.")) {
+                                    var titles = prompt.getSystemInstruction().lines().collect(java.util.stream.Collectors.toList());
+                                    String pdf = titles.stream().filter(line -> line.matches("[0-9]+\\. Readings.*"))
+                                            .findFirst().orElseThrow();
+                                    return "[[READ_SOURCE:" + pdf.substring(0, pdf.indexOf('.')) + "]]";
+                                }
+                                if (references.contains("Read the syllabus.")) {
+                                    return references.contains("Bring your notes.") ? "Combined answer." : "PDF answer.";
+                                }
+                                assertTrue(references.contains("Course home"));
                                 return "Fixture answer.";
                             }, null);
                     assertEquals("Resources", tabs.getTitleAt(tabs.getSelectedIndex()));
@@ -96,7 +106,19 @@ class BrowseCourseEndToEndTest {
                 drain(worker);
                 drain(worker);
                 String withNoReference = edt(() -> find(questions, JEditorPane.class).getText());
-                assertTrue(withNoReference.contains("Select a Page reference."), withNoReference);
+                assertTrue(withNoReference.contains("Combined answer."), withNoReference);
+                assertTrue(withNoReference.contains("/courses/42/pages/notes"), withNoReference);
+                assertTrue(withNoReference.contains("/courses/42/files/7"), withNoReference);
+                assertFalse(withNoReference.contains("READ_SOURCE"), withNoReference);
+                edt(() -> {
+                    find(questions, JCheckBox.class, box -> box.getText().startsWith("Readings")).setSelected(true);
+                    find(questions, JTextArea.class).setText("What does the syllabus PDF say?");
+                    find(questions, JButton.class, button -> "Send".equals(button.getText())).doClick(0);
+                    return null;
+                });
+                drain(worker);
+                drain(worker);
+                assertTrue(edt(() -> find(questions, JEditorPane.class).getText()).contains("PDF answer."));
                 edt(() -> {
                     find(browser, JButton.class, button -> "Open course".equals(button.getText())).doClick(0);
                     return null;

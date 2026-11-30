@@ -53,7 +53,7 @@ public final class CourseQuestionView extends JPanel {
 
         references.setLayout(new BoxLayout(references, BoxLayout.Y_AXIS));
         JScrollPane referencePane = new JScrollPane(references);
-        referencePane.setBorder(BorderFactory.createTitledBorder("Page references"));
+        referencePane.setBorder(BorderFactory.createTitledBorder("Page and PDF references"));
         referencePane.setPreferredSize(new Dimension(285, 0));
 
         JScrollPane answerPane = new JScrollPane(result);
@@ -121,7 +121,7 @@ public final class CourseQuestionView extends JPanel {
             result.appendWithLinks("You\n" + submittedQuestion.strip() + "\n\nAssistant\n");
         }
         answerStart = result.getDocument().getLength();
-        result.append("Reading Page references and generating an answer...");
+        result.append("Reading Page and PDF references and generating an answer...");
         result.setCaretPosition(answerStart);
         hasTurns = true;
     }

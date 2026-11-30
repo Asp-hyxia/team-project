@@ -137,7 +137,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             String id = pages ? required(item, "url") : Long.toString(positiveId(item, "id"));
             if (!PageContent.isValidSlug(id)) { throw new DiscoveryException(INVALID_RESPONSE); }
             resources.add(new CourseResource(id, courseId, required(item, pages ? "title" : "display_name"), type,
-                    source(path + "/" + id)));
+                    source(path + "/" + id), List.of(), pages ? "text/html" : item.path("content-type").asText("")));
         }
         return resources;
     }
@@ -159,7 +159,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
                     ? CourseResource.Type.PAGE : CourseResource.Type.FILE;
             for (CourseResource resource : readDirectory(courseId, type, warnings)) {
                 entries.add(new CourseNavigation.Entry(resource.getTitle(), 0, 0,
-                        origin.resolve(resource.getSourceUrl().getRawPath())));
+                        origin.resolve(resource.getSourceUrl().getRawPath()), resource.getMediaType()));
             }
         }
         return new CourseNavigation.Listing(entries, warnings);

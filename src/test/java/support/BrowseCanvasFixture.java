@@ -66,7 +66,7 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                     case "/api/v1/courses/42/pages":
                         body = "[{\"url\":\"welcome\",\"title\":\"Welcome\"},{\"url\":\"notes\",\"title\":\"Notes\"}]"; break;
                     case "/api/v1/courses/42/files":
-                        body = "[{\"id\":7,\"display_name\":\"Readings PDF\"}]"; break;
+                        body = "[{\"id\":7,\"display_name\":\"Readings PDF\",\"content-type\":\"application/pdf\"}]"; break;
                     case "/api/v1/courses/42/files/7":
                         body = "{\"id\":7,\"display_name\":\"Readings.pdf\",\"content-type\":\"application/pdf\","
                                 + "\"url\":\"/courses/42/files/7/download\"}"; break;

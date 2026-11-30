@@ -13,12 +13,18 @@ public final class CourseResource {
     private final Type type;
     private final URI sourceUrl;
     private final List<String> locations;
+    private final String mediaType;
 
     public CourseResource(String id, long courseId, String title, Type type, URI sourceUrl) {
         this(id, courseId, title, type, sourceUrl, List.of());
     }
 
     public CourseResource(String id, long courseId, String title, Type type, URI sourceUrl, List<String> locations) {
+        this(id, courseId, title, type, sourceUrl, locations, "");
+    }
+
+    public CourseResource(String id, long courseId, String title, Type type, URI sourceUrl,
+                          List<String> locations, String mediaType) {
         if (Objects.requireNonNull(id).isBlank() || courseId <= 0
                 || Objects.requireNonNull(title).isBlank()) {
             throw new IllegalArgumentException("Resource needs an ID, course and title.");
@@ -34,6 +40,7 @@ public final class CourseResource {
         this.title = title;
         this.type = Objects.requireNonNull(type);
         this.locations = List.copyOf(locations);
+        this.mediaType = Objects.requireNonNull(mediaType);
     }
     public String getId() { return id; }
     public long getCourseId() { return courseId; }
@@ -41,4 +48,5 @@ public final class CourseResource {
     public Type getType() { return type; }
     public URI getSourceUrl() { return sourceUrl; }
     public List<String> getLocations() { return locations; }
+    public String getMediaType() { return mediaType; }
 }
