@@ -21,6 +21,7 @@ import java.awt.event.HierarchyEvent;
 import java.util.concurrent.Executor;
 import java.util.List;
 import javax.swing.JLabel;
+import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
@@ -95,20 +96,26 @@ public final class AppBuilder {
         empty.add(new JLabel("Select a Canvas Page in Resources, then choose Ask about selected page."));
         tabs.addTab("Page questions", empty);
         if (browse != null) {
-            BrowseCourseViewModel model = new BrowseCourseViewModel();
-            BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
-            BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
-                    SwingUtilities::invokeLater);
-            BrowseCourseView browser = new BrowseCourseView(controller, model);
-            tabs.addTab("Browse course", content == null || questionModel == null ? browser
-                    : courseWorkspace(browser, model, worker, content, questionModel));
+            tabs.addTab("Browse course", buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse));
             if (initialCourse != null) {
                 tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
-                browser.openCourse(initialCourse);
             }
         }
         resourceView.loadCourses();
         return tabs;
+    }
+
+    static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
+            CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse) {
+        BrowseCourseViewModel model = new BrowseCourseViewModel();
+        BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
+        BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
+                SwingUtilities::invokeLater);
+        BrowseCourseView browser = new BrowseCourseView(controller, model);
+        JComponent workspace = content == null || questionModel == null ? browser
+                : courseWorkspace(browser, model, worker, content, questionModel);
+        if (initialCourse != null) { browser.openCourse(initialCourse); }
+        return workspace;
     }
 
     private static JSplitPane courseWorkspace(BrowseCourseView browser, BrowseCourseViewModel browseModel,
