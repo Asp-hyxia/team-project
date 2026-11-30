@@ -8,10 +8,16 @@ public final class CourseQuestionViewModel {
     public static final class PageOption {
         public final String id;
         public final String title;
+        public final List<String> locations;
 
         public PageOption(String id, String title) {
+            this(id, title, List.of());
+        }
+
+        public PageOption(String id, String title, List<String> locations) {
             this.id = id;
             this.title = title;
+            this.locations = List.copyOf(locations);
         }
     }
 

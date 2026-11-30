@@ -85,10 +85,21 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         if (path == null) { return; }
         Node node = (Node) path.getLastPathComponent();
         if (node.row != null && node.row.source != null) {
+            controller.discoverPageAttachments(courseId, node.row.source);
             open.accept(node.row.source);
         } else if (node.link != null) {
             open.accept(node.link);
         }
+    }
+
+    long selectedModule() {
+        TreePath selection = getSelectionPath();
+        if (selection == null) { return 0; }
+        for (Object step : selection.getPath()) {
+            Node node = (Node) step;
+            if (node.row != null && node.row.moduleId > 0) { return node.row.moduleId; }
+        }
+        return 0;
     }
 
     void showCourse(long id, boolean modulesHome, List<Tab> tabs, String warning) {

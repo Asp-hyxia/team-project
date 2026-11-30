@@ -65,7 +65,24 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
             if (catalog.isEmpty() && availableSections == 0) { throw firstFailure; }
             if (home.frontPage() != null) { discoverLinks(catalog, home.frontPage(), "Home"); }
             for (PageContent page : canvas.visitedPages(courseId)) {
-                discoverLinks(catalog, page, "Page / " + page.title);
+                CourseResource entry = catalog.get(page.slug);
+                String pageLocation = entry == null ? "Page" : entry.getLocations().stream()
+                        .filter(location -> location.startsWith("Modules / ")).findFirst().orElse("Page");
+                discoverLinks(catalog, page, pageLocation + " / " + page.title);
+            }
+            for (Map.Entry<String, CourseResource> entry : catalog.entrySet()) {
+                CourseResource resource = entry.getValue();
+                if (resource.getType() == CourseResource.Type.FILE && resource.getMediaType().isBlank()
+                        && !resource.getTitle().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+                    try {
+                        var file = canvas.readFileMetadata(courseId, Long.parseLong(resource.getId().substring(5)));
+                        entry.setValue(new CourseResource(resource.getId(), courseId, resource.getTitle(),
+                                resource.getType(), resource.getSourceUrl(), resource.getLocations(),
+                                file.path("content-type").asText("")));
+                    } catch (DiscoveryException | NumberFormatException ignored) {
+                        // Keep the catalog entry when Canvas does not expose its file metadata.
+                    }
+                }
             }
             return new ResourceListing(new ArrayList<>(catalog.values()), warnings);
         } catch (DiscoveryException failure) {
@@ -128,13 +145,26 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
         String path = target.getPath();
         if (path.startsWith("/api/v1/")) { path = path.substring("/api/v1".length()); }
         String prefix = "/courses/" + page.courseId + "/";
-        if (!path.startsWith(prefix)) { return null; }
-        String item = path.substring(prefix.length());
+        String item;
+        if (path.startsWith(prefix)) {
+            item = path.substring(prefix.length());
+        } else if (path.startsWith("/files/")) {
+            item = path.substring(1);
+        } else {
+            return null;
+        }
         if (item.startsWith("pages/") && PageContent.isValidSlug(item.substring("pages/".length()))) {
             return canvas.source(path);
         }
         if (item.matches("files/[1-9][0-9]*/?(?:download|preview)?/?")) {
             return canvas.source(prefix + "files/" + item.substring("files/".length()).split("/")[0]);
+        }
+        if (("files".equals(item) || "files/".equals(item)) && target.getRawQuery() != null) {
+            for (String parameter : target.getRawQuery().split("&")) {
+                if (parameter.matches("preview=[1-9][0-9]*")) {
+                    return canvas.source(prefix + "files/" + parameter.substring("preview=".length()));
+                }
+            }
         }
         return null;
     }

@@ -217,6 +217,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
     }
 
     private static Reference referenceOf(CourseResource resource) {
-        return new Reference(resource.getId(), resource.getTitle(), resource.getSourceUrl().toString());
+        return new Reference(resource.getId(), resource.getTitle(), resource.getSourceUrl().toString(),
+                resource.getLocations());
     }
 }

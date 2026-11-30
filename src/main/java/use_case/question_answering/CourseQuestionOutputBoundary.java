@@ -12,11 +12,17 @@ public interface CourseQuestionOutputBoundary {
         public final String id;
         public final String title;
         public final String url;
+        public final List<String> locations;
 
         public Reference(String id, String title, String url) {
+            this(id, title, url, List.of());
+        }
+
+        public Reference(String id, String title, String url, List<String> locations) {
             this.id = id;
             this.title = title;
             this.url = url;
+            this.locations = List.copyOf(locations);
         }
     }
 }

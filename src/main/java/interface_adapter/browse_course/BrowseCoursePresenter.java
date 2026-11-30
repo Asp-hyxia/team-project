@@ -13,6 +13,10 @@ public final class BrowseCoursePresenter {
 
     public BrowseCoursePresenter(BrowseCourseViewModel model) { this.model = model; }
 
+    void catalogChanged(long courseId) {
+        if (model.state().courseId == courseId) { model.catalogChanged(); }
+    }
+
     void home(CourseBrowseGateway.Home home) {
         model.courseOpened("modules".equals(home.defaultView()),
                 home.tabs().stream().map(tab -> new BrowseCourseViewModel.Tab(tab.title,

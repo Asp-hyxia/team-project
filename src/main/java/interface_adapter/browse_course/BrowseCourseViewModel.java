@@ -90,6 +90,10 @@ public final class BrowseCourseViewModel {
         changes.addPropertyChangeListener(listener);
     }
 
+    void catalogChanged() {
+        changes.firePropertyChange("catalog", null, state.courseId);
+    }
+
     void publish(State next) {
         State previous = state;
         state = next;

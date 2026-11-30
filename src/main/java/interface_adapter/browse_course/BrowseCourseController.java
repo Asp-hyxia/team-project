@@ -42,6 +42,47 @@ public final class BrowseCourseController {
 
     public List<String> recentCourses() { return input.recentCourses(); }
 
+    public void discoverPageAttachments(long courseId, URI destination) {
+        if (!input.canPreview(courseId, destination)) { return; }
+        try {
+            worker.execute(() -> {
+                try {
+                    input.follow(courseId, destination);
+                    ui.execute(() -> presenter.catalogChanged(courseId));
+                } catch (DiscoveryException ignored) {
+                    // The browser can still open the original using its own Canvas session.
+                }
+            });
+        } catch (RejectedExecutionException ignored) {
+            // Opening in the browser does not depend on the catalog worker.
+        }
+    }
+
+    public void discoverModuleAttachments(long courseId, long moduleId) {
+        load(() -> {
+            int scanned = 0;
+            int unavailable = 0;
+            var pages = new java.util.LinkedHashSet<URI>();
+            for (var entry : input.listModuleItems(courseId, moduleId).entries) {
+                if (entry.source != null && input.canPreview(courseId, entry.source)) { pages.add(entry.source); }
+            }
+            for (URI page : pages) {
+                try {
+                    input.follow(courseId, page);
+                    scanned++;
+                } catch (DiscoveryException failure) {
+                    unavailable++;
+                }
+            }
+            String summary = "Checked " + scanned + " module Pages for attachments."
+                    + (unavailable > 0 ? " Canvas could not open " + unavailable + " Pages." : "");
+            return () -> {
+                presenter.status(summary, false);
+                presenter.catalogChanged(courseId);
+            };
+        }, presenter::failure);
+    }
+
     public boolean isModulesLink(long courseId, URI target) { return input.isModulesLink(courseId, target); }
 
     public boolean follow(long courseId, URI target, Runnable fallback) {

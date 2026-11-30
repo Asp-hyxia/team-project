@@ -16,7 +16,7 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
     public void presentCatalog(List<Reference> pages, List<String> warnings) {
         List<CourseQuestionViewModel.PageOption> options = new ArrayList<>();
         for (Reference page : pages) {
-            options.add(new CourseQuestionViewModel.PageOption(page.id, page.title));
+            options.add(new CourseQuestionViewModel.PageOption(page.id, page.title, page.locations));
         }
         String result = pages.isEmpty() ? "No Page or PDF references are available." : "Enter a question about the course.";
         if (!warnings.isEmpty()) {

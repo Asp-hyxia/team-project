@@ -145,6 +145,7 @@ public final class CourseQuestionView extends JPanel {
         if (!displayedPages.equals(state.pages)) {
             references.removeAll();
             var previous = new LinkedHashMap<>(selections);
+            Map<String, JPanel> groups = new LinkedHashMap<>();
             selections.clear();
             for (CourseQuestionViewModel.PageOption page : state.pages) {
                 JCheckBox box = new JCheckBox();
@@ -152,7 +153,8 @@ public final class CourseQuestionView extends JPanel {
                 box.setText(page.title);
                 JCheckBox old = previous.get(page.id);
                 if (old != null) { box.setSelected(old.isSelected()); }
-                references.add(box);
+                box.setToolTipText(page.locations.isEmpty() ? null : String.join(" | ", page.locations));
+                referenceGroup(page.locations, groups).add(box);
                 selections.put(page.id, box);
             }
             displayedPages = state.pages;
@@ -174,6 +176,29 @@ public final class CourseQuestionView extends JPanel {
             catalogQueued = false;
             refreshCatalog();
         }
+    }
+
+    private JPanel referenceGroup(List<String> locations, Map<String, JPanel> groups) {
+        String location = locations.stream().filter(path -> path.startsWith("Modules / ")).findFirst()
+                .orElseGet(() -> locations.stream().filter(path -> path.startsWith("Page / ")).findFirst()
+                        .orElse(locations.isEmpty() ? "" : locations.get(0)));
+        JPanel parent = references;
+        String key = "";
+        for (String part : location.split(" / ")) {
+            if (part.isBlank()) { continue; }
+            key += " / " + part;
+            JPanel group = groups.get(key);
+            if (group == null) {
+                group = new JPanel();
+                group.setLayout(new BoxLayout(group, BoxLayout.Y_AXIS));
+                group.setAlignmentX(LEFT_ALIGNMENT);
+                group.setBorder(BorderFactory.createTitledBorder(part.replaceFirst(" #[0-9]+$", "")));
+                parent.add(group);
+                groups.put(key, group);
+            }
+            parent = group;
+        }
+        return parent;
     }
 
     private void setInputsEnabled(boolean enabled) {

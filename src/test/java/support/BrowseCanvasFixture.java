@@ -58,7 +58,8 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                         body = "[{\"id\":\"modules\",\"label\":\"Modules\",\"html_url\":\"/courses/43/modules\"}]"; break;
                     case "/api/v1/courses/42/pages/notes":
                         body = "{\"url\":\"notes\",\"title\":\"Notes\",\"body\":\"<p>Bring your notes.</p>"
-                                + "<a href='/courses/42/pages/extra'>Extra notes</a>\"}"; break;
+                                + "<a href='/courses/42/pages/extra'>Extra notes</a>"
+                                + "<a href='/files/8/download'>Week 8 handout</a>\"}"; break;
                     case "/api/v1/courses/42/pages/locked":
                         body = "{\"url\":\"locked\",\"locked_for_user\":true}"; break;
                     case "/api/v1/courses/43/pages/schedule":
@@ -69,6 +70,9 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                         body = "[{\"id\":7,\"display_name\":\"Readings PDF\",\"content-type\":\"application/pdf\"}]"; break;
                     case "/api/v1/courses/42/files/7":
                         body = "{\"id\":7,\"display_name\":\"Readings.pdf\",\"content-type\":\"application/pdf\","
+                                + "\"url\":\"/courses/42/files/7/download\"}"; break;
+                    case "/api/v1/courses/42/files/8":
+                        body = "{\"id\":8,\"display_name\":\"Week 8 handout.pdf\",\"content-type\":\"application/pdf\","
                                 + "\"url\":\"/courses/42/files/7/download\"}"; break;
                     case "/courses/42/files/7/download":
                         if (holdPdf != null) {

@@ -133,7 +133,7 @@ public final class AppBuilder {
             if (Long.valueOf(courseId).equals(workspace.getClientProperty("courseId"))) {
                 boolean changed = !java.util.Objects.equals(state.pageSource, workspace.getClientProperty("pageSource"))
                         || !Long.valueOf(browseModel.courseRevision()).equals(workspace.getClientProperty("courseRevision"));
-                if (changed) {
+                if (changed || "catalog".equals(event.getPropertyName())) {
                     workspace.putClientProperty("pageSource", state.pageSource);
                     workspace.putClientProperty("courseRevision", browseModel.courseRevision());
                     ((CourseQuestionView) workspace.getRightComponent()).refreshCatalog();

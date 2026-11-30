@@ -93,6 +93,12 @@ class BrowseCourseEndToEndTest {
                 drain(worker);
                 edt(() -> {
                     assertNotNull(find(questions, JCheckBox.class, box -> "Extra notes".equals(box.getText())));
+                    var handout = find(questions, JCheckBox.class, box -> "Week 8 handout".equals(box.getText()));
+                    assertNotNull(handout);
+                    var pageGroup = (javax.swing.JPanel) handout.getParent();
+                    var moduleGroup = (javax.swing.JPanel) pageGroup.getParent();
+                    assertEquals("Notes", ((javax.swing.border.TitledBorder) pageGroup.getBorder()).getTitle());
+                    assertEquals("Start Here", ((javax.swing.border.TitledBorder) moduleGroup.getBorder()).getTitle());
                     assertTrue(find(questions, JCheckBox.class, box -> "Welcome".equals(box.getText())).isSelected());
                     return null;
                 });
@@ -111,7 +117,7 @@ class BrowseCourseEndToEndTest {
                 assertTrue(withNoReference.contains("/courses/42/files/7"), withNoReference);
                 assertFalse(withNoReference.contains("READ_SOURCE"), withNoReference);
                 edt(() -> {
-                    find(questions, JCheckBox.class, box -> box.getText().startsWith("Readings")).setSelected(true);
+                    find(questions, JCheckBox.class, box -> "Week 8 handout".equals(box.getText())).setSelected(true);
                     find(questions, JTextArea.class).setText("What does the syllabus PDF say?");
                     find(questions, JButton.class, button -> "Send".equals(button.getText())).doClick(0);
                     return null;
@@ -119,6 +125,7 @@ class BrowseCourseEndToEndTest {
                 drain(worker);
                 drain(worker);
                 assertTrue(edt(() -> find(questions, JEditorPane.class).getText()).contains("PDF answer."));
+                assertTrue(edt(() -> find(questions, JEditorPane.class).getText()).contains("/courses/42/files/8"));
                 edt(() -> {
                     find(browser, JButton.class, button -> "Open course".equals(button.getText())).doClick(0);
                     return null;

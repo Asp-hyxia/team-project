@@ -60,6 +60,14 @@ public final class BrowseCourseView extends JPanel {
         header.add(title, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
         CourseDirectoryTree directory = new CourseDirectoryTree(controller, openLink);
+        JButton findAttachments = new JButton("Find module PDFs");
+        findAttachments.setToolTipText("Select a module to check its Pages for linked PDFs.");
+        findAttachments.setEnabled(false);
+        actions.add(findAttachments);
+        directory.addTreeSelectionListener(event ->
+                findAttachments.setEnabled(!model.state().loading && directory.selectedModule() > 0));
+        findAttachments.addActionListener(event ->
+                controller.discoverModuleAttachments(model.state().courseId, directory.selectedModule()));
         JScrollPane directoryPane = new JScrollPane(directory);
         JSplitPane previewLayout = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, directoryPane, new JScrollPane(preview));
         previewLayout.setDividerLocation(230);
@@ -110,6 +118,7 @@ public final class BrowseCourseView extends JPanel {
         });
         model.addListener(event -> {
             var state = model.state();
+            findAttachments.setEnabled(!state.loading && directory.selectedModule() > 0);
             if (state.courseId > 0 && !state.loading && model.courseRevision() != courseRevision) {
                 courseRevision = model.courseRevision();
                 directory.showCourse(state.courseId, model.modulesHome(), model.tabs(), model.navigationWarning());
