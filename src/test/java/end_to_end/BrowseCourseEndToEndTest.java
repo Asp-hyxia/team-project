@@ -82,15 +82,34 @@ class BrowseCourseEndToEndTest {
                 assertTrue(conversation.contains("Fixture answer."), conversation);
                 assertTrue(conversation.contains("/courses/42/pages/welcome"));
                 edt(() -> {
-                    var preview = find(browser, JEditorPane.class);
-                    var event = new HyperlinkEvent(preview, HyperlinkEvent.EventType.ACTIVATED,
-                            null, "/courses/42/pages/notes");
-                    for (var listener : preview.getHyperlinkListeners()) { listener.hyperlinkUpdate(event); }
+                    var tree = find(browser, JTree.class);
+                    for (int row = 0; row < tree.getRowCount(); row++) {
+                        if ("Modules".equals(tree.getPathForRow(row).getLastPathComponent().toString())) {
+                            tree.expandRow(row);
+                            break;
+                        }
+                    }
+                    return null;
+                });
+                drain(worker);
+                edt(() -> {
+                    var tree = find(browser, JTree.class);
+                    for (int row = 0; row < tree.getRowCount(); row++) {
+                        if ("Start Here".equals(tree.getPathForRow(row).getLastPathComponent().toString())) {
+                            tree.setSelectionRow(row);
+                            break;
+                        }
+                    }
+                    var scan = find(browser, JButton.class, button -> "Find module PDFs".equals(button.getText()));
+                    assertTrue(scan.isEnabled());
+                    scan.doClick(0);
                     return null;
                 });
                 drain(worker);
                 drain(worker);
                 drain(worker);
+                assertFalse(canvas.requests().contains("/courses/42/files/7/download"));
+                assertEquals(1, java.util.Collections.frequency(canvas.requests(), "/api/v1/courses/42/modules/12/items"));
                 edt(() -> {
                     assertNotNull(find(questions, JCheckBox.class, box -> "Extra notes".equals(box.getText())));
                     var handout = find(questions, JCheckBox.class, box -> "Week 8 handout".equals(box.getText()));
@@ -99,6 +118,24 @@ class BrowseCourseEndToEndTest {
                     var moduleGroup = (javax.swing.JPanel) pageGroup.getParent();
                     assertEquals("Notes", ((javax.swing.border.TitledBorder) pageGroup.getBorder()).getTitle());
                     assertEquals("Start Here", ((javax.swing.border.TitledBorder) moduleGroup.getBorder()).getTitle());
+                    var modulesGroup = (javax.swing.JPanel) moduleGroup.getParent();
+                    var moduleTitles = java.util.Arrays.stream(modulesGroup.getComponents())
+                            .map(javax.swing.JPanel.class::cast)
+                            .map(group -> ((javax.swing.border.TitledBorder) group.getBorder()).getTitle())
+                            .collect(java.util.stream.Collectors.toList());
+                    assertEquals(java.util.List.of("Start Here", "Week 2", "Week 10"), moduleTitles);
+                    var modulePdf = find(questions, JCheckBox.class, box -> "Readings PDF".equals(box.getText())
+                            && "Start Here".equals(((javax.swing.border.TitledBorder)
+                                    ((javax.swing.JPanel) box.getParent()).getBorder()).getTitle()));
+                    var directoryPdf = find(questions, JCheckBox.class, box -> "Readings PDF".equals(box.getText())
+                            && "FILES".equals(((javax.swing.border.TitledBorder)
+                                    ((javax.swing.JPanel) box.getParent()).getBorder()).getTitle()));
+                    assertNotNull(modulePdf);
+                    assertNotNull(directoryPdf);
+                    modulePdf.setSelected(true);
+                    assertTrue(directoryPdf.isSelected());
+                    directoryPdf.setSelected(false);
+                    assertFalse(modulePdf.isSelected());
                     assertTrue(find(questions, JCheckBox.class, box -> "Welcome".equals(box.getText())).isSelected());
                     return null;
                 });
@@ -166,9 +203,10 @@ class BrowseCourseEndToEndTest {
                 drain(worker);
                 edt(() -> {
                     assertTrue(find(panel, JEditorPane.class).getText().contains("Course home"));
-                    assertEquals(2, tree.getRowCount());
+                    assertEquals(3, tree.getRowCount());
                     assertEquals("Home", tree.getPathForRow(0).getLastPathComponent().toString());
-                    assertEquals("Syllabus", tree.getPathForRow(1).getLastPathComponent().toString());
+                    assertEquals("Modules", tree.getPathForRow(1).getLastPathComponent().toString());
+                    assertEquals("Syllabus", tree.getPathForRow(2).getLastPathComponent().toString());
                     return null;
                 });
                 edt(() -> {

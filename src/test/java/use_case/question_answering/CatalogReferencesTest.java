@@ -4,11 +4,39 @@ import entity.CourseResource;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import use_case.find_resources.ResourceListing;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogReferencesTest {
+    @Test void streamsBothAnswerPathsWithoutLeakingTheSourceRequest() {
+        for (boolean requestExtra : List.of(false, true)) {
+            Fixture fixture = new Fixture();
+            QuestionModelGateway model = new QuestionModelGateway() {
+                @Override public String answer(AnswerPrompt prompt) {
+                    throw new AssertionError("Expected the streaming entry point");
+                }
+
+                @Override public String answer(AnswerPrompt prompt, Consumer<String> delta) {
+                    if (requestExtra && fixture.reads.size() == 1) {
+                        delta.accept("  [[READ");
+                        delta.accept("_SOURCE:3]]");
+                        return "[[READ_SOURCE:3]]";
+                    }
+                    delta.accept("Answer");
+                    delta.accept(" with details");
+                    return "Answer with details";
+                }
+            };
+            var interactor = new CourseQuestionInteractor(fixture, model, course -> List.of(), fixture);
+            interactor.ask(new CourseQuestionInputData(42, "What goes in the notes?", List.of("notes")));
+            assertEquals(List.of("Answer", " with details"), fixture.deltas);
+            assertEquals(requestExtra ? 2 : 1, fixture.citations.size());
+            assertNull(fixture.failure);
+        }
+    }
+
     @Test void automaticSelectionSkipsLockedItemsAndStopsAtTheReadBudget() {
         Fixture fixture = new Fixture();
         var interactor = new CourseQuestionInteractor(fixture, prompt -> {
@@ -45,6 +73,7 @@ class CatalogReferencesTest {
         private final CourseResource pdf = resource("file/7", "Syllabus", CourseResource.Type.FILE, "application/pdf");
         private final CourseResource extra = resource("extra", "Other", CourseResource.Type.PAGE, "");
         private final List<String> reads = new ArrayList<>();
+        private final List<String> deltas = new ArrayList<>();
         private List<String> citations = List.of();
         private CourseQuestionException.Code failure;
 
@@ -66,7 +95,7 @@ class CatalogReferencesTest {
         }
 
         @Override public void presentCatalog(List<Reference> references, List<String> warnings) { }
-        @Override public void presentAnswerDelta(String delta) { }
+        @Override public void presentAnswerDelta(String delta) { deltas.add(delta); }
         @Override public void presentAnswer(String answer, List<Reference> sources) {
             List<String> ids = new ArrayList<>();
             sources.forEach(source -> ids.add(source.id));

@@ -47,9 +47,10 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
                     CourseNavigation.Listing listing = canvas.listSection(courseId, section);
                     availableSections++;
                     warnings.addAll(listing.warnings);
+                    int modulePosition = 0;
                     for (CourseNavigation.Entry row : listing.entries) {
                         if (row.moduleId > 0) {
-                            addModule(catalog, warnings, courseId, row);
+                            addModule(catalog, warnings, courseId, row, modulePosition++);
                         } else {
                             add(catalog, courseId, row.source, row.title, section.name(), row.mediaType);
                         }
@@ -66,9 +67,11 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
             if (home.frontPage() != null) { discoverLinks(catalog, home.frontPage(), "Home"); }
             for (PageContent page : canvas.visitedPages(courseId)) {
                 CourseResource entry = catalog.get(page.slug);
-                String pageLocation = entry == null ? "Page" : entry.getLocations().stream()
-                        .filter(location -> location.startsWith("Modules / ")).findFirst().orElse("Page");
-                discoverLinks(catalog, page, pageLocation + " / " + page.title);
+                List<String> moduleLocations = entry == null ? List.of() : entry.getLocations().stream()
+                        .filter(location -> location.startsWith("Modules / ")).collect(java.util.stream.Collectors.toList());
+                for (String location : moduleLocations.isEmpty() ? List.of("Page") : moduleLocations) {
+                    discoverLinks(catalog, page, location + " / " + page.title);
+                }
             }
             for (Map.Entry<String, CourseResource> entry : catalog.entrySet()) {
                 CourseResource resource = entry.getValue();
@@ -170,13 +173,14 @@ public final class CanvasCourseContentGateway implements CanvasContentGateway {
     }
 
     private void addModule(Map<String, CourseResource> catalog, List<String> warnings, long courseId,
-                           CourseNavigation.Entry module) {
+                           CourseNavigation.Entry module, int position) {
         try {
             CourseNavigation.Listing items = canvas.listModuleItems(courseId, module.moduleId);
             warnings.addAll(items.warnings);
             for (CourseNavigation.Entry item : items.entries) {
                 if (item.source != null) {
-                    add(catalog, courseId, item.source, item.title, "Modules / " + module.title + " #" + module.moduleId);
+                    add(catalog, courseId, item.source, item.title,
+                            "Modules / " + module.title + " #" + module.moduleId + " @" + position);
                 }
             }
         } catch (DiscoveryException failure) {

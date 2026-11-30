@@ -52,6 +52,7 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                                 + "<a href='/courses/42/pages/notes'>Read notes</a>\"}"; break;
                     case "/api/v1/courses/42/tabs":
                         body = "[{\"id\":\"home\",\"label\":\"Home\",\"html_url\":\"/courses/42\"},"
+                                + "{\"id\":\"modules\",\"label\":\"Modules\",\"html_url\":\"/courses/42/modules\"},"
                                 + "{\"id\":\"syllabus\",\"label\":\"Syllabus\",\"html_url\":\"/courses/42/assignments/syllabus\"},"
                                 + "{\"id\":\"files\",\"label\":\"Files\",\"html_url\":\"/courses/42/files\",\"hidden\":true}]"; break;
                     case "/api/v1/courses/43/tabs":
@@ -91,7 +92,12 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                         try (var response = exchange.getResponseBody()) { response.write(pdf); }
                         return;
                     case "/api/v1/courses/42/modules":
-                        body = "[{\"id\":12,\"name\":\"Start Here\"}]"; break;
+                        body = "[{\"id\":12,\"name\":\"Start Here\"},{\"id\":22,\"name\":\"Week 2\"},"
+                                + "{\"id\":13,\"name\":\"Week 10\"}]"; break;
+                    case "/api/v1/courses/42/modules/22/items":
+                        body = "[{\"id\":26,\"title\":\"Notes\",\"type\":\"Page\",\"page_url\":\"notes\"}]"; break;
+                    case "/api/v1/courses/42/modules/13/items":
+                        body = "[{\"id\":28,\"title\":\"Welcome\",\"type\":\"Page\",\"page_url\":\"welcome\"}]"; break;
                     case "/api/v1/courses/42/modules/12/items":
                         body = "[{\"id\":16,\"title\":\"Module notes\",\"type\":\"Page\",\"page_url\":\"notes\"},"
                                 + "{\"id\":17,\"title\":\"Readings PDF\",\"type\":\"File\",\"content_id\":7},"

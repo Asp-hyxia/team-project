@@ -24,6 +24,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
     private static final int MAX_HISTORY_TURNS = 6;
     private static final int MAX_CANDIDATES = 12;
     private static final Pattern SOURCE_REQUEST = Pattern.compile("\\[\\[READ_SOURCE:([0-9]{1,2})\\]\\]");
+    private static final String SOURCE_PREFIX = "[[READ_SOURCE:";
 
     private final CourseContentGateway content;
     private final PdfReferenceGateway pdfs;
@@ -32,6 +33,17 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
     private final CourseQuestionOutputBoundary output;
     private final Deque<AnswerPrompt.Turn> history = new ArrayDeque<>();
     private long conversationCourseId;
+    private volatile Catalog currentCatalog;
+
+    private static final class Catalog {
+        private final long courseId;
+        private final ResourceListing listing;
+
+        Catalog(long courseId, ResourceListing listing) {
+            this.courseId = courseId;
+            this.listing = listing;
+        }
+    }
 
     public CourseQuestionInteractor(CourseContentGateway content, QuestionModelGateway model,
             LongFunction<List<String>> defaultReferences, CourseQuestionOutputBoundary output) {
@@ -60,6 +72,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
                     pages.add(referenceOf(resource));
                 }
             }
+            currentCatalog = new Catalog(courseId, listing);
             output.presentCatalog(List.copyOf(pages), listing.getWarnings());
         }
         catch (CourseQuestionException failure) {
@@ -113,10 +126,11 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
         List<AnswerPrompt.Turn> turns = List.copyOf(history);
         while (!candidates.isEmpty() && readCount < MAX_REFERENCES) {
             List<String> labels = candidates.stream().map(CourseResource::getTitle).collect(Collectors.toList());
-            String answer = checkedAnswer(model.answer(new AnswerPrompt(question, referenceText, turns, labels)));
+            String answer = checkedAnswer(model.answer(new AnswerPrompt(question, referenceText, turns, labels),
+                    new VisibleAnswer(output)::accept));
             var request = SOURCE_REQUEST.matcher(answer);
             if (!request.matches()) {
-                if (answer.startsWith("[[READ_SOURCE:")) { throw new CourseQuestionException(Code.INVALID_RESPONSE); }
+                if (answer.startsWith(SOURCE_PREFIX)) { throw new CourseQuestionException(Code.INVALID_RESPONSE); }
                 return answer;
             }
             int index = Integer.parseInt(request.group(1)) - 1;
@@ -124,8 +138,37 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
             readCount++;
             tryCandidate(courseId, candidates.remove(index), referenceText, sources);
         }
-        return checkedAnswer(model.answer(new AnswerPrompt(question, referenceText, turns),
-                output::presentAnswerDelta));
+        String answer = checkedAnswer(model.answer(new AnswerPrompt(question, referenceText, turns),
+                new VisibleAnswer(output)::accept));
+        if (answer.startsWith(SOURCE_PREFIX)) { throw new CourseQuestionException(Code.INVALID_RESPONSE); }
+        return answer;
+    }
+
+    private static final class VisibleAnswer {
+        private final CourseQuestionOutputBoundary output;
+        private final StringBuilder pending = new StringBuilder();
+        private boolean visible;
+        private boolean hidden;
+
+        VisibleAnswer(CourseQuestionOutputBoundary output) { this.output = output; }
+
+        void accept(String delta) {
+            if (hidden) { return; }
+            if (visible) {
+                output.presentAnswerDelta(delta);
+                return;
+            }
+            pending.append(delta);
+            String start = pending.toString().stripLeading();
+            if (start.startsWith(SOURCE_PREFIX)) {
+                hidden = true;
+                pending.setLength(0);
+            } else if (!SOURCE_PREFIX.startsWith(start)) {
+                visible = true;
+                output.presentAnswerDelta(pending.toString());
+                pending.setLength(0);
+            }
+        }
     }
 
     private static String checkedAnswer(String answer) throws CourseQuestionException {
@@ -138,7 +181,8 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
         if (selected.size() >= MAX_REFERENCES) { return List.of(); }
         ResourceListing listing;
         try {
-            listing = content.listContent(courseId);
+            Catalog catalog = currentCatalog;
+            listing = catalog != null && catalog.courseId == courseId ? catalog.listing : content.listContent(courseId);
         } catch (CourseQuestionException failure) {
             if (!selected.isEmpty()) { return List.of(); }
             throw failure;

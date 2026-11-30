@@ -49,9 +49,10 @@ class BrowseCourseIntegrationTest {
             assertEquals(List.of("welcome", "notes", "file/7", "modules/items/18"),
                     listing.getResources().stream().map(entity.CourseResource::getId)
                             .collect(java.util.stream.Collectors.toList()));
-            assertEquals(List.of("Home", "PAGES"), listing.getResources().get(0).getLocations());
+            assertEquals(List.of("Home", "PAGES", "Modules / Week 10 #13 @2"),
+                    listing.getResources().get(0).getLocations());
             assertTrue(listing.getResources().get(1).getLocations().contains("Home"));
-            assertEquals(List.of("FILES", "Modules / Start Here #12"), listing.getResources().get(2).getLocations());
+            assertEquals(List.of("FILES", "Modules / Start Here #12 @0"), listing.getResources().get(2).getLocations());
             assertFalse(canvas.requests().contains("/api/v1/courses/42/pages/notes"));
             assertEquals("Notes", content.readContent(42, "notes").resource.getTitle());
             assertTrue(content.readContent(42, "notes").text.contains("Bring your notes."));

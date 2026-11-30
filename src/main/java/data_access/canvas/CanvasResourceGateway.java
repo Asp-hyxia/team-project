@@ -55,6 +55,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
     private static final int MAX_PAGES = 20;
     private static final int MAX_PDF_BYTES = 4 * 1024 * 1024;
+    private static final long MODULE_CACHE_NANOS = Duration.ofSeconds(30).toNanos();
     private static final ZoneId ANNOUNCEMENT_ZONE = ZoneId.of("America/Toronto");
     private final URI origin;
     private final String token;
@@ -62,6 +63,14 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
     private final Duration pdfTimeout;
     private final ObjectMapper json = new ObjectMapper();
     private final Map<Long, Map<String, PageContent>> visited = new ConcurrentHashMap<>();
+    private final Map<String, CachedModule> modules = new ConcurrentHashMap<>();
+
+    private static final class CachedModule {
+        private final CourseNavigation.Listing listing;
+        private final long loadedAt = System.nanoTime();
+
+        private CachedModule(CourseNavigation.Listing listing) { this.listing = listing; }
+    }
 
     public CanvasResourceGateway(URI origin, String token) {
         this(origin, token, HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -169,6 +178,11 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
     public CourseNavigation.Listing listModuleItems(long courseId, long moduleId) throws DiscoveryException {
         if (courseId <= 0 || moduleId <= 0) { throw new DiscoveryException(INVALID_INPUT); }
         String course = "/courses/" + courseId;
+        String cacheKey = course + "/modules/" + moduleId;
+        CachedModule cached = modules.get(cacheKey);
+        if (cached != null && System.nanoTime() - cached.loadedAt < MODULE_CACHE_NANOS) {
+            return cached.listing;
+        }
         List<String> warnings = new ArrayList<>();
         List<CourseNavigation.Entry> entries = new ArrayList<>();
         for (JsonNode item : getAll("/api/v1" + course + "/modules/" + moduleId + "/items?per_page=100", warnings)) {
@@ -191,7 +205,12 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             entries.add(new CourseNavigation.Entry(required(item, "title"), 0,
                     Math.max(0, Math.min(20, item.path("indent").asInt())), target));
         }
-        return new CourseNavigation.Listing(entries, warnings);
+        CourseNavigation.Listing listing = new CourseNavigation.Listing(entries, warnings);
+        if (warnings.isEmpty()) {
+            if (modules.size() >= 256) { modules.clear(); }
+            modules.put(cacheKey, new CachedModule(listing));
+        }
+        return listing;
     }
     @Override
     public PageContent readPage(long courseId, String slug) throws AskPageException {
