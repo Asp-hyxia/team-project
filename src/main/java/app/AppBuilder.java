@@ -1,5 +1,10 @@
 package app;
 
+import data_access.DemoCourseContentGateway;
+import data_access.DemoQuestionModelGateway;
+import data_access.mcp.McpCourseContentGateway;
+import data_access.mcp.McpPageGateway;
+import data_access.mcp.McpResourceGateway;
 import interface_adapter.ask_page.AskPageController;
 import interface_adapter.ask_page.AskPagePresenter;
 import interface_adapter.ask_page.AskPageViewModel;
@@ -26,6 +31,7 @@ import use_case.ask_page.PageGateway;
 import use_case.browse_course.BrowseCourseInputBoundary;
 import use_case.find_resources.FindResourcesInteractor;
 import use_case.find_resources.ResourceGateway;
+import use_case.mcp.McpToolGateway;
 import use_case.question_answering.CourseContentGateway;
 import use_case.question_answering.CourseQuestionInteractor;
 import use_case.question_answering.QuestionModelGateway;
@@ -37,6 +43,21 @@ import view.ResourcesView;
 /** Composition root joins existing UC2 resource discovery to UC3 selected-page Q&A. */
 public final class AppBuilder {
     private AppBuilder() { }
+
+    public static CourseQuestionView buildUc2Demo(Executor worker) {
+        return buildUc2Demo(worker, new DemoQuestionModelGateway(), "UC2 demo: simulated course and AI");
+    }
+
+    public static CourseQuestionView buildUc2Demo(Executor worker, QuestionModelGateway model, String title) {
+        return questionView(worker, new DemoCourseContentGateway(), model, DemoCourseContentGateway.COURSE_ID,
+                title, List.of(DemoCourseContentGateway.TIMELINE_ID));
+    }
+
+    public static JTabbedPane buildMcpWorkspace(McpToolGateway tools, AgentGateway agent, Executor worker,
+            BrowseCourseInputBoundary browse, QuestionModelGateway questionModel, String initialCourse) {
+        return build(new McpResourceGateway(tools), new McpPageGateway(tools), agent, worker, browse,
+                browse == null ? null : new McpCourseContentGateway(tools), questionModel, initialCourse);
+    }
 
     public static JTabbedPane build(ResourceGateway resources, PageGateway pages, AgentGateway agent, Executor worker) {
         return build(resources, pages, agent, worker, null);
@@ -57,20 +78,6 @@ public final class AppBuilder {
                                     Executor worker, BrowseCourseInputBoundary browse, CourseContentGateway content,
                                     QuestionModelGateway questionModel, String initialCourse) {
         JTabbedPane tabs = new JTabbedPane();
-        if (browse != null) {
-            BrowseCourseViewModel model = new BrowseCourseViewModel();
-            BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
-            BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
-                    SwingUtilities::invokeLater);
-            BrowseCourseView browser = new BrowseCourseView(controller, model);
-            if (content == null || questionModel == null) {
-                tabs.addTab("Browse course", browser);
-            } else {
-                tabs.addTab("Browse course", courseWorkspace(browser, model, worker, content, questionModel));
-            }
-            if (initialCourse != null) { browser.openCourse(initialCourse); }
-            return tabs;
-        }
         ResourcesViewModel resourceModel = new ResourcesViewModel();
         FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
         FindResourcesController resourceController = new FindResourcesController(
@@ -87,6 +94,19 @@ public final class AppBuilder {
         JPanel empty = new JPanel();
         empty.add(new JLabel("Select a Canvas Page in Resources, then choose Ask about selected page."));
         tabs.addTab("Page questions", empty);
+        if (browse != null) {
+            BrowseCourseViewModel model = new BrowseCourseViewModel();
+            BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
+            BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
+                    SwingUtilities::invokeLater);
+            BrowseCourseView browser = new BrowseCourseView(controller, model);
+            tabs.addTab("Browse course", content == null || questionModel == null ? browser
+                    : courseWorkspace(browser, model, worker, content, questionModel));
+            if (initialCourse != null) {
+                tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
+                browser.openCourse(initialCourse);
+            }
+        }
         resourceView.loadCourses();
         return tabs;
     }
@@ -109,19 +129,35 @@ public final class AppBuilder {
             var state = browseModel.state();
             long courseId = state.courseId;
             if (state.loading) { return; }
-            if (courseId == 0 || Long.valueOf(courseId).equals(workspace.getClientProperty("courseId"))) {
+            if (courseId == 0) { return; }
+            if (Long.valueOf(courseId).equals(workspace.getClientProperty("courseId"))) {
+                boolean changed = !java.util.Objects.equals(state.pageSource, workspace.getClientProperty("pageSource"))
+                        || !Long.valueOf(browseModel.courseRevision()).equals(workspace.getClientProperty("courseRevision"));
+                if (changed) {
+                    workspace.putClientProperty("pageSource", state.pageSource);
+                    workspace.putClientProperty("courseRevision", browseModel.courseRevision());
+                    ((CourseQuestionView) workspace.getRightComponent()).refreshCatalog();
+                }
                 return;
             }
             workspace.putClientProperty("courseId", courseId);
-            CourseQuestionViewModel model = new CourseQuestionViewModel();
-            CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
-            CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, questionModel,
-                    ignored -> List.of(), presenter);
-            CourseQuestionController controller = new CourseQuestionController(interactor, worker, presenter);
+            workspace.putClientProperty("pageSource", state.pageSource);
+            workspace.putClientProperty("courseRevision", browseModel.courseRevision());
             int divider = workspace.getDividerLocation();
-            workspace.setRightComponent(new CourseQuestionView(controller, model, courseId, "Course questions"));
+            workspace.setRightComponent(questionView(worker, content, questionModel, courseId, "Course questions",
+                    List.of()));
             workspace.setDividerLocation(divider);
         });
         return workspace;
+    }
+
+    private static CourseQuestionView questionView(Executor worker, CourseContentGateway content,
+            QuestionModelGateway questionModel, long courseId, String title, List<String> defaultReferences) {
+            CourseQuestionViewModel model = new CourseQuestionViewModel();
+            CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
+            CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, questionModel,
+                    ignored -> defaultReferences, presenter);
+            CourseQuestionController controller = new CourseQuestionController(interactor, worker, presenter);
+            return new CourseQuestionView(controller, model, courseId, title);
     }
 }

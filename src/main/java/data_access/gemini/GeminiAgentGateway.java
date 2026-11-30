@@ -10,6 +10,7 @@ import java.net.http.HttpTimeoutException;
 import java.util.concurrent.ThreadLocalRandom;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -17,9 +18,11 @@ import use_case.ask_page.AgentGateway;
 import use_case.ask_page.AskPageException;
 import use_case.ask_page.PageContent;
 import use_case.question_answering.AnswerPrompt;
+import use_case.question_answering.CourseQuestionException;
+import use_case.question_answering.QuestionModelGateway;
 
 /** Gemini generateContent adapter for selected-page Q&A. */
-public final class GeminiAgentGateway implements AgentGateway {
+public final class GeminiAgentGateway implements AgentGateway, QuestionModelGateway {
     public static final String DEFAULT_MODEL = "gemini-3.1-flash-lite";
     private final String apiKey;
     private final URI endpoint;
@@ -64,13 +67,34 @@ public final class GeminiAgentGateway implements AgentGateway {
         if (question == null || question.isBlank() || page == null) {
             throw new AskPageException(AskPageException.Code.INVALID_INPUT);
         }
-        AnswerPrompt prompt = new AnswerPrompt(question, List.of(page.title + "\n" + page.text));
+        return generate(new AnswerPrompt(question, List.of(page.title + "\n" + page.text)));
+    }
+
+    @Override
+    public String answer(AnswerPrompt prompt) throws CourseQuestionException {
+        if (prompt == null) { throw new CourseQuestionException(CourseQuestionException.Code.INVALID_INPUT); }
+        try {
+            return generate(prompt);
+        } catch (AskPageException failure) {
+            CourseQuestionException.Code code = failure.getCode() == AskPageException.Code.INVALID_RESPONSE
+                    ? CourseQuestionException.Code.INVALID_RESPONSE : CourseQuestionException.Code.MODEL_UNAVAILABLE;
+            throw new CourseQuestionException(code);
+        }
+    }
+
+    private String generate(AnswerPrompt prompt) throws AskPageException {
         List<Map<String, String>> parts = prompt.getUserParts().stream()
                 .map(text -> Map.of("text", text))
                 .collect(Collectors.toList());
+        List<Map<String, Object>> history = new ArrayList<>();
+        for (AnswerPrompt.Turn turn : prompt.getHistory()) {
+            history.add(Map.of("role", "user", "parts", List.of(Map.of("text", turn.question))));
+            history.add(Map.of("role", "model", "parts", List.of(Map.of("text", turn.answer))));
+        }
+        history.add(Map.of("role", "user", "parts", parts));
         Map<String, Object> requestBody = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", prompt.getSystemInstruction()))),
-                "contents", List.of(Map.of("role", "user", "parts", parts)),
+                "contents", history,
                 "generationConfig", Map.of("maxOutputTokens", 2048));
         HttpRequest request;
         try {

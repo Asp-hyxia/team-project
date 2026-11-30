@@ -19,7 +19,7 @@ import use_case.find_resources.DiscoveryException;
 import use_case.find_resources.ResourceGateway;
 import use_case.find_resources.ResourceListing;
 import java.io.IOException;
-import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.http.HttpClient;
@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,6 +39,13 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Flow;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.nio.ByteBuffer;
 import java.util.Map;
 import static use_case.find_resources.DiscoveryException.Code.*;
 
@@ -51,6 +59,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
     private final URI origin;
     private final String token;
     private final HttpClient client;
+    private final Duration pdfTimeout;
     private final ObjectMapper json = new ObjectMapper();
     private final Map<Long, Map<String, PageContent>> visited = new ConcurrentHashMap<>();
 
@@ -59,6 +68,10 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
                 .followRedirects(HttpClient.Redirect.NEVER).build());
     }
     public CanvasResourceGateway(URI origin, String token, HttpClient client) {
+        this(origin, token, client, Duration.ofSeconds(20));
+    }
+
+    CanvasResourceGateway(URI origin, String token, HttpClient client, Duration pdfTimeout) {
         boolean local = "http".equals(origin.getScheme()) && "127.0.0.1".equals(origin.getHost());
         if ((!"https".equals(origin.getScheme()) && !local) || origin.getHost() == null
                 || origin.getUserInfo() != null || origin.getQuery() != null || origin.getFragment() != null
@@ -68,6 +81,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             throw new IllegalArgumentException("Canvas requires an HTTPS origin and a local credential.");
         }
         this.origin = origin.resolve("/"); this.token = token; this.client = client;
+        this.pdfTimeout = pdfTimeout;
     }
     @Override
     public List<Course> listCourses() throws DiscoveryException {
@@ -381,7 +395,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
 
     private static Instant timestamp(JsonNode item, String field) throws DiscoveryException {
         try {
-            return Instant.parse(required(item, field));
+            return OffsetDateTime.parse(required(item, field)).toInstant();
         } catch (DateTimeException exception) {
             throw new DiscoveryException(INVALID_RESPONSE);
         }
@@ -438,6 +452,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         if (file.path("size").asLong(0) > MAX_PDF_BYTES) { throw new DiscoveryException(UNAVAILABLE); }
         try {
             URI target = origin.resolve(required(file, "url"));
+            long deadline = System.nanoTime() + pdfTimeout.toNanos();
             for (int redirect = 0; redirect <= 3; redirect++) {
                 boolean sameOrigin = origin.getScheme().equalsIgnoreCase(target.getScheme())
                         && origin.getAuthority().equalsIgnoreCase(target.getAuthority());
@@ -445,23 +460,19 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
                         || target.getHost() == null || target.getUserInfo() != null) {
                     throw new DiscoveryException(INVALID_RESPONSE);
                 }
-                HttpRequest.Builder request = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(20)).GET();
+                HttpRequest.Builder request = HttpRequest.newBuilder(target).GET();
                 if (sameOrigin) { request.header("Authorization", "Bearer " + token); }
-                HttpResponse<InputStream> response = client.send(request.build(), HttpResponse.BodyHandlers.ofInputStream());
-                try (InputStream stream = response.body()) {
-                    int status = response.statusCode();
-                    if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                        String location = response.headers().firstValue("Location").orElse("");
-                        if (location.isBlank()) { throw new DiscoveryException(INVALID_RESPONSE); }
-                        target = target.resolve(location);
-                        continue;
-                    }
-                    if (status == 401 || status == 403) { throw new DiscoveryException(PERMISSION_DENIED); }
-                    if (status != 200) { throw new DiscoveryException(UNAVAILABLE); }
-                    byte[] bytes = stream.readNBytes(MAX_PDF_BYTES + 1);
-                    if (bytes.length > MAX_PDF_BYTES) { throw new DiscoveryException(UNAVAILABLE); }
-                    return bytes;
+                HttpResponse<byte[]> response = readPdfResponse(request.build(), deadline);
+                int status = response.statusCode();
+                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                    String location = response.headers().firstValue("Location").orElse("");
+                    if (location.isBlank()) { throw new DiscoveryException(INVALID_RESPONSE); }
+                    target = target.resolve(location);
+                    continue;
                 }
+                if (status == 401 || status == 403) { throw new DiscoveryException(PERMISSION_DENIED); }
+                if (status != 200) { throw new DiscoveryException(UNAVAILABLE); }
+                return response.body();
             }
             throw new DiscoveryException(UNAVAILABLE);
         } catch (InterruptedException exception) {
@@ -469,8 +480,61 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             throw new DiscoveryException(DISCONNECTED);
         } catch (IllegalArgumentException exception) {
             throw new DiscoveryException(INVALID_RESPONSE);
-        } catch (IOException exception) {
+        } catch (ExecutionException | TimeoutException exception) {
             throw new DiscoveryException(DISCONNECTED);
+        }
+    }
+
+    private HttpResponse<byte[]> readPdfResponse(HttpRequest request, long deadline)
+            throws TimeoutException, InterruptedException, ExecutionException {
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) { throw new TimeoutException(); }
+        PdfBody body = new PdfBody();
+        var pending = client.sendAsync(request, ignored -> body);
+        try {
+            return pending.get(remaining, TimeUnit.NANOSECONDS);
+        } finally {
+            if (!pending.isDone()) {
+                body.cancel();
+                pending.cancel(true);
+            }
+        }
+    }
+
+    private static final class PdfBody implements HttpResponse.BodySubscriber<byte[]> {
+        private final CompletableFuture<byte[]> result = new CompletableFuture<>();
+        private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        private Flow.Subscription subscription;
+
+        @Override public CompletionStage<byte[]> getBody() { return result; }
+
+        @Override public synchronized void onSubscribe(Flow.Subscription value) {
+            subscription = value;
+            if (result.isDone()) { value.cancel(); }
+            else { value.request(1); }
+        }
+
+        @Override public synchronized void onNext(List<ByteBuffer> buffers) {
+            if (result.isDone()) { return; }
+            for (ByteBuffer buffer : buffers) {
+                if (buffer.remaining() > MAX_PDF_BYTES - bytes.size()) {
+                    result.completeExceptionally(new IOException("PDF exceeded the download size limit."));
+                    subscription.cancel();
+                    return;
+                }
+                byte[] chunk = new byte[buffer.remaining()];
+                buffer.get(chunk);
+                bytes.write(chunk, 0, chunk.length);
+            }
+            subscription.request(1);
+        }
+
+        @Override public void onError(Throwable error) { result.completeExceptionally(error); }
+        @Override public synchronized void onComplete() { result.complete(bytes.toByteArray()); }
+
+        synchronized void cancel() {
+            result.cancel(false);
+            if (subscription != null) { subscription.cancel(); }
         }
     }
 

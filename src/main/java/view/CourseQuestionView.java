@@ -29,16 +29,22 @@ public final class CourseQuestionView extends JPanel {
     private final JPanel references = new JPanel();
     private final Map<String, JCheckBox> selections = new LinkedHashMap<>();
     private final CourseQuestionViewModel model;
+    private final CourseQuestionController controller;
+    private final long courseId;
     private final Timer answerUpdates;
     private List<CourseQuestionViewModel.PageOption> displayedPages = List.of();
     private boolean hasTurns;
     private int answerStart = -1;
     private boolean showingAnswer;
+    private boolean catalogLoading;
+    private boolean catalogQueued;
 
     public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
             long courseId, String title) {
         super(new BorderLayout(12, 12));
         this.model = model;
+        this.controller = controller;
+        this.courseId = courseId;
         answerUpdates = new Timer(ANSWER_REFRESH_MS, event -> flushAnswerDelta());
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         JLabel heading = new JLabel(title);
@@ -80,8 +86,21 @@ public final class CourseQuestionView extends JPanel {
             answerUpdates.start();
             controller.ask(courseId, submittedQuestion, selectedIds);
         });
-        model.addListener(event -> SwingUtilities.invokeLater(() -> render(model.getState())));
+        model.addListener(event -> {
+            var state = (CourseQuestionViewModel.State) event.getNewValue();
+            SwingUtilities.invokeLater(() -> render(state));
+        });
         render(model.getState());
+        refreshCatalog();
+    }
+
+    public void refreshCatalog() {
+        if (catalogLoading || answerStart >= 0) {
+            catalogQueued = true;
+            return;
+        }
+        catalogLoading = true;
+        setInputsEnabled(false);
         controller.loadCatalog(courseId);
     }
 
@@ -120,15 +139,19 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void render(CourseQuestionViewModel.State state) {
+        catalogLoading = false;
         answerUpdates.stop();
         model.drainAnswerDelta();
         if (!displayedPages.equals(state.pages)) {
             references.removeAll();
+            var previous = new LinkedHashMap<>(selections);
             selections.clear();
             for (CourseQuestionViewModel.PageOption page : state.pages) {
                 JCheckBox box = new JCheckBox();
                 box.putClientProperty("html.disable", Boolean.TRUE);
                 box.setText(page.title);
+                JCheckBox old = previous.get(page.id);
+                if (old != null) { box.setSelected(old.isSelected()); }
                 references.add(box);
                 selections.put(page.id, box);
             }
@@ -147,6 +170,10 @@ public final class CourseQuestionView extends JPanel {
             result.setCaretPosition(0);
         }
         setInputsEnabled(!state.pages.isEmpty());
+        if (catalogQueued) {
+            catalogQueued = false;
+            refreshCatalog();
+        }
     }
 
     private void setInputsEnabled(boolean enabled) {

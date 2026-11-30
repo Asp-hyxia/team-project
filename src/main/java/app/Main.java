@@ -7,9 +7,6 @@ import data_access.canvas.LocalRecentCourses;
 import data_access.deepseek.DeepSeekQuestionModelGateway;
 import data_access.gemini.GeminiAgentGateway;
 import data_access.mcp.HttpMcpToolGateway;
-import data_access.mcp.McpCourseContentGateway;
-import data_access.mcp.McpPageGateway;
-import data_access.mcp.McpResourceGateway;
 import infrastructure.mcp.CanvasMcpServer;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -21,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JFrame;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -29,7 +27,6 @@ import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import use_case.ask_page.AgentGateway;
 import use_case.browse_course.BrowseCourseInteractor;
-import use_case.question_answering.CourseContentGateway;
 import use_case.question_answering.CourseQuestionException;
 import use_case.question_answering.QuestionModelGateway;
 
@@ -41,6 +38,16 @@ public final class Main {
         ExecutorService worker = Executors.newFixedThreadPool(2);
         CanvasMcpServer localServer = null;
         try {
+            if (Arrays.asList(args).contains("--uc2-deepseek")) {
+                QuestionModelGateway model = DeepSeekQuestionModelGateway.fromEnvironment();
+                SwingUtilities.invokeLater(() -> showWindow(AppBuilder.buildUc2Demo(worker, model,
+                        "UC2 demo: simulated course and DeepSeek"), worker, null, 1150));
+                return;
+            }
+            if (Arrays.asList(args).contains("--uc2-demo")) {
+                SwingUtilities.invokeLater(() -> showWindow(AppBuilder.buildUc2Demo(worker), worker, null, 1150));
+                return;
+            }
             String mcpUrl = System.getenv("MCP_URL");
             String mcpToken = System.getenv("MCP_TOKEN");
             URI endpoint;
@@ -64,34 +71,37 @@ public final class Main {
             }
             HttpMcpToolGateway tools = new HttpMcpToolGateway(endpoint, mcpToken,
                     Set.of("list_courses", "list_resources", "read_page", "list_content", "read_content"));
-            CourseContentGateway content = browser == null ? null : new McpCourseContentGateway(tools);
             AgentGateway agent = System.getenv("GEMINI_API_KEY") == null || System.getenv("GEMINI_API_KEY").isBlank()
                     ? new UnconfiguredAgentGateway() : GeminiAgentGateway.fromEnvironment();
             CanvasMcpServer server = localServer;
-            QuestionModelGateway questionModel = content == null ? null : questionModel();
-            SwingUtilities.invokeLater(() -> {
-                JFrame frame = new JFrame("Canvas Academic Assistant");
-                frame.setContentPane(AppBuilder.build(new McpResourceGateway(tools),
-                        new McpPageGateway(tools), agent, worker, browser, content, questionModel, initialCourse));
-                frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
-                frame.addWindowListener(new WindowAdapter() {
-                    @Override public void windowClosed(WindowEvent event) {
-                        worker.shutdownNow();
-                        if (server != null) { server.close(); }
-                    }
-                });
-                frame.setSize(content == null ? 1150 : 1400, 750);
-                frame.setLocationRelativeTo(null);
-                frame.setVisible(true);
-            });
+            QuestionModelGateway questionModel = browser == null ? null :
+                    agent instanceof QuestionModelGateway ? (QuestionModelGateway) agent : questionModel();
+            SwingUtilities.invokeLater(() -> showWindow(
+                    AppBuilder.buildMcpWorkspace(tools, agent, worker, browser, questionModel, initialCourse),
+                    worker, server, browser == null ? 1150 : 1400));
         }
         catch (Exception exception) {
             worker.shutdownNow();
             if (localServer != null) { localServer.close(); }
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null,
-                    "Check CANVAS_ORIGIN/CANVAS_TOKEN or MCP_URL/MCP_TOKEN, and GEMINI_API_KEY/GEMINI_MODEL.",
+                    "Check the Canvas connection and your configured Gemini or DeepSeek key.",
                     "Application configuration", JOptionPane.ERROR_MESSAGE));
         }
+    }
+
+    private static void showWindow(JComponent view, ExecutorService worker, CanvasMcpServer server, int width) {
+        JFrame frame = new JFrame("Canvas Academic Assistant");
+        frame.setContentPane(view);
+        frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent event) {
+                worker.shutdownNow();
+                if (server != null) { server.close(); }
+            }
+        });
+        frame.setSize(width, 750);
+        frame.setLocationRelativeTo(null);
+        frame.setVisible(true);
     }
 
     private static QuestionModelGateway questionModel() {

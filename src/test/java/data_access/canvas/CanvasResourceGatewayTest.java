@@ -7,8 +7,16 @@ import use_case.browse_course.CourseNavigation.Section;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.net.http.HttpClient;
+import java.util.concurrent.CountDownLatch;
+import data_access.mcp.HttpMcpToolGateway;
+import infrastructure.mcp.CanvasMcpServer;
+import support.BrowseCanvasFixture;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 import use_case.deadline_briefing.DeadlineGateway;
@@ -103,6 +111,26 @@ class CanvasResourceGatewayTest {
         server.start(); gateway = new CanvasResourceGateway(URI.create("http://127.0.0.1:" + server.getAddress().getPort()), "test-canvas-only");
     }
     @AfterEach void stop() { server.stop(0); }
+
+    @Test void stalledPdfBodyTimesOutAndMcpCanStillReadAPage() throws Exception {
+        var releasePdf = new CountDownLatch(1);
+        try (var canvas = new BrowseCanvasFixture(releasePdf)) {
+            var timed = new CanvasResourceGateway(canvas.origin(), "uc3-fixture", HttpClient.newHttpClient(),
+                    Duration.ofMillis(700));
+            try (var mcp = new CanvasMcpServer(timed, timed, new CanvasCourseContentGateway(timed), "mcp-fixture")) {
+                var tools = new HttpMcpToolGateway(mcp.getEndpoint(), "mcp-fixture", Set.of("read_content"));
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+                    assertEquals(DiscoveryException.Code.UNAVAILABLE, assertThrows(DiscoveryException.class,
+                            () -> tools.callTool("read_content", Map.of("course_id", 42, "content_id", "file/7"))).getCode());
+                    assertTrue(canvas.requests().contains("/courses/42/files/7/download"));
+                    var page = tools.callTool("read_content", Map.of("course_id", 42, "content_id", "notes"));
+                    assertTrue(page.get("text").toString().contains("Bring your notes."));
+                });
+            } finally {
+                releasePdf.countDown();
+            }
+        }
+    }
 
     @Test void announcementsUseRanContractAndIncludeTheEntireTorontoEndDate() throws Exception {
         AnnouncementGateway announcements = gateway;

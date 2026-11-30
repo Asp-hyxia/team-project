@@ -5,8 +5,11 @@ import data_access.DemoResourceGateway;
 import data_access.UnconfiguredAgentGateway;
 import data_access.canvas.CanvasCourseContentGateway;
 import data_access.canvas.CanvasResourceGateway;
+import data_access.mcp.HttpMcpToolGateway;
+import infrastructure.mcp.CanvasMcpServer;
 import java.awt.Component;
 import java.awt.Container;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
@@ -30,19 +33,19 @@ class BrowseCourseEndToEndTest {
     @Test void browsingAndChrisQuestionPanelShareTheOpenCourse() throws Exception {
         try (var canvas = new BrowseCanvasFixture()) {
             var worker = Executors.newSingleThreadExecutor();
-            try {
-                var origin = canvas.origin();
-                var gateway = new CanvasResourceGateway(origin, "uc3-fixture");
-                var content = new CanvasCourseContentGateway(gateway);
+            var origin = canvas.origin();
+            var gateway = new CanvasResourceGateway(origin, "uc3-fixture");
+            try (var server = new CanvasMcpServer(gateway, gateway, new CanvasCourseContentGateway(gateway), "mcp-fixture")) {
+                var tools = new HttpMcpToolGateway(server.getEndpoint(), "mcp-fixture",
+                        Set.of("list_courses", "list_resources", "read_page", "list_content", "read_content"));
                 var browse = new BrowseCourseInteractor(gateway, origin);
                 JSplitPane workspace = edt(() -> {
-                    var tabs = AppBuilder.build(new DemoResourceGateway(), gateway, new UnconfiguredAgentGateway(),
-                            worker, browse, content, prompt -> {
+                    var tabs = AppBuilder.buildMcpWorkspace(tools, new UnconfiguredAgentGateway(),
+                            worker, browse, prompt -> {
                                 assertTrue(prompt.getUserParts().get(1).contains("Course home"));
                                 return "Fixture answer.";
-                            });
-                    assertEquals(1, tabs.getTabCount());
-                    assertEquals(-1, tabs.indexOfTab("Resources"));
+                            }, null);
+                    assertEquals("Resources", tabs.getTitleAt(tabs.getSelectedIndex()));
                     return (JSplitPane) tabs.getComponentAt(tabs.indexOfTab("Browse course"));
                 });
                 var browser = edt(workspace::getLeftComponent);
@@ -68,6 +71,22 @@ class BrowseCourseEndToEndTest {
                 String conversation = edt(() -> find(questions, JEditorPane.class).getText());
                 assertTrue(conversation.contains("Fixture answer."), conversation);
                 assertTrue(conversation.contains("/courses/42/pages/welcome"));
+                edt(() -> {
+                    var preview = find(browser, JEditorPane.class);
+                    var event = new HyperlinkEvent(preview, HyperlinkEvent.EventType.ACTIVATED,
+                            null, "/courses/42/pages/notes");
+                    for (var listener : preview.getHyperlinkListeners()) { listener.hyperlinkUpdate(event); }
+                    return null;
+                });
+                drain(worker);
+                drain(worker);
+                drain(worker);
+                edt(() -> {
+                    assertNotNull(find(questions, JCheckBox.class, box -> "Extra notes".equals(box.getText())));
+                    assertTrue(find(questions, JCheckBox.class, box -> "Welcome".equals(box.getText())).isSelected());
+                    return null;
+                });
+                assertTrue(edt(() -> find(questions, JEditorPane.class).getText()).contains("Fixture answer."));
                 edt(() -> {
                     find(questions, JCheckBox.class).setSelected(false);
                     find(questions, JTextArea.class).setText("What are the notes?");

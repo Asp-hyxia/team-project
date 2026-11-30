@@ -60,6 +60,26 @@ class BrowseCourseIntegrationTest {
         }
     }
 
+    @Test void mcpUsesCanvasAccessForNewToolsAndNeverReadsLockedOrCrossCourseItems() throws Exception {
+        try (var canvas = new BrowseCanvasFixture()) {
+            var gateway = new CanvasResourceGateway(canvas.origin(), "uc3-fixture");
+            try (var server = new CanvasMcpServer(gateway, gateway,
+                    new CanvasCourseContentGateway(gateway), "mcp-fixture")) {
+                var tools = new HttpMcpToolGateway(server.getEndpoint(), "mcp-fixture",
+                        Set.of("read_content", "read_page"));
+                var page = tools.callTool("read_content", Map.of("course_id", 43, "content_id", "schedule"));
+                assertTrue(page.get("text").toString().contains("Lecture schedule"));
+                assertEquals(DiscoveryException.Code.PERMISSION_DENIED, assertThrows(DiscoveryException.class,
+                        () -> tools.callTool("read_page", Map.of("course_id", 43, "page_slug", "schedule"))).getCode());
+                assertEquals(DiscoveryException.Code.PERMISSION_DENIED, assertThrows(DiscoveryException.class,
+                        () -> tools.callTool("read_content", Map.of("course_id", 42, "content_id", "locked"))).getCode());
+                assertThrows(DiscoveryException.class,
+                        () -> tools.callTool("read_content", Map.of("course_id", 43, "content_id", "file/7")));
+                assertFalse(canvas.requests().contains("/courses/42/files/7/download"));
+            }
+        }
+    }
+
     @Test void canvasAuthorizationAndDirectoryFailuresAreIsolated() throws Exception {
         try (var canvas = new BrowseCanvasFixture()) {
             var origin = canvas.origin();
