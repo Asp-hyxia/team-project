@@ -105,7 +105,7 @@ public final class AppBuilder {
         return tabs;
     }
 
-    static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
+    public static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
             CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse) {
         BrowseCourseViewModel model = new BrowseCourseViewModel();
         BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);

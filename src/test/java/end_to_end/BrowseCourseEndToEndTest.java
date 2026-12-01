@@ -6,6 +6,7 @@ import data_access.UnconfiguredAgentGateway;
 import data_access.canvas.CanvasCourseContentGateway;
 import data_access.canvas.CanvasResourceGateway;
 import data_access.mcp.HttpMcpToolGateway;
+import data_access.mcp.McpCourseContentGateway;
 import infrastructure.mcp.CanvasMcpServer;
 import java.awt.Component;
 import java.awt.Container;
@@ -40,8 +41,8 @@ class BrowseCourseEndToEndTest {
                         Set.of("list_courses", "list_resources", "read_page", "list_content", "read_content"));
                 var browse = new BrowseCourseInteractor(gateway, origin);
                 JSplitPane workspace = edt(() -> {
-                    var tabs = AppBuilder.buildMcpWorkspace(tools, new UnconfiguredAgentGateway(),
-                            worker, browse, prompt -> {
+                    var workspaceView = AppBuilder.buildBrowseWorkspace(browse, worker,
+                            new McpCourseContentGateway(tools), prompt -> {
                                 String references = String.join("\n", prompt.getUserParts());
                                 if (references.contains("Bring your notes.") && !references.contains("Read the syllabus.")) {
                                     var titles = prompt.getSystemInstruction().lines().collect(java.util.stream.Collectors.toList());
@@ -55,8 +56,8 @@ class BrowseCourseEndToEndTest {
                                 assertTrue(references.contains("Course home"));
                                 return "Fixture answer.";
                             }, null);
-                    assertEquals("Resources", tabs.getTitleAt(tabs.getSelectedIndex()));
-                    return (JSplitPane) tabs.getComponentAt(tabs.indexOfTab("Browse course"));
+                    assertFalse(workspaceView instanceof javax.swing.JTabbedPane);
+                    return (JSplitPane) workspaceView;
                 });
                 var browser = edt(workspace::getLeftComponent);
                 edt(() -> {

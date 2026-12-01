@@ -18,6 +18,8 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import use_case.browse_course.BrowseCourseInteractor;
+import use_case.question_answering.CourseQuestionException;
+import use_case.question_answering.QuestionModelGateway;
 
 /** Opens the UC3 workspace with the UC2 DeepSeek adapter. */
 public final class BrowseCourseMain {
@@ -29,7 +31,7 @@ public final class BrowseCourseMain {
         try {
             URI origin = URI.create(required("CANVAS_ORIGIN"));
             var canvas = new CanvasResourceGateway(origin, required("CANVAS_TOKEN"));
-            var model = DeepSeekQuestionModelGateway.fromEnvironment();
+            var model = questionModel();
             var browse = new BrowseCourseInteractor(canvas, origin, new LocalRecentCourses(origin));
             String bearer = UUID.randomUUID().toString();
             localServer = new CanvasMcpServer(canvas, canvas, new CanvasCourseContentGateway(canvas), bearer);
@@ -65,5 +67,13 @@ public final class BrowseCourseMain {
         String value = System.getenv(name);
         if (value == null || value.isBlank()) { throw new IllegalArgumentException(name + " is required."); }
         return value;
+    }
+
+    private static QuestionModelGateway questionModel() throws CourseQuestionException {
+        String key = System.getenv("DEEPSEEK_API_KEY");
+        if (key == null || key.isBlank()) {
+            return prompt -> { throw new CourseQuestionException(CourseQuestionException.Code.MODEL_UNAVAILABLE); };
+        }
+        return DeepSeekQuestionModelGateway.fromEnvironment();
     }
 }
