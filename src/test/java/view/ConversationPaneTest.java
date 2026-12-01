@@ -36,7 +36,11 @@ class ConversationPaneTest {
             clickCharacter(pane, start + 7);
 
             assertEquals(List.of(URI.create(address)), opened);
-            assertEquals(text, pane.getText());
+            try {
+                assertEquals(text, pane.getDocument().getText(0, pane.getDocument().getLength()));
+            } catch (BadLocationException exception) {
+                throw new AssertionError(exception);
+            }
         });
     }
 
