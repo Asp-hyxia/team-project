@@ -14,7 +14,7 @@ Entities and value objects describe application data. The ports below exchange t
 | `PageContent` / `CourseContentGateway.Page` | An authorized Page and its text. The former carries course ID, page slug, title, text, and source. The latter pairs a `CourseResource` with text. | UC2, UC3 | `PageContent` in main, `Page` in UC2 branch |
 | Authorized PDF content | Whole document payload with resource ID, media type, title, and canonical source. Confirm payload representation and limits before implementing the MCP or model adapters. | UC2, UC3 | Planned |
 | `SourceReference` | Title and canonical Canvas URL. Reuse for answer citations and the save action. | UC2, UC3, UC4 | Planned shared value object. UC2 branch already presents equivalent citation fields. |
-| `SavedResource` | Local ID, title, and canonical source URL. Repeated saves of the same URL keep one entry. | UC4 | Planned |
+| `SavedResource` | Local ID, title, canonical source URL, course ID and display name when available, and one optional personal note. Saving an existing URL keeps its record and note. | UC4 | Planned |
 | `Announcement` | `id`, `courseId`, `courseName`, `time`, `title`, `content`, `sourceUrl`. `time` is the posting timestamp. | UC3's Canvas adapter, UC5, shared AI analysis | Main |
 | `AcademicDeadline` | Current fields are `id`, `courseId`, `title`, `dueAt`, `sourceUrl`. The current class requires a precise `Instant` and one URL. The merged timeline design needs date-only values, review states, and evidence from multiple sources. | UC5, UC6 | Main for the current entity. Multi-source representation is planned. |
 | `DeadlineEvidence` | Source kind, source ID and URL, reported due value, and supporting wording for an announcement or syllabus. Retain each source when dates conflict. | UC5, UC6 | Planned |
@@ -31,7 +31,7 @@ Use a stable resource ID within each course. When Pages and files can share a ra
 | **UC1 · Local To-Do** | Direct task entry, selected UC5 suggestions, and dated UC6 course items. | Read-only task snapshot for the UC6 calendar and an outcome for each import. |
 | **UC2 · Search and question answering** | Course catalog and whole resources from UC3. The model port receives the question and references. | Streams answer text and attaches citations at completion. Shared AI operations for UC5 announcement analysis and UC6 calendar generation are planned. |
 | **UC3 · Canvas browsing** | Authenticated Canvas reads through its adapter. | Course catalog and item reads for UC2, source links for UC4, and authorized announcements, Syllabus, and Canvas To Do reads for the Dashboard. |
-| **UC4 · Saved resources** | Title and original link from UC3 browsing or a UC2 citation. | Saved link and save result for its UI. |
+| **UC4 · Saved resources** | Title, original link, and available course metadata from UC3 browsing or a UC2 citation. | Course-grouped saved items, title search results, and locally persisted notes for its Presenter. |
 | **UC5 · Announcement summaries** | Authorized announcement body via the Canvas adapter, and analysis from the shared AI entry point. | Summary and suggestions in its own Presenter, confirmed imports to UC1, and validated deadline evidence for UC6. |
 | **UC6 · Deadline briefing and calendar** | Announcements, Syllabus, and Canvas To Do from UC3, personal tasks from UC1, existing assignment deadlines, and UC5 evidence. | Validated calendar entries and sources in its own Presenter. Selected course deadline sent to the UC1 create-task boundary. |
 
@@ -84,7 +84,7 @@ DeepSeek stream framing and parsing stay in the adapter. It emits visible answer
 | Shared calendar generation | Send normalized course and personal source records to the AI module and receive proposed calendar entries with source IDs. | Planned. Chris owns the AI operation and Anqi owns UC6 validation and presentation. |
 | UC1 create-task boundary | Receive a title, optional due value, source link, stable import key, and shared deadline ID when known → created, already existing, or failed per item. UC5 submits the selected items together as one UI action. UC6 submits a single deadline. | Planned. UC1 validates each input and owns persistence. |
 | `TaskRepository` | Save, find, list, and delete personal tasks. Look up imports by stable import key or shared deadline ID. | Planned. UC1 owns the repository. |
-| UC4 saved-source boundary and repository | Save title and canonical URL → saved state. List or remove saved links. | Planned. UC4 owns the local store and Saved view. |
+| UC4 saved-source boundary and repository | Save title, canonical URL, and optional course metadata → saved state. List entries by course, filter by title, update or clear a note, and remove entries. | Planned. UC4 owns the local store and Saved view. |
 
 ## Behavior to preserve at the boundaries
 

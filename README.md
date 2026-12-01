@@ -11,7 +11,7 @@ Education / Productivity. A Java Swing application that helps students find Canv
 | US1 | Manage personal study tasks           | Keep track of my work                                       |
 | US2 | Search Canvas resources and ask about Pages or PDFs | Get answers with links to the course material used |
 | US3 | Browse a course and open its content | Find materials across the course home, Pages, Modules, and Files |
-| US4 | Save and reopen useful course resources | Return to course sources without repeating a search |
+| US4 | Organize saved resources by course, search their titles, and add notes | Find useful sources again and remember why I saved them |
 | US5 | Summarize an announcement and add selected suggested tasks to my To-Do list | Act on instructor updates and weekly briefings |
 | US6 | View upcoming deadlines and generate a calendar from Canvas course sources and my personal To-Do list | Plan my course and personal work together |
 
@@ -24,13 +24,15 @@ All use cases have a student as the actor and begin with an action in the applic
 | UC1 - Manage To-Do | Choose a task action in To-Do, import selected UC5 suggestions, or add a UC6 deadline | Manage and persist local tasks, preserve import sources, and provide a read-only task list to UC6. | Invalid task input or storage failure | MVP | Yue Tang (`@happy-soup`) |
 | UC2 - Find and Ask About Canvas Resources | Search a course or ask a question with optional Page or PDF references | Search the shared catalog. Use configured defaults and selected sources, and let the agent choose other relevant items when needed. Show the answer with links to the sources used. | No matches, inaccessible source, insufficient evidence, or model failure | MVP | Chris Li (`@chrislxn`) |
 | UC3 - Browse and Read Canvas Course Content | Add or open a course, then browse its home and resources | Preview a custom HTML home or show native Modules. Expand modules on demand. Continue supported Page links in the preview and open files or module resources in Canvas. | Empty or partial catalog, inaccessible item, or Canvas failure | MVP | Rosalind Zhou (`@RosalindZhou`) |
-| UC4 - Save and Reopen Course Resources | Save a UC3 catalog item or a UC2 answer citation | Store the title and Canvas link. Reopen or remove the saved link after restart. | Invalid link or storage failure | MVP | Sophia Yang (`@sophiaysh16-spec`) |
+| UC4 - Save and Reopen Course Resources | Save a UC3 catalog item or a UC2 answer citation, then open **Saved** | Group saved resources by course, search by title, and add or edit a personal note. Reopen or remove saved links after restart. | Invalid link, no search matches, or storage failure | MVP | Sophia Yang (`@sophiaysh16-spec`) |
 | UC5 - Summarize Announcements | Click **Summarize**, then choose any suggestions to add | Show a summary and suggested tasks from one announcement. Add the checked tasks to UC1 with one click and share verified deadline evidence with UC6. | No actionable suggestions, analysis failure, or an import or evidence save failure | MVP | Ran Yan (`@Asp-hyxia`) |
 | UC6 - Generate Deadline Briefing and Calendar | Choose courses and a date range, then click **Generate Calendar** or view the deadline timeline | Combine announcements, Syllabus, Canvas To Do, and UC1 tasks with shared AI. Show calendar entries with sources, flag date conflicts, and let the student add course deadlines to UC1. | Empty calendar, partial retrieval, analysis failure, or conflicting dates | MVP | Anqi Feng (`@fbgfaqzxm1003`) |
 
 UC3 supplies the shared course catalog and item reader used by Swing and the UC2 agent. The MVP catalogs Pages and PDFs from the course home, directories, and Modules. Students can select whole resources as references from the same window. See the [UC3 browsing and navigation design](docs/UC3_CANVAS_BROWSING.md) and [shared content contract](PROJECT_BLUEPRINT.md#shared-course-content-contract).
 
 UC2 owns the shared AI module. Use cases that need AI can request a final result or opt in to progressive text through their own Presenter. See the [AI streaming design](PROJECT_BLUEPRINT.md#streaming-in-swing) and [shared AI interface](docs/SHARED_ENTITIES_AND_INTERFACES.md#shared-ai-calls-and-streaming).
+
+Selecting items from **Saved** as UC2 question references is a post-MVP extension. See the [UC4 workflow](docs/ACADEMIC_WORKFLOWS.md#uc4--save-and-reopen-course-resources).
 
 The Dashboard groups announcements by course and shows a deadline timeline. The planned **Calendar** adds an AI-assisted view of course and personal work for a chosen date range. UC1 supplies personal tasks, UC5 publishes announcement deadline evidence, and UC6 generates the calendar. See the [academic workflows and calendar acceptance cases](docs/ACADEMIC_WORKFLOWS.md).
 

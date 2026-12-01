@@ -76,7 +76,7 @@ Keep Canvas locators, access checks, and authenticated reads in the UC3 adapter 
 
 Rosalind owns the Canvas adapter, UC3 tool handlers, and browse UI. Chris owns the MCP client integration and UC2's reference and question flow. M1 supplies the shared Gemini client.
 
-The configured courses and authenticated Canvas adapter also support announcement reads for UC5 and assignment due-date reads for UC6. Those workflows use their own input boundaries and Presenter. UC4 can save the title and Canvas source link of a catalog entry. See [academic workflows](ACADEMIC_WORKFLOWS.md).
+The configured courses and authenticated Canvas adapter also support announcement reads for UC5 and assignment due-date reads for UC6. Those workflows use their own input boundaries and Presenter. UC4 can save a catalog entry's title, Canvas source link, and course metadata. See [academic workflows](ACADEMIC_WORKFLOWS.md).
 
 ## 4. Loading, errors, and acceptance
 

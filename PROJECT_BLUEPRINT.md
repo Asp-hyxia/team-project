@@ -30,9 +30,10 @@ The AI agent decides which approved read-only tool to call in response to a user
 | P0 | Browse Canvas course content in UC3 | Preview custom HTML or show native Modules, and open sources through the appropriate view |
 | P0 | Local To-Do with persistence | Create personal tasks directly or import selected UC5 suggestions and UC6 deadlines |
 | P0 | Search and ask about Canvas resources in UC2 | Answer from Pages and PDFs and cite the sources actually read |
-| P0 | Saved course resources in UC4 | Save, reopen, and remove source links |
+| P0 | Saved course resources in UC4 | Group saved links by course, search titles, and keep a personal note per item. Reopen or remove links from Saved. |
 | P0 | Announcement summaries and suggested To-Do | Summarize one announcement, batch-add selected suggestions to UC1, and record sourced deadline evidence for UC6 |
 | P0 | Upcoming-deadline briefings and calendar | Merge Canvas deadlines and UC5 evidence. Generate a calendar using announcements, Syllabus, Canvas To Do, and local UC1 tasks. Offer **Add to To-Do** for eligible course items. |
+| Post-MVP | Use UC4 saved resources as UC2 references | Select saved Pages or PDFs as whole-resource references through UC2's existing selection flow |
 | Out | Outlook / Microsoft To Do synchronization | Local To-Do only |
 | Out | Canvas write operations, autonomous submissions, or message posting | Read-only MCP tool allowlist |
 | Out | Background system notifications, full LMS mirroring, OCR and vector database | Not required for MVP |
@@ -48,7 +49,7 @@ UC3 lets students browse and open Canvas content. UC2 searches the same catalog 
 | UC1 | As a student, I want to manage my personal study tasks without switching between apps, so I can keep track of my work. | **Manage Local To-Do** | P0 | **Yue Tang (`@happy-soup`)** |
 | UC2 | As a student, I want to search course resources and ask about Pages or PDFs, so I can get answers that cite the relevant material. | **Find and Ask About Canvas Resources** | P0 | **Chris Li (`@chrislxn`)** |
 | UC3 | As a student, I want to browse a course's available resources and open an item, so I can find content across different Canvas layouts. | **Browse and Read Canvas Course Content** | P0 | **Rosalind Zhou (`@RosalindZhou`)** |
-| UC4 | As a student, I want to save useful course sources, so I can reopen them without repeating a search. | **Save and Reopen Course Resources** | P0 | **Sophia Yang (`@sophiaysh16-spec`)** |
+| UC4 | As a student, I want to group saved resources by course, find them by title, and keep a note on each item so I can return to them during review. | **Save and Reopen Course Resources** | P0 | **Sophia Yang (`@sophiaysh16-spec`)** |
 | UC5 | As a student, I want to summarize an announcement and add suggested tasks I select, so I can act on instructor updates from my To-Do list. | **Summarize Announcements** | P0 | **Ran Yan (`@Asp-hyxia`)** |
 | UC6 | As a student, I want a calendar and timeline of course deadlines and personal tasks, so I can organize my work across courses. | **Generate Deadline Briefing and Calendar** | P0 | **Anqi Feng (`@fbgfaqzxm1003`)** |
 
@@ -79,10 +80,10 @@ See the [UC3 browsing and navigation design](docs/UC3_CANVAS_BROWSING.md) for co
 
 ### UC4 - Save and Reopen Course Resources
 
-- **Input:** save a title and link from a UC3 catalog entry or a UC2 answer citation, or select a saved source to open or remove.
-- **Success:** saved titles and links survive a restart. Opening a saved link takes the student to the original Canvas source.
-- **Failure:** report an invalid link or local persistence error.
-- **Boundary:** store source metadata locally. Canvas checks access when the link is opened.
+- **Input** Save a UC3 catalog entry or UC2 answer citation. In **Saved**, search by title or select an item to edit its note, open its link, or remove it.
+- **Success** Items are grouped by course. Saved links and optional personal notes survive restart. Opening an item launches the original Canvas link in the browser.
+- **Failure** Show an empty result for a title search with no matches. Report invalid links or local storage errors.
+- **Boundary** UC4 owns the local saved records and notes. UC2 and UC3 supply source and course metadata. Canvas checks access when the link opens.
 
 ### UC5 - Summarize Announcements
 
@@ -108,6 +109,7 @@ See [Shared Entities and Interfaces](docs/SHARED_ENTITIES_AND_INTERFACES.md) for
 | `Task`                | `id`, `title`, optional due date or time, `completed`, import key and source link for imports, deadline ID when known | Locally persisted personal task and its completion behavior |
 | `Course`              | `id`, `name`, `courseCode`                      | A course returned by Canvas                                 |
 | `CourseResource`      | `id`, `courseId`, `title`, `type`, `sourceUrl`  | Catalog metadata for a Canvas Page or file                   |
+| `SavedResource` | Local ID, title, canonical Canvas link, course ID and display name when available, optional personal note | Local UC4 record for grouped, searchable bookmarks |
 | `Announcement`       | `id`, `courseId`, title, posted time, body, source URL | Source for UC5 summaries and deadline discovery |
 | `AcademicDeadline`    | `id`, `courseId`, `title`, due date or time when known, source evidence | Shared deadline record for UC5 and UC6 |
 | `DeadlineEvidence`    | Source kind, source ID or URL, reported date or time, supporting wording when applicable | Evidence for merging and checking deadline dates |

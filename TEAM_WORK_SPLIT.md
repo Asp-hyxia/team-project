@@ -25,7 +25,7 @@ A **module owner** is responsible for its shared contracts, integration readines
 | UC1 - Manage Local To-Do         | **Yue Tang (`@happy-soup`)**        | Manage and persist tasks. Accept selected UC5 suggestions and UC6 deadlines. Expose personal tasks to the UC6 calendar. |
 | UC2 - Find and Ask About Canvas Resources | **Chris Li (`@chrislxn`)** | Ask about a Page or PDF and show cited answers. Provide shared AI operations for UC5 announcement analysis and UC6 calendar generation. |
 | UC3 - Browse and Read Canvas Course Content | **Rosalind Zhou (`@RosalindZhou`)** | Open a course, follow linked Pages within the HTML preview, and demonstrate native Modules expansion and browser opening in a Modules-based course. |
-| UC4 - Save and Reopen Course Resources | **Sophia Yang (`@sophiaysh16-spec`)** | Save a source from search results or an answer citation, then reopen or remove it after a restart |
+| UC4 - Save and Reopen Course Resources | **Sophia Yang (`@sophiaysh16-spec`)** | Save sources from UC3 browsing and UC2 citations. Find them by course and title, and verify a personal note persists after restart. |
 | UC5 - Summarize Announcements    | **Ran Yan (`@Asp-hyxia`)**          | Show one announcement's summary and suggested tasks. Add checked suggestions to UC1 with one action and publish sourced deadline evidence for UC6. |
 | UC6 - Generate Deadline Briefing and Calendar | **Anqi Feng (`@fbgfaqzxm1003`)** | Generate a calendar from announcements, Syllabus, Canvas To Do, and UC1 tasks using shared AI. Show sources and conflicts, and let the student add eligible course entries to UC1. |
 
@@ -60,7 +60,7 @@ Use [Shared Entities and Interfaces](docs/SHARED_ENTITIES_AND_INTERFACES.md) to 
 - **Rosalind, M1.** Maintain the Gemini requests, tool-call handling, and model errors for the original Page flow. Chris defines source selection and reading limits for the revised UC2.
 - **Integration.** Use the course ID, shared catalog, configured defaults, and selected reference IDs for questions in the same Swing window. Develop against a fixture catalog and typed read results while the live Canvas adapter is in progress.
 
-- **Sophia, UC4.** Receive a title and source link from the course catalog or an answer citation. Own the Saved view and local link persistence.
+- **Sophia, UC4.** Receive title, link, and available course metadata from the UC3 catalog or a UC2 answer citation. Own the Saved view, course grouping, title search, and local notes.
 - **UC5 → UC1 and UC6.** Ran owns the announcement cards, summary and suggestion display, and selection UI. UC5 sends checked suggestions to UC1 on confirmation and independently publishes verified deadline evidence for UC6.
 - **UC6 calendar.** Anqi owns the calendar and timeline. UC6 reads announcements, Syllabus, and Canvas To Do from UC3 and local tasks from UC1. UC6 calls UC2's shared AI operation and validates its dated entries and sources.
 - **UC1 ↔ UC6.** Yue owns task creation, persistence, and the To-Do view. UC1 supplies a task snapshot for calendar generation and creates a local task when the student clicks **Add to To-Do** on an eligible course entry.

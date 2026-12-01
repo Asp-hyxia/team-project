@@ -14,9 +14,14 @@ UC1 also supplies a read-only task list to UC6 when the calendar is generated. I
 
 ## UC4 — Save and reopen course resources
 
-**Lead** Sophia Yang. The student clicks **Save** on a catalog entry in UC3 or a source citation in UC2. UC4 receives the title and canonical Canvas link, saves the reference locally, and shows the saved state. Saving the same link again keeps one reference.
+**Lead** Sophia Yang.
 
-The **Saved** view lists these references after restart. The student can open one in the browser or remove it from the list. The saved record contains link metadata, and Canvas applies its normal access rules when the link opens.
+1. The student clicks **Save** on a UC3 catalog entry or a UC2 answer citation. UC4 saves the title, canonical Canvas link, and course ID and name when available. Saving the same link again keeps the existing record and its note.
+2. The student opens **Saved**. UC4 groups entries by course and displays the course names. Entries without course metadata appear under **Unknown course**. A case-insensitive title search filters the entries within their course groups.
+3. The student can add, edit, or clear one optional personal note per item. The saved link, course, and note persist locally across restarts.
+4. Selecting **Open** launches the original Canvas link in the browser, where Canvas applies its normal access rules. **Remove** deletes the local saved entry.
+
+**Post-MVP** Students can select eligible saved Pages or PDFs and reuse them as whole-resource references through UC2's existing selection flow.
 
 ## UC5 — Summarize announcements and suggest To-Do items
 
@@ -87,7 +92,7 @@ The shared repository is the app's source of truth for course deadline evidence.
 | `DeadlineRepository` | UC5 submits announcement evidence. UC6 records validated course deadline evidence and reads it for the timeline and calendar. Use a local repository that survives restart. |
 | UC1 read-task boundary | UC6 reads a snapshot of personal tasks from UC1 when generating the calendar. |
 | UC1 create-task boundary | UC5 submits the selected suggestions in one UI action. UC6 submits a selected deadline. UC1 persists each item using its import key and known deadline ID and returns its individual outcome. |
-| Saved-source input | UC2 and UC3 can pass a title and source link to UC4. UC4 owns the saved links and their UI. |
+| Saved-source input | UC2 and UC3 pass the title, canonical source link, and available course ID and name. UC4 owns the Saved view, search, and local persistence of links and notes. |
 
 ## Acceptance examples
 
@@ -106,4 +111,6 @@ The shared repository is the app's source of truth for course deadline evidence.
 | Canvas To Do and an imported UC1 task reference the same deadline | The calendar shows one entry with both references. |
 | A syllabus has an ambiguous date and a personal task has no date | The syllabus entry appears under **Needs review** and the personal task under **Undated tasks**. |
 | The syllabus is unavailable or AI generation fails | UC6 displays available dated entries with the source warning or an option to retry generation. |
-| The student saves a course resource and restarts | UC4 can reopen its Canvas link and remove the saved reference. |
+| The student saves a UC3 catalog item and a UC2 citation from different courses | Each item appears in its course group. Searching for part of one title leaves the matching item in its group. |
+| The student adds a note, saves the same link again, and restarts | UC4 shows one entry with its note. The student can edit or clear the note, reopen the link, or remove the entry. |
+| A saved item has no course metadata | The item appears under **Unknown course** and can still be found by title. |
