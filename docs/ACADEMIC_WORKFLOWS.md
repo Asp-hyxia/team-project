@@ -6,7 +6,7 @@ This planned design covers UC1, UC4, UC5, and UC6 and their handoffs with UC2 an
 
 **Lead** Yue Tang. The student opens To-Do and can create, complete, reopen, or delete a personal task. The task list is saved locally and restored on restart.
 
-UC6 can also invoke the UC1 create-task boundary when the student clicks **Add to To-Do**. The request contains a title, due date or time, source link, and stable `deadlineId`. UC1 validates and saves the task using its repository. It returns whether a task was created or already exists, so UC6 can mark the row **Added to To-Do**. Repeating the action keeps a single task for that deadline. Tasks created directly in UC1 need only a title and may have a personal due date.
+UC5 and UC6 use the same UC1 create-task boundary for imports. Each request contains a title, optional due date or time, original source link, stable import key, and a shared `deadlineId` when the task refers to a known course deadline. UC1 validates and persists each task. It returns a created, already-existing, or failed result for each request. Repeated imports with the same key, or with the same confirmed deadline ID from UC5 and UC6, resolve to one task. Tasks created directly in UC1 need only a title.
 
 Adding a deadline creates a personal task with the displayed due value. The student manages that task in UC1. Later changes to source evidence are shown in UC6, and the student can update their personal task in UC1.
 
@@ -18,14 +18,15 @@ UC1 also supplies a read-only task list to UC6 when the calendar is generated. I
 
 The **Saved** view lists these references after restart. The student can open one in the browser or remove it from the list. The saved record contains link metadata, and Canvas applies its normal access rules when the link opens.
 
-## UC5 — Summarize announcements and discover deadlines
+## UC5 — Summarize announcements and suggest To-Do items
 
 **Lead** Ran Yan. The Dashboard shows recent authorized announcements in a separate group for each configured course. An announcement row shows its title, posting date, Canvas link, and a **Summarize** button. Each course group can display its own loading or access error so other courses remain usable.
 
 1. The student clicks **Summarize** on one announcement. The UC5 Controller passes its course and announcement IDs to the UC5 Interactor, which retrieves the selected announcement body through the shared Canvas read adapter.
-2. UC5 calls the planned shared announcement analysis operation with that announcement. Chris owns the shared AI module. UC5 can wait on a worker thread for the final summary and zero or more structured deadline candidates with their supporting wording. See the [shared AI interface](SHARED_ENTITIES_AND_INTERFACES.md#shared-ai-calls-and-streaming).
-3. UC5 validates the candidates against the retrieved text, adds usable evidence to the shared deadline repository, and sends the result to its own Presenter. Swing shows the summary under that announcement. UC6 can reuse the evidence in its timeline and calendar, including the announcement ID, original link, reported date, and supporting wording.
-4. If a model request fails, show retry on the announcement row. If the summary succeeds and saving a deadline fails, show the summary and report the save failure. Repeating the request can safely update the same evidence.
+2. UC5 calls UC2's shared announcement analysis once on a worker thread. The final result contains the summary, any suggested tasks, and deadline candidates with supporting wording. See the [shared AI interface](SHARED_ENTITIES_AND_INTERFACES.md#shared-ai-calls-and-streaming).
+3. UC5 checks the suggestions and dates against the announcement. Its Presenter displays the summary and an unchecked list of actionable suggestions below the announcement. Each suggestion shows a title, any supported due date, and a source link. For example, “Join the project group” can be a suggestion with no due date. Verified deadline evidence goes to the shared repository so UC6 can reuse it in the timeline and calendar, independently of the student's selection.
+4. The student checks one or more suggestions and clicks **Add selected to To-Do** once. UC5 submits each selected item through the UC1 create-task boundary without a second AI call. UC1 stores them in the local To-Do list. UC5 marks created and already-existing items as added and lets the student retry any failed items.
+5. Show a retry if analysis fails. If saving shared deadline evidence fails, keep the summary and suggestions visible and report that failure separately. Reprocessing the same announcement can safely update its evidence.
 
 Weekly briefings are ordinary announcement inputs. An announcement can contain several deadlines, one deadline, or none. UC5 extracts them when a student requests a summary. UC6 can also analyze an announcement whose evidence has yet to be recorded.
 
@@ -66,6 +67,7 @@ flowchart LR
     D --> U["UC6 · Deadline briefing and calendar"]
     B["UC3 · Announcements, Syllabus, Canvas To Do"] --> U
     T["UC1 · Local To-Do"] -->|"Read personal tasks"| U
+    A -->|"Add selected suggestions"| T
     U -->|"Calendar source records"| AI
     AI -->|"Proposed entries with source IDs"| U
     U -->|"Add a course deadline to To-Do"| T
@@ -80,18 +82,22 @@ The shared repository is the app's source of truth for course deadline evidence.
 | Contract | Handoff |
 | --- | --- |
 | Shared Canvas reads | UC3 supplies the authenticated Canvas adapter. UC5 reads announcements. UC6 reads announcements, syllabi, Canvas To Do items, and the assignment due dates used for the existing briefing. |
-| Announcement analysis | A Java interface receives one announcement and returns a summary plus deadline candidates. UC5 sends the returned summary through its own Presenter. |
+| Announcement analysis | A Java interface receives one announcement and returns a summary, suggested tasks, and deadline candidates with supporting wording. UC5 presents the summary and validated suggestions. |
 | Calendar generation | UC6 passes scoped source records to the shared AI operation and validates the returned entries and source IDs before showing the calendar. |
 | `DeadlineRepository` | UC5 submits announcement evidence. UC6 records validated course deadline evidence and reads it for the timeline and calendar. Use a local repository that survives restart. |
 | UC1 read-task boundary | UC6 reads a snapshot of personal tasks from UC1 when generating the calendar. |
-| UC1 create-task boundary | UC6 passes the deadline ID, title, due value, and source. UC1 saves the task and returns a creation or already-existing result. |
+| UC1 create-task boundary | UC5 submits the selected suggestions in one UI action. UC6 submits a selected deadline. UC1 persists each item using its import key and known deadline ID and returns its individual outcome. |
 | Saved-source input | UC2 and UC3 can pass a title and source link to UC4. UC4 owns the saved links and their UI. |
 
 ## Acceptance examples
 
 | Scenario | Expected result |
 | --- | --- |
-| A weekly announcement lists dates for two assignments | One click summarizes the announcement and adds two sourced entries to the timeline. |
+| A weekly announcement lists two assignment deadlines and one action without a due date | **Summarize** displays three unchecked suggestions and publishes two sourced deadlines for UC6. UC1 stays unchanged until the student confirms an import. |
+| An announcement contains information with no student action | UC5 shows the summary with an empty suggestion list. |
+| The student selects two of three suggestions and clicks **Add selected to To-Do** | UC1 shows exactly two new tasks, with a date where supported and a link to the announcement. The unselected suggestion stays in UC5. |
+| One selected suggestion saves and another fails | UC5 marks the saved item as added and lets the student retry the failed item. A repeated import uses the same key. |
+| A deadline is added from both UC5 and UC6 and both identify the same deadline | UC1 keeps one task linked to the shared deadline record. |
 | A due date exists only in a processed announcement | The date appears in UC6 with the announcement link and supporting wording. |
 | The same assignment is present in Canvas and an announcement | The row retains both sources. Conflicting dates are visible for review. |
 | A student adds a deadline twice and restarts | UC1 shows one saved task with the source link. UC6 can show that the deadline has already been added. |
