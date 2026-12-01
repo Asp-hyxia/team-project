@@ -1,18 +1,25 @@
 package integration;
 
 import app.AppBuilder;
+import entity.CourseResource;
+import interface_adapter.course_question.CourseQuestionController;
+import interface_adapter.course_question.CourseQuestionPresenter;
+import interface_adapter.course_question.CourseQuestionViewModel;
 import java.awt.Component;
 import java.awt.Container;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JLabel;
 import javax.swing.JTextArea;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
@@ -22,8 +29,11 @@ import javax.swing.text.StyleConstants;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import use_case.find_resources.ResourceListing;
 import use_case.question_answering.AnswerPrompt;
+import use_case.question_answering.CourseContentGateway;
 import use_case.question_answering.CourseQuestionException;
+import use_case.question_answering.CourseQuestionInteractor;
 import use_case.question_answering.QuestionModelGateway;
 import view.CourseQuestionView;
 
@@ -33,6 +43,62 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class CourseQuestionDemoTest {
+    @Test
+    void showsReferenceUsageBeforeSendingAndKeepsTheDraftWhenOverTheLimit() throws Exception {
+        List<CourseResource> pages = new ArrayList<>();
+        for (String id : List.of("Default", "Notes", "Schedule", "Slides")) {
+            pages.add(new CourseResource(id, 1, id, CourseResource.Type.PAGE,
+                    URI.create("https://canvas.example.edu/pages/" + id)));
+        }
+        CourseContentGateway content = new CourseContentGateway() {
+            @Override
+            public ResourceListing listContent(long courseId) {
+                return new ResourceListing(pages, List.of());
+            }
+
+            @Override
+            public Page readContent(long courseId, String contentId) {
+                CourseResource resource = pages.stream().filter(page -> page.getId().equals(contentId))
+                        .findFirst().orElseThrow();
+                return new Page(resource, "Reference text.");
+            }
+        };
+        AtomicReference<CourseQuestionView> view = new AtomicReference<>();
+        AtomicInteger calls = new AtomicInteger();
+        SwingUtilities.invokeAndWait(() -> {
+            CourseQuestionViewModel model = new CourseQuestionViewModel();
+            CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
+            CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, prompt -> {
+                calls.incrementAndGet();
+                return "Answer.";
+            }, course -> List.of("Default"), presenter);
+            view.set(new CourseQuestionView(new CourseQuestionController(interactor, Runnable::run, presenter),
+                    model, 1, "Reference limit"));
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            CourseQuestionView panel = view.get();
+            JLabel usage = components(panel, JLabel.class).stream().filter(label -> "Reference usage"
+                    .equals(label.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+            List<JCheckBox> boxes = components(panel, JCheckBox.class);
+            assertTrue(usage.getText().startsWith("1 / 3"));
+            boxes.get(0).setSelected(true);
+            assertTrue(usage.getText().startsWith("1 / 3"));
+            boxes.subList(1, boxes.size()).forEach(box -> box.setSelected(true));
+            assertTrue(usage.getText().startsWith("4 / 3"));
+            assertFalse(sendButton(panel).isEnabled());
+            questionInput(panel).setText("Keep this question");
+            sendButton(panel).doClick(0);
+            assertEquals("Keep this question", questionInput(panel).getText());
+            assertEquals(0, calls.get());
+
+            boxes.get(1).setSelected(false);
+            assertTrue(usage.getText().startsWith("3 / 3"));
+            assertTrue(sendButton(panel).isEnabled());
+            sendButton(panel).doClick(0);
+            assertEquals(1, calls.get());
+        });
+    }
+
     @Test
     void sendsAQuestionFromSwingAndShowsTheMockAnswerAndSource() throws Exception {
         AtomicReference<CourseQuestionView> demo = new AtomicReference<>();

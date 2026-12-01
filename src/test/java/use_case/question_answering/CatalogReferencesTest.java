@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import use_case.find_resources.ResourceListing;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -35,6 +37,34 @@ class CatalogReferencesTest {
             assertEquals(requestExtra ? 2 : 1, fixture.citations.size());
             assertNull(fixture.failure);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void malformedInternalRequestIsNeitherStreamedNorAcceptedAsAnAnswer(boolean offerCandidates) {
+        Fixture fixture = new Fixture();
+        QuestionModelGateway model = new QuestionModelGateway() {
+            @Override
+            public String answer(AnswerPrompt prompt) {
+                return fail("Expected the streaming entry point");
+            }
+
+            @Override
+            public String answer(AnswerPrompt prompt, Consumer<String> delta) {
+                delta.accept("  [[READ");
+                delta.accept("_SOURCE 1]]");
+                return "  [[READ_SOURCE 1]]";
+            }
+        };
+        List<String> selected = offerCandidates ? List.of("notes") : List.of("notes", "extra", "file/7");
+        var interactor = new CourseQuestionInteractor(fixture, model, course -> List.of(), fixture);
+
+        interactor.ask(new CourseQuestionInputData(42, "What should I bring?", selected));
+
+        assertEquals(CourseQuestionException.Code.INVALID_RESPONSE, fixture.failure);
+        assertTrue(fixture.deltas.isEmpty());
+        assertTrue(fixture.citations.isEmpty());
+        assertEquals(selected, fixture.reads);
     }
 
     @Test void automaticSelectionSkipsLockedItemsAndStopsAtTheReadBudget() {

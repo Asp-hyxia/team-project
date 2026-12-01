@@ -29,6 +29,7 @@ public final class CourseQuestionView extends JPanel {
     private final ConversationPane result = new ConversationPane();
     private final JButton send = new JButton("Send");
     private final JPanel references = new JPanel();
+    private final JLabel referenceUsage = new JLabel();
     private final Map<String, List<JCheckBox>> selections = new LinkedHashMap<>();
     private final CourseQuestionViewModel model;
     private final CourseQuestionController controller;
@@ -40,6 +41,7 @@ public final class CourseQuestionView extends JPanel {
     private boolean showingAnswer;
     private boolean catalogLoading;
     private boolean catalogQueued;
+    private boolean inputsEnabled;
 
     public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
             long courseId, String title) {
@@ -56,11 +58,15 @@ public final class CourseQuestionView extends JPanel {
         references.setLayout(new BoxLayout(references, BoxLayout.Y_AXIS));
         JScrollPane referencePane = new JScrollPane(references);
         referencePane.setBorder(BorderFactory.createTitledBorder("Page and PDF references"));
-        referencePane.setPreferredSize(new Dimension(285, 0));
+        JPanel referenceArea = new JPanel(new BorderLayout(0, 4));
+        referenceArea.add(referencePane, BorderLayout.CENTER);
+        referenceUsage.getAccessibleContext().setAccessibleName("Reference usage");
+        referenceArea.add(referenceUsage, BorderLayout.SOUTH);
+        referenceArea.setPreferredSize(new Dimension(285, 0));
 
         JScrollPane answerPane = new JScrollPane(result);
         answerPane.setBorder(BorderFactory.createTitledBorder("Conversation"));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referencePane, answerPane);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referenceArea, answerPane);
         split.setResizeWeight(0.25);
         add(split, BorderLayout.CENTER);
 
@@ -75,12 +81,7 @@ public final class CourseQuestionView extends JPanel {
         add(composer, BorderLayout.SOUTH);
 
         send.addActionListener(event -> {
-            List<String> selectedIds = new ArrayList<>();
-            selections.forEach((id, boxes) -> {
-                if (boxes.get(0).isSelected()) {
-                    selectedIds.add(id);
-                }
-            });
+            List<String> selectedIds = selectedReferenceIds();
             String submittedQuestion = question.getText();
             question.setText("");
             setInputsEnabled(false);
@@ -174,9 +175,12 @@ public final class CourseQuestionView extends JPanel {
                     }
                     referenceGroup(location, groups).add(box);
                     boxes.add(box);
-                    box.addItemListener(event -> boxes.forEach(peer -> {
-                        if (peer.isSelected() != box.isSelected()) { peer.setSelected(box.isSelected()); }
-                    }));
+                    box.addItemListener(event -> {
+                        boxes.forEach(peer -> {
+                            if (peer.isSelected() != box.isSelected()) { peer.setSelected(box.isSelected()); }
+                        });
+                        updateReferenceUsage();
+                    });
                 }
                 selections.put(page.id, boxes);
             }
@@ -222,8 +226,27 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void setInputsEnabled(boolean enabled) {
-        send.setEnabled(enabled);
+        inputsEnabled = enabled;
         question.setEnabled(enabled);
         selections.values().forEach(boxes -> boxes.forEach(box -> box.setEnabled(enabled)));
+        updateReferenceUsage();
+    }
+
+    private List<String> selectedReferenceIds() {
+        List<String> ids = new ArrayList<>();
+        selections.forEach((id, boxes) -> {
+            if (boxes.get(0).isSelected()) {
+                ids.add(id);
+            }
+        });
+        return ids;
+    }
+
+    private void updateReferenceUsage() {
+        int count = controller.referenceCount(courseId, selectedReferenceIds());
+        int limit = controller.referenceLimit();
+        String message = count > limit ? "Deselect " + (count - limit) + " to send." : "Includes course defaults.";
+        referenceUsage.setText(count + " / " + limit + " references. " + message);
+        send.setEnabled(inputsEnabled && count <= limit);
     }
 }

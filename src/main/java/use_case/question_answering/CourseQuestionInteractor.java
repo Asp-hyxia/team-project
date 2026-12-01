@@ -20,11 +20,10 @@ import use_case.question_answering.CourseQuestionException.Code;
 import use_case.question_answering.CourseQuestionOutputBoundary.Reference;
 
 public final class CourseQuestionInteractor implements CourseQuestionInputBoundary {
-    private static final int MAX_REFERENCES = 3;
     private static final int MAX_HISTORY_TURNS = 6;
     private static final int MAX_CANDIDATES = 12;
     private static final Pattern SOURCE_REQUEST = Pattern.compile("\\[\\[READ_SOURCE:([0-9]{1,2})\\]\\]");
-    private static final String SOURCE_PREFIX = "[[READ_SOURCE:";
+    private static final String SOURCE_PREFIX = "[[READ_SOURCE";
 
     private final CourseContentGateway content;
     private final PdfReferenceGateway pdfs;
@@ -92,8 +91,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
             conversationCourseId = input.courseId;
         }
         String question = input.question.strip();
-        Set<String> ids = new LinkedHashSet<>(defaultReferences.apply(input.courseId));
-        ids.addAll(input.selectedContentIds);
+        Set<String> ids = referenceIds(input.courseId, input.selectedContentIds);
         try {
             validateReferences(ids);
             List<CourseResource> candidates = candidates(input.courseId, question, ids);
@@ -118,6 +116,17 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
         catch (CourseQuestionException failure) {
             output.presentFailure(failure.getCode());
         }
+    }
+
+    @Override
+    public int referenceCount(long courseId, List<String> selectedContentIds) {
+        return referenceIds(courseId, selectedContentIds).size();
+    }
+
+    private Set<String> referenceIds(long courseId, List<String> selectedContentIds) {
+        Set<String> ids = new LinkedHashSet<>(defaultReferences.apply(courseId));
+        ids.addAll(selectedContentIds);
+        return ids;
     }
 
     private String answer(long courseId, String question, List<CourseResource> candidates,
