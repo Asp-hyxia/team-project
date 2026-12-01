@@ -178,8 +178,10 @@ class CourseQuestionDemoTest {
                     Thread.currentThread().interrupt();
                     throw new CourseQuestionException(CourseQuestionException.Code.MODEL_UNAVAILABLE);
                 }
-                onAnswerDelta.accept("** is on Friday.\n\n~~~\nCheck the calendar.");
-                return "The **project demo** is on Friday.\n\n~~~\nCheck the calendar.";
+                String remainder = "** is on Friday.\n\n| Item | Day |\n| --- | --- |\n| Demo | Friday |"
+                        + "\n\n~~~\nCheck the calendar.";
+                onAnswerDelta.accept(remainder);
+                return "The **project demo" + remainder;
             }
         };
         try {
@@ -237,6 +239,10 @@ class CourseQuestionDemoTest {
                     var emphasis = document.getCharacterElement(result.indexOf("project demo", result.indexOf("Assistant")))
                             .getAttributes();
                     assertTrue(StyleConstants.isBold(emphasis));
+                    int table = result.indexOf("Item\tDay");
+                    assertTrue(table >= 0);
+                    assertTrue(StyleConstants.getComponent(document.getCharacterElement(table).getAttributes())
+                            instanceof javax.swing.JEditorPane);
                     var source = document.getCharacterElement(result.indexOf("https://canvas.example.edu")).getAttributes();
                     assertTrue(StyleConstants.isUnderline(source));
                     assertFalse(java.awt.Font.MONOSPACED.equals(StyleConstants.getFontFamily(source)));

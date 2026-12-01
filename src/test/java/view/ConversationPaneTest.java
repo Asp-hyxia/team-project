@@ -2,11 +2,13 @@ package view;
 
 import java.awt.event.MouseEvent;
 import java.awt.Font;
+import java.awt.image.BufferedImage;
 import java.awt.geom.Rectangle2D;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.SwingUtilities;
+import javax.swing.event.HyperlinkEvent;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.StyleConstants;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,65 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ConversationPaneTest {
+    @Test
+    void laysOutMarkdownTablesAndWrapsLongChineseCells() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ConversationPane pane = new ConversationPane();
+            pane.setSize(700, 420);
+            String content = "考试分为个人与小组两部分，先完成个人答案，再与组员讨论。"
+                    + "复习范围包括课程前三周的内容、课后练习和课堂里给出的例子。";
+            pane.appendMarkdown("复习信息\n\n| 项目 | 内容 |\n| --- | --- |\n| 考试形式 | " + content + " |"
+                    + "\n\n表格后还有说明。");
+            String text = pane.getText();
+            int offset = text.indexOf("项目\t内容");
+            assertTrue(offset >= 0, text);
+            assertTrue(text.contains(content));
+            assertFalse(text.contains("| --- |"));
+            var table = (MarkdownTablePane) StyleConstants.getComponent(pane.getStyledDocument()
+                    .getCharacterElement(offset).getAttributes());
+            String html = table.getText();
+            assertTrue(html.contains("<table"));
+            assertTrue(html.contains("<th"));
+            assertTrue(html.contains("<td"));
+            int wideHeight = table.getPreferredSize().height;
+            pane.setSize(360, 420);
+            assertTrue(table.getPreferredSize().height > wideHeight);
+
+            BufferedImage frame = new BufferedImage(360, 420, BufferedImage.TYPE_INT_RGB);
+            var graphics = frame.createGraphics();
+            try {
+                pane.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
+            assertTrue(table.getParent() != null);
+            assertTrue(table.getWidth() <= pane.getWidth());
+            assertTrue(table.getHeight() > 0);
+            assertTrue(text.endsWith("表格后还有说明。"));
+        });
+    }
+
+    @Test
+    void keepsSafeTableLinksAndDisplaysRemoteImagesAsAltText() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            List<URI> opened = new ArrayList<>();
+            ConversationPane pane = new ConversationPane((parent, address) -> opened.add(address));
+            pane.appendMarkdown("| Source | Notes |\n| --- | --- |\n"
+                    + "| [Canvas](https://example.edu/page) | ![Diagram](https://example.edu/image.png) |\n"
+                    + "| [Local file](file:///tmp/example) | Normal **bold** text |");
+            var table = (MarkdownTablePane) StyleConstants.getComponent(pane.getStyledDocument()
+                    .getCharacterElement(0).getAttributes());
+            String html = table.getText();
+            assertTrue(html.contains("Diagram"));
+            assertTrue(html.contains("https://example.edu/page"));
+            assertFalse(html.contains("image.png"));
+            assertFalse(html.contains("file:///tmp/example"));
+            table.fireHyperlinkUpdate(new HyperlinkEvent(table, HyperlinkEvent.EventType.ACTIVATED,
+                    null, "https://example.edu/page"));
+            assertEquals(List.of(URI.create("https://example.edu/page")), opened);
+        });
+    }
+
     @Test
     void formatsMarkdownBlocksAndInlineStylesInTheTranscript() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

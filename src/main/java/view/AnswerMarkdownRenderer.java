@@ -2,13 +2,18 @@ package view;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.util.List;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
+import org.commonmark.Extension;
+import org.commonmark.ext.gfm.tables.TableBlock;
+import org.commonmark.ext.gfm.tables.TablesExtension;
 import org.commonmark.node.AbstractVisitor;
 import org.commonmark.node.BlockQuote;
 import org.commonmark.node.BulletList;
 import org.commonmark.node.Code;
+import org.commonmark.node.CustomBlock;
 import org.commonmark.node.Document;
 import org.commonmark.node.Emphasis;
 import org.commonmark.node.FencedCodeBlock;
@@ -26,10 +31,14 @@ import org.commonmark.node.StrongEmphasis;
 import org.commonmark.node.Text;
 import org.commonmark.node.ThematicBreak;
 import org.commonmark.parser.Parser;
+import org.commonmark.renderer.html.HtmlRenderer;
 
-/** Renders CommonMark nodes into Swing text without activating HTML or loading images. */
+/** Renders Markdown into the Swing transcript without loading remote images. */
 final class AnswerMarkdownRenderer extends AbstractVisitor {
-    private static final Parser PARSER = Parser.builder().build();
+    private static final List<Extension> EXTENSIONS = List.of(TablesExtension.create());
+    private static final Parser PARSER = Parser.builder().extensions(EXTENSIONS).build();
+    private static final HtmlRenderer TABLE_HTML = HtmlRenderer.builder().extensions(EXTENSIONS)
+            .escapeHtml(true).sanitizeUrls(true).build();
 
     private final ConversationPane pane;
     private AttributeSet style = SimpleAttributeSet.EMPTY;
@@ -83,6 +92,15 @@ final class AnswerMarkdownRenderer extends AbstractVisitor {
     @Override
     public void visit(BlockQuote quote) {
         visitBlocks(quote, "\n\n", "│ ");
+    }
+
+    @Override
+    public void visit(CustomBlock block) {
+        if (block instanceof TableBlock) {
+            pane.appendTable(TABLE_HTML.render(block));
+        } else {
+            visitChildren(block);
+        }
     }
 
     @Override

@@ -31,18 +31,20 @@ final class ConversationPane extends JTextPane {
     private static final Pattern WEB_ADDRESS = Pattern.compile(
             "(?i)\\bhttps?://[^\\s\\p{Z}<>\"`，。！？；：、）】》“”‘’]+");
     private static final Pattern TRAILING_PUNCTUATION = Pattern.compile("[.,!?;:*]+$");
+    private final BiConsumer<Component, URI> openLink;
 
     ConversationPane() {
         this(ConversationPane::openInBrowser);
     }
 
     ConversationPane(BiConsumer<Component, URI> openLink) {
+        this.openLink = openLink;
         setEditable(false);
         setFont(UIManager.getFont("TextArea.font"));
         if (getCaret() instanceof DefaultCaret) {
             ((DefaultCaret) getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         }
-        addLinkActions(openLink);
+        addLinkActions();
     }
 
     @Override
@@ -81,15 +83,8 @@ final class ConversationPane extends JTextPane {
     }
 
     AttributeSet linkAttributes(String address, AttributeSet attributes) {
-        URI target;
-        try {
-            target = URI.create(address);
-        }
-        catch (IllegalArgumentException exception) {
-            return attributes;
-        }
-        if (target.getHost() == null || !("https".equalsIgnoreCase(target.getScheme())
-                || "http".equalsIgnoreCase(target.getScheme()))) {
+        URI target = webTarget(address);
+        if (target == null) {
             return attributes;
         }
         SimpleAttributeSet link = new SimpleAttributeSet(attributes);
@@ -101,6 +96,34 @@ final class ConversationPane extends JTextPane {
 
     void appendMarkdown(String markdown) {
         AnswerMarkdownRenderer.appendTo(this, markdown);
+    }
+
+    void appendTable(String html) {
+        MarkdownTablePane table = new MarkdownTablePane(this, html);
+        SimpleAttributeSet attributes = new SimpleAttributeSet();
+        StyleConstants.setComponent(attributes, table);
+        append(table.transcriptText(), attributes);
+    }
+
+    void openWebLink(String address) {
+        URI target = webTarget(address);
+        if (target != null) {
+            openLink.accept(this, target);
+        }
+    }
+
+    private static URI webTarget(String address) {
+        try {
+            URI target = URI.create(address);
+            if (target.getHost() != null && ("https".equalsIgnoreCase(target.getScheme())
+                    || "http".equalsIgnoreCase(target.getScheme()))) {
+                return target;
+            }
+        }
+        catch (IllegalArgumentException exception) {
+            return null;
+        }
+        return null;
     }
 
     void truncate(int start) {
@@ -143,7 +166,7 @@ final class ConversationPane extends JTextPane {
         return address.substring(0, end);
     }
 
-    private void addLinkActions(BiConsumer<Component, URI> openLink) {
+    private void addLinkActions() {
         MouseAdapter links = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent event) {
