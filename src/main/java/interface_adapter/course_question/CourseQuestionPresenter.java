@@ -32,11 +32,12 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
 
     @Override
     public void presentAnswer(String answer, List<Reference> sources) {
-        StringBuilder result = new StringBuilder(answer).append("\n\nSources:\n");
+        StringBuilder citations = new StringBuilder("Sources:\n");
         for (Reference source : sources) {
-            result.append(source.title).append('\n').append(source.url).append('\n');
+            citations.append(source.title).append('\n').append(source.url).append('\n');
         }
-        showResult(result.toString().stripTrailing());
+        viewModel.setState(new CourseQuestionViewModel.State(viewModel.getState().pages, answer,
+                citations.toString().stripTrailing()));
     }
 
     @Override

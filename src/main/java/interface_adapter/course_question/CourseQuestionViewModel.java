@@ -24,10 +24,16 @@ public final class CourseQuestionViewModel {
     public static final class State {
         public final List<PageOption> pages;
         public final String result;
+        public final String sources;
 
         public State(List<PageOption> pages, String result) {
+            this(pages, result, "");
+        }
+
+        State(List<PageOption> pages, String result, String sources) {
             this.pages = List.copyOf(pages);
             this.result = result;
+            this.sources = sources;
         }
     }
 

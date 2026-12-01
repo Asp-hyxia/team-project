@@ -190,7 +190,12 @@ public final class CourseQuestionView extends JPanel {
         }
         if (answerStart >= 0) {
             result.truncate(answerStart);
-            result.appendWithLinks(state.result);
+            if (state.sources.isEmpty()) {
+                result.appendWithLinks(state.result);
+            } else {
+                result.appendMarkdown(state.result);
+                result.appendWithLinks("\n\n" + state.sources);
+            }
             answerStart = -1;
             showingAnswer = false;
         }
