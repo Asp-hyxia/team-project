@@ -28,11 +28,12 @@ The AI agent decides which approved read-only tool to call in response to a user
 | P0 | AI tool-calling loop | The model chooses relevant catalog items, and Java dispatches approved item reads |
 | P0 | Canvas access through MCP | UC3 provides a shared course catalog and on-demand reads through the Java Canvas MCP server |
 | P0 | Browse Canvas course content in UC3 | Preview custom HTML or show native Modules, and open sources through the appropriate view |
-| P0 | Local To-Do with persistence | Create personal tasks directly or add a deadline from UC6 |
+| P0 | Local To-Do with persistence | Create personal tasks directly or import selected UC5 suggestions and UC6 deadlines |
 | P0 | Search and ask about Canvas resources in UC2 | Answer from Pages and PDFs and cite the sources actually read |
-| P0 | Saved course resources in UC4 | Save, reopen, and remove source links |
-| P0 | Announcement summaries | Summarize one announcement at a time and record sourced deadline evidence |
-| P0 | Upcoming-deadline briefings | Merge Canvas assignment due dates and UC5 evidence, then offer **Add to To-Do** |
+| P0 | Saved course resources in UC4 | Group saved links by course, search titles, and keep a personal note per item. Reopen or remove links from Saved. |
+| P0 | Announcement summaries and suggested To-Do | Summarize one announcement, batch-add selected suggestions to UC1, and record sourced deadline evidence for UC6 |
+| P0 | Upcoming-deadline briefings and calendar | Merge Canvas deadlines and UC5 evidence. Generate a calendar using announcements, Syllabus, Canvas To Do, and local UC1 tasks. Offer **Add to To-Do** for eligible course items. |
+| Post-MVP | Use UC4 saved resources as UC2 references | Select saved Pages or PDFs as whole-resource references through UC2's existing selection flow |
 | Out | Outlook / Microsoft To Do synchronization | Local To-Do only |
 | Out | Canvas write operations, autonomous submissions, or message posting | Read-only MCP tool allowlist |
 | Out | Background system notifications, full LMS mirroring, OCR and vector database | Not required for MVP |
@@ -41,30 +42,30 @@ The AI agent decides which approved read-only tool to call in response to a user
 
 ## 3. Proposed User Stories and Use Cases
 
-UC3 lets students browse and open Canvas content. UC2 searches the same catalog and uses it for Page and PDF questions. UC5 and UC6 share a deadline repository, and UC6 can send a selected deadline to UC1.
+UC3 lets students browse and open Canvas content. UC2 searches the same catalog and uses it for Page and PDF questions. UC5 and UC6 share a deadline repository. UC6 uses the shared AI module to generate a calendar with course evidence and personal tasks from UC1. Students can add selected UC5 suggestions and UC6 deadlines to UC1.
 
 | ID | User Story | Use Case | Priority | Lead |
 | --- | --- | --- | --- | --- |
 | UC1 | As a student, I want to manage my personal study tasks without switching between apps, so I can keep track of my work. | **Manage Local To-Do** | P0 | **Yue Tang (`@happy-soup`)** |
 | UC2 | As a student, I want to search course resources and ask about Pages or PDFs, so I can get answers that cite the relevant material. | **Find and Ask About Canvas Resources** | P0 | **Chris Li (`@chrislxn`)** |
 | UC3 | As a student, I want to browse a course's available resources and open an item, so I can find content across different Canvas layouts. | **Browse and Read Canvas Course Content** | P0 | **Rosalind Zhou (`@RosalindZhou`)** |
-| UC4 | As a student, I want to save useful course sources, so I can reopen them without repeating a search. | **Save and Reopen Course Resources** | P0 | **Sophia Yang (`@sophiaysh16-spec`)** |
-| UC5 | As a student, I want to summarize an announcement and capture dates it mentions, so I can act on updates posted by my instructors. | **Summarize Announcements** | P0 | **Ran Yan (`@Asp-hyxia`)** |
-| UC6 | As a student, I want one timeline of upcoming deadlines with an option to add a task, so I can organize my work across courses. | **Generate Deadline Briefing** | P0 | **Anqi Feng (`@fbgfaqzxm1003`)** |
+| UC4 | As a student, I want to group saved resources by course, find them by title, and keep a note on each item so I can return to them during review. | **Save and Reopen Course Resources** | P0 | **Sophia Yang (`@sophiaysh16-spec`)** |
+| UC5 | As a student, I want to summarize an announcement and add suggested tasks I select, so I can act on instructor updates from my To-Do list. | **Summarize Announcements** | P0 | **Ran Yan (`@Asp-hyxia`)** |
+| UC6 | As a student, I want a calendar and timeline of course deadlines and personal tasks, so I can organize my work across courses. | **Generate Deadline Briefing and Calendar** | P0 | **Anqi Feng (`@fbgfaqzxm1003`)** |
 
 ### UC1 - Manage Local To-Do
 
-- **Input:** a task action in To-Do, or a UC6 request with a deadline ID, title, due value, and source link.
+- **Input** A task action in To-Do, a selected suggestion from UC5, or a selected deadline from UC6. Imports carry a title, source link, optional date, and identifiers for deduplication.
 - **Success:** the action updates the local task list and persists between application launches.
 - **Failure:** blank/invalid title, invalid date, or missing task results in a clear error.
-- **Integration:** UC1 owns local task persistence. Its create boundary returns an existing task when UC6 submits the same deadline again.
+- **Integration** UC1 owns local task persistence. Its read boundary supplies UC6 task IDs, titles, due values, and completion state. Its create boundary reuses a task when the same import key or confirmed deadline ID is submitted again.
 
 ### UC2 - Find and Ask About Canvas Resources (Lead: Chris Li)
 
 - **Input:** a selected course and a search query or question, with optional configured defaults and selected Page or PDF IDs.
 - **Success:** search returns matching catalog entries. For questions, the agent uses configured and selected references, reads whole items by ID, and can choose relevant additional entries from the shared catalog. Swing displays text as it arrives when the model supports streaming, then shows original links for the sources used.
 - **Failure:** report empty search results, inaccessible sources, unsupported files or size limits, insufficient evidence, and model or service errors.
-- **Integration:** Chris owns UC2's UI, prompts, source selection, reading limits, and the shared AI operations used across the project. The UC2 branch streams Page answers through DeepSeek using a sample course. Live course reads will use UC3's content contract over MCP. The planned UC5 analysis operation returns an announcement summary and deadline candidates.
+- **Integration:** Chris owns UC2's UI, prompts, source selection, reading limits, and the shared AI operations used across the project. The UC2 branch streams Page answers through DeepSeek using a sample course. Live course reads will use UC3's content contract over MCP. The planned UC5 analysis operation returns a summary, suggested tasks, and deadline candidates.
 - **Acceptance:** ask about a selected Page or PDF. With a fixture question that requires another item, verify the agent finds it in the catalog and cites both sources. A question answered by the initial item should finish with one read.
 
 ### UC3 - Browse and Read Canvas Course Content (Lead: Rosalind Zhou)
@@ -72,30 +73,30 @@ UC3 lets students browse and open Canvas content. UC2 searches the same catalog 
 - **Input:** add a course by URL and Canvas connection, or open a configured course. Then follow a Page link, expand a module, or open a resource.
 - **Success:** Swing renders a custom home as HTML or shows Modules in a native list. Links to supported Pages from the HTML preview continue in that pane. Files and Page or file rows in Modules open in the browser. The catalog combines Page and PDF metadata from course discovery routes.
 - **Failure:** distinguish an empty catalog from a partial catalog or access failure. Report an inaccessible item when selected and keep the other available entries visible.
-- **Integration:** Rosalind owns UC3's browsing UI, Canvas REST adapter, and MCP tool handlers for authorized reads. UC5 and UC6 use the shared Canvas connection for announcements and assignments.
+- **Integration** Rosalind owns UC3's browsing UI, Canvas REST adapter, and MCP tool handlers for authorized reads. The calendar uses that connection for announcements, Syllabus, Canvas To Do, and assignment due dates.
 - **Acceptance:** follow a Page link inside a custom HTML home, then expand Modules and open a module resource in the browser. Verify that a UC2 read of the same resource succeeds by catalog ID.
 
 See the [UC3 browsing and navigation design](docs/UC3_CANVAS_BROWSING.md) for course setup, rendering, link routing, and detailed acceptance scenarios.
 
 ### UC4 - Save and Reopen Course Resources
 
-- **Input:** save a title and link from a UC3 catalog entry or a UC2 answer citation, or select a saved source to open or remove.
-- **Success:** saved titles and links survive a restart. Opening a saved link takes the student to the original Canvas source.
-- **Failure:** report an invalid link or local persistence error.
-- **Boundary:** store source metadata locally. Canvas checks access when the link is opened.
+- **Input** Save a UC3 catalog entry or UC2 answer citation. In **Saved**, search by title or select an item to edit its note, open its link, or remove it.
+- **Success** Items are grouped by course. Saved links and optional personal notes survive restart. Opening an item launches the original Canvas link in the browser.
+- **Failure** Show an empty result for a title search with no matches. Report invalid links or local storage errors.
+- **Boundary** UC4 owns the local saved records and notes. UC2 and UC3 supply source and course metadata. Canvas checks access when the link opens.
 
 ### UC5 - Summarize Announcements
 
-- **Input:** click **Summarize** on one announcement in a course group on the Dashboard.
-- **Success:** retrieve the selected announcement, call the shared AI analysis interface, and display the summary through the UC5 Presenter. Save deadline evidence grounded in the announcement to the shared repository.
-- **Failure:** identify the affected course or announcement and let the student retry a failed read or analysis.
-- **Integration:** UC5 owns the course groups, announcement actions, evidence validation, and its own Presenter. A weekly briefing can yield multiple deadline candidates.
+- **Input** Click **Summarize** on one announcement in a course group on the Dashboard. Check any suggestions and click **Add selected to To-Do**.
+- **Success** One AI call produces the summary and suggested tasks. The student adds checked items to UC1 in a single action. UC5 saves verified deadline evidence for the UC6 timeline and calendar.
+- **Failure** Let the student retry a failed read, analysis, or task import. Show which selected items were saved if an import partly succeeds.
+- **Integration** UC5 owns the announcement UI and validates the AI result against the source. UC1 owns task creation and storage. UC6 reads shared deadline evidence.
 
-### UC6 - Generate Deadline Briefing (Lead: Anqi Feng)
+### UC6 - Generate Deadline Briefing and Calendar (Lead: Anqi Feng)
 
-- **Input:** choose a date range in **Upcoming deadlines**, or select a row to add it to To-Do.
-- **Success:** combine Canvas assignment due dates with UC5's announcement evidence in one ordered timeline. Display their sources and flag ambiguous or conflicting dates for review.
-- **Integration:** UC6 owns deadline reconciliation, filtering, and the timeline UI. **Add to To-Do** calls the UC1 create-task boundary with the deadline's title, due value, stable ID, and source link.
+- **Input** Choose courses and a date range in **Upcoming deadlines** or **Calendar**. Click **Generate Calendar** for an AI-assisted view.
+- **Success** Use course announcements, Syllabus, Canvas To Do, and UC1 tasks. Reuse UC5's deadline evidence and existing assignment due dates. Keep a source on every calendar entry and show ambiguous or conflicting dates for review.
+- **Integration** UC6 owns the calendar, filtering, and reconciliation. It calls the shared UC2 AI operation with the source records and verifies the final dated entries before displaying them. **Add to To-Do** sends a usable course deadline to UC1 with its title, due value, stable ID, and source.
 
 See [academic workflows](docs/ACADEMIC_WORKFLOWS.md) for UC1, UC4, UC5, and UC6 acceptance cases and shared interfaces.
 
@@ -105,12 +106,14 @@ See [Shared Entities and Interfaces](docs/SHARED_ENTITIES_AND_INTERFACES.md) for
 
 | Entity / value object | Suggested fields                                | Purpose                                                     |
 |-----------------------|-------------------------------------------------|-------------------------------------------------------------|
-| `Task`                | `id`, `title`, optional due date or time, `completed`, optional deadline ID and source link | Locally persisted personal task and its completion behavior |
+| `Task`                | `id`, `title`, optional due date or time, `completed`, import key and source link for imports, deadline ID when known | Locally persisted personal task and its completion behavior |
 | `Course`              | `id`, `name`, `courseCode`                      | A course returned by Canvas                                 |
 | `CourseResource`      | `id`, `courseId`, `title`, `type`, `sourceUrl`  | Catalog metadata for a Canvas Page or file                   |
+| `SavedResource` | Local ID, title, canonical Canvas link, course ID and display name when available, optional personal note | Local UC4 record for grouped, searchable bookmarks |
 | `Announcement`       | `id`, `courseId`, title, posted time, body, source URL | Source for UC5 summaries and deadline discovery |
 | `AcademicDeadline`    | `id`, `courseId`, `title`, due date or time when known, source evidence | Shared deadline record for UC5 and UC6 |
 | `DeadlineEvidence`    | Source kind, source ID or URL, reported date or time, supporting wording when applicable | Evidence for merging and checking deadline dates |
+| Calendar entry | Title, course when applicable, date or time, source references, and review state | A dated item displayed by UC6 |
 | `SourceReference`     | `title`, `url`                                  | Value object attached to AI answers                         |
 
 These are application models, **not** the raw JSON structures returned by Canvas or MCP. Do not add fields and classes until a Use Case requires them. We should document class attributes and relevant methods in the README or an accompanying UML class diagram before the final presentation.
@@ -123,6 +126,7 @@ flowchart LR
     U2["UC2 · Search and ask in Swing"] -->|"Agent inspects catalog and requests item IDs"| Content
     U2 -->|"Question and retrieved sources"| AI["UC2 · Shared AI operations"]
     U5["UC5 · Announcement summaries"] -.->|"Planned analysis of one announcement"| AI
+    U6["UC6 · Calendar"] -.->|"Planned calendar generation from source records"| AI
     AI -->|"Text increments and final result"| U2
     Content --> Client["M2 · Java MCP client"]
     Client --> Server["UC3 · Canvas MCP server and REST adapter"]
@@ -136,7 +140,7 @@ Each Swing flow goes through its Controller, Interactor, Presenter, and ViewMode
 | Module                                   | Description                                                                                        | Main interface / integration point  | Owner                               |
 |------------------------------------------|----------------------------------------------------------------------------------------------------|-------------------------------------|-------------------------------------|
 | **M1 - AI Agent Core**                   | Gemini requests, tool-call protocol, and provider error handling for the original Page flow | `AgentGateway` | **Rosalind Zhou (`@RosalindZhou`)** |
-| **UC2 - Shared AI operations**          | Text generation with final or streamed output, and typed operations for other use cases as needed | `QuestionModelGateway` for Page questions. Announcement analysis is planned. | **Chris Li (`@chrislxn`)** |
+| **UC2 - Shared AI operations**          | Text generation with final or streamed output, and typed operations for other use cases as needed | `QuestionModelGateway` for Page questions. Announcement analysis and calendar generation are planned. | **Chris Li (`@chrislxn`)** |
 | **M2 - MCP Client Integration**          | Java MCP client and integration with UC3's catalog and read contracts | `McpToolGateway` | **Chris Li (`@chrislxn`)** |
 | **M3 - Document Handling**               | PDF validation and document handoff | `DocumentGateway` (planned) | TBD |
 | **M4 - Local Storage & To-Do**           | Task Entity, local persistence, task operations                                                    | `TaskRepository`                    | **Yue Tang (`@happy-soup`)**        |
@@ -172,8 +176,9 @@ The catalog holds metadata. In-app Page previews and the agent read item content
 - `QuestionModelGateway`: UC2's provider-neutral text port. The same call can expose text increments and return the final answer. See the [shared AI interface](docs/SHARED_ENTITIES_AND_INTERFACES.md#shared-ai-calls-and-streaming).
 - `AgentGateway`: M1's model port for the original single-Page Gemini flow.
 - `McpToolGateway`: `listTools()` and `callTool(name, args)` provide controlled access to approved MCP functions.
-- `DeadlineRepository`: store announcement evidence from UC5 and assignment evidence from UC6, and return the merged timeline for UC6.
-- UC1 create-task boundary: accept a deadline reference from UC6. UC1 uses its `TaskRepository` to save, find, list, and delete local tasks.
+- `DeadlineRepository` stores sourced course deadlines from UC5 and UC6 for the shared timeline and calendar.
+- UC1 provides a read boundary for personal tasks and a create-task boundary shared by UC5 and UC6.
+- The shared AI calendar operation returns proposed dated entries and source IDs. UC6 validates the final result and displays the calendar.
 - `DocumentGateway`: planned PDF handoff between authorized retrieval and model input.
 - `Clock`: current date/time for deterministic deadline logic, if needed.
 
@@ -181,7 +186,7 @@ The current Java prototype exposes `list_courses`, `list_resources`, and `read_p
 
 ### Streaming in Swing
 
-Any use case that needs AI can call UC2's shared AI module using a Java interface injected by the composition root. The caller keeps its own Interactor and Presenter. Each AI workflow can show a loading state and wait for the final result, or opt in to progressive text. For example, UC2 displays answer text as it arrives, while UC5 can wait for a complete summary and validated deadline candidates.
+Any use case that needs AI can call UC2's shared AI module using a Java interface injected by the composition root. The caller keeps its own Interactor and Presenter. Each AI workflow can show a loading state and wait for the final result, or opt in to progressive text. For example, UC2 displays answer text as it arrives. UC5 waits for the completed result before displaying task suggestions or publishing verified deadline evidence.
 
 Run the model request and read incremental text on a worker thread. The Presenter buffers text, and the view appends batches on Swing's Event Dispatch Thread. In UC2 a timer refreshes about every 50 ms. The final result supplies citations or other validated data, and a failure ends the preview and restores the controls. See the [shared callback and completion contract](docs/SHARED_ENTITIES_AND_INTERFACES.md#shared-ai-calls-and-streaming).
 
