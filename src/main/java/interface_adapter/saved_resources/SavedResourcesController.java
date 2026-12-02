@@ -45,13 +45,15 @@ public final class SavedResourcesController {
     public void remove(String id) {
         try {
             worker.execute(() -> {
-                removeInteractor.execute(id);
+                boolean removed = removeInteractor.execute(id);
 
                 /*
-                 * Reload the list after the delete operation so the
-                 * removed resource disappears immediately.
+                 * Reload only after a successful removal.
+                 * Otherwise, preserve the failure message presented above.
                  */
-                viewInteractor.execute();
+                if (removed) {
+                    viewInteractor.execute();
+                }
             });
         }
         catch (RejectedExecutionException exception) {

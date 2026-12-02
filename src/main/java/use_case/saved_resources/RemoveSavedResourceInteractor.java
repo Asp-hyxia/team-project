@@ -14,13 +14,13 @@ public final class RemoveSavedResourceInteractor
     }
 
     @Override
-    public void execute(String id) {
+    public boolean execute(String id) {
         if (id == null || id.isBlank()) {
             presenter.present(new RemoveSavedResourceOutputData(
                     false,
                     "The saved resource ID is required."
             ));
-            return;
+            return false;
         }
 
         try {
@@ -32,12 +32,15 @@ public final class RemoveSavedResourceInteractor
                             ? "Resource removed."
                             : "The saved resource could not be found."
             ));
+
+            return deleted;
         }
         catch (RuntimeException exception) {
             presenter.present(new RemoveSavedResourceOutputData(
                     false,
                     "The saved resource could not be removed."
             ));
+            return false;
         }
     }
 }
