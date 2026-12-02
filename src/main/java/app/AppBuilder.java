@@ -40,6 +40,11 @@ import view.AskPageView;
 import view.BrowseCourseView;
 import view.CourseQuestionView;
 import view.ResourcesView;
+import data_access.local.LocalSavedResourceGateway;
+import interface_adapter.saved_resources.SaveResourceController;
+import interface_adapter.saved_resources.SaveResourcePresenter;
+import interface_adapter.saved_resources.SaveResourceViewModel;
+import use_case.saved_resources.SaveResourceInteractor;
 
 /** Composition root joins existing UC2 resource discovery to UC3 selected-page Q&A. */
 public final class AppBuilder {
@@ -83,6 +88,16 @@ public final class AppBuilder {
         FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
         FindResourcesController resourceController = new FindResourcesController(
                 new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter);
+        SaveResourceViewModel saveModel = new SaveResourceViewModel();
+        SaveResourcePresenter savePresenter = new SaveResourcePresenter(saveModel);
+        SaveResourceController saveController = new SaveResourceController(
+                new SaveResourceInteractor(
+                        new LocalSavedResourceGateway(),
+                        savePresenter
+                ),
+                worker,
+                savePresenter
+        );
         ResourcesView resourceView = new ResourcesView(resourceController, resourceModel, "Canvas", row -> {
             AskPageViewModel model = new AskPageViewModel();
             AskPagePresenter presenter = new AskPagePresenter(model);
@@ -90,7 +105,7 @@ public final class AppBuilder {
                     new AskPageInteractor(pages, agent, presenter), worker, presenter);
             tabs.setComponentAt(1, new AskPageView(controller, model, row.courseId, row.resourceId));
             tabs.setSelectedIndex(1);
-        });
+        }, saveController, saveModel);
         tabs.addTab("Resources", resourceView);
         JPanel empty = new JPanel();
         empty.add(new JLabel("Select a Canvas Page in Resources, then choose Ask about selected page."));
