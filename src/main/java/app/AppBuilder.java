@@ -154,9 +154,7 @@ public final class AppBuilder {
         tabs.addTab("Page questions", empty);
         if (browse != null) {
             tabs.addTab("Browse course", buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse));
-            if (initialCourse != null) {
-                tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
-            }
+            tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
         }
         tabs.addTab("Saved", savedView);
         savedController.refresh();
