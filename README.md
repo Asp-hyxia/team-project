@@ -82,7 +82,17 @@ For a live demo, import `pom.xml` in IntelliJ and run `app.Main`. Add these envi
 |------------------|--------------------------------------------------|
 | `CANVAS_ORIGIN`  | Your Canvas origin, e.g. `https://q.utoronto.ca` |
 | `CANVAS_TOKEN`   | Your local Canvas access token                   |
-| `GEMINI_API_KEY` | Your local AI API key                        |
-| `GEMINI_MODEL`   | Optional; defaults to `deepseek-flash`    |
+| `DEEPSEEK_API_KEY` | Your local DeepSeek API key                 |
+| `DEEPSEEK_MODEL`   | Optional, defaults to `deepseek-flash`     |
 
-In the current prototype, select a course, search resources, select a Page, then choose **Ask about selected page**. If the directory is unavailable, enter a known Page slug (e.g. `project-timeline-2`) and choose **Use page slug**. Ask a question and check the answer and Canvas source link. Credentials belong in local configuration.
+In **Browse course**, enter the Canvas course URL and open it. Use **Search titles** in the Page and PDF reference panel to filter the current course. Checked references stay selected while filtered. You can then send a question with or without manually selected references.
+
+For optional course defaults, create `~/.canvas-academic-assistant/uc2-default-references.json` and restart the app. Each key is the full Canvas course URL without a trailing slash. List Page slugs and PDF IDs as shown below.
+
+```json
+{
+  "https://q.utoronto.ca/courses/444184": ["project-timeline", "file/123456"]
+}
+```
+
+Use the final path segment of a Canvas Page URL as its slug and the numeric ID from a Canvas PDF URL after `file/`. UC2 includes these resources automatically. Defaults, checked references, and sources the AI requests share a three-item limit. Keep API credentials in the local run configuration.

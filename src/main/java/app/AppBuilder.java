@@ -2,9 +2,8 @@ package app;
 
 import data_access.DemoCourseContentGateway;
 import data_access.DemoQuestionModelGateway;
+import data_access.local.LocalSavedResourceGateway;
 import data_access.mcp.McpCourseContentGateway;
-import data_access.mcp.McpPageGateway;
-import data_access.mcp.McpResourceGateway;
 import interface_adapter.ask_page.AskPageController;
 import interface_adapter.ask_page.AskPagePresenter;
 import interface_adapter.ask_page.AskPageViewModel;
@@ -17,9 +16,18 @@ import interface_adapter.course_question.CourseQuestionViewModel;
 import interface_adapter.find_resources.FindResourcesController;
 import interface_adapter.find_resources.FindResourcesPresenter;
 import interface_adapter.find_resources.ResourcesViewModel;
+import interface_adapter.saved_resources.SaveResourceController;
+import interface_adapter.saved_resources.SaveResourcePresenter;
+import interface_adapter.saved_resources.SaveResourceViewModel;
+import interface_adapter.saved_resources.SavedResourcesController;
+import interface_adapter.saved_resources.SavedResourcesPresenter;
+import interface_adapter.saved_resources.SavedResourcesViewModel;
+import java.awt.BorderLayout;
 import java.awt.event.HierarchyEvent;
-import java.util.concurrent.Executor;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.function.BiConsumer;
+import java.util.function.LongFunction;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -36,12 +44,17 @@ import use_case.mcp.McpToolGateway;
 import use_case.question_answering.CourseContentGateway;
 import use_case.question_answering.CourseQuestionInteractor;
 import use_case.question_answering.QuestionModelGateway;
+import use_case.saved_resources.RemoveSavedResourceInteractor;
+import use_case.saved_resources.SaveResourceInteractor;
+import use_case.saved_resources.SavedResourceGateway;
+import use_case.saved_resources.ViewSavedResourcesInteractor;
 import view.AskPageView;
 import view.BrowseCourseView;
 import view.CourseQuestionView;
 import view.ResourcesView;
+import view.SavedResourcesView;
 
-/** Composition root joins existing UC2 resource discovery to UC3 selected-page Q&A. */
+/** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
     private AppBuilder() { }
 
@@ -51,13 +64,33 @@ public final class AppBuilder {
 
     public static CourseQuestionView buildUc2Demo(Executor worker, QuestionModelGateway model, String title) {
         return questionView(worker, new DemoCourseContentGateway(), model, DemoCourseContentGateway.COURSE_ID,
-                title, List.of(DemoCourseContentGateway.TIMELINE_ID));
+                title, ignored -> List.of(DemoCourseContentGateway.TIMELINE_ID), null);
     }
 
-    public static JTabbedPane buildMcpWorkspace(McpToolGateway tools, AgentGateway agent, Executor worker,
-            BrowseCourseInputBoundary browse, QuestionModelGateway questionModel, String initialCourse) {
-        return build(new McpResourceGateway(tools), new McpPageGateway(tools), agent, worker, browse,
-                browse == null ? null : new McpCourseContentGateway(tools), questionModel, initialCourse);
+    public static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker,
+            BrowseCourseInputBoundary browse, QuestionModelGateway questionModel, String initialCourse,
+            LongFunction<List<String>> defaults) {
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+                new LocalSavedResourceGateway());
+    }
+
+    static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
+            QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
+            SavedResourceGateway gateway) {
+        var saved = new SavedWorkspace(worker, gateway);
+        JPanel course = new JPanel(new BorderLayout());
+        course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
+                initialCourse, saved.controller, defaults), BorderLayout.CENTER);
+        JLabel saveStatus = new JLabel(" ");
+        saveStatus.getAccessibleContext().setAccessibleName("Save status");
+        saved.model.addListener(event -> SwingUtilities.invokeLater(
+                () -> saveStatus.setText(saved.model.getState().message)));
+        course.add(saveStatus, BorderLayout.SOUTH);
+
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Browse course", course);
+        tabs.addTab("Saved", saved.view);
+        return tabs;
     }
 
     public static JTabbedPane build(ResourceGateway resources, PageGateway pages, AgentGateway agent, Executor worker) {
@@ -83,6 +116,8 @@ public final class AppBuilder {
         FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
         FindResourcesController resourceController = new FindResourcesController(
                 new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter);
+        var saved = new SavedWorkspace(worker, new LocalSavedResourceGateway());
+
         ResourcesView resourceView = new ResourcesView(resourceController, resourceModel, "Canvas", row -> {
             AskPageViewModel model = new AskPageViewModel();
             AskPagePresenter presenter = new AskPagePresenter(model);
@@ -90,37 +125,43 @@ public final class AppBuilder {
                     new AskPageInteractor(pages, agent, presenter), worker, presenter);
             tabs.setComponentAt(1, new AskPageView(controller, model, row.courseId, row.resourceId));
             tabs.setSelectedIndex(1);
-        });
+        }, saved.controller, saved.model);
         tabs.addTab("Resources", resourceView);
         JPanel empty = new JPanel();
         empty.add(new JLabel("Select a Canvas Page in Resources, then choose Ask about selected page."));
         tabs.addTab("Page questions", empty);
         if (browse != null) {
             tabs.addTab("Browse course", buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse));
-            if (initialCourse != null) {
-                tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
-            }
+            tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
         }
+        tabs.addTab("Saved", saved.view);
         resourceView.loadCourses();
         return tabs;
     }
 
     public static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
             CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse) {
+        return buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse, null, ignored -> List.of());
+    }
+
+    private static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
+            CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse,
+            SaveResourceController saveController, LongFunction<List<String>> defaults) {
         BrowseCourseViewModel model = new BrowseCourseViewModel();
         BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
         BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
                 SwingUtilities::invokeLater);
-        BrowseCourseView browser = new BrowseCourseView(controller, model);
+        BrowseCourseView browser = new BrowseCourseView(controller, model, saveController);
         JComponent workspace = content == null || questionModel == null ? browser
-                : courseWorkspace(browser, model, worker, content, questionModel);
+                : courseWorkspace(browser, model, worker, content, questionModel, saveController, defaults);
         if (initialCourse != null) { browser.openCourse(initialCourse); }
         return workspace;
     }
 
     private static JSplitPane courseWorkspace(BrowseCourseView browser, BrowseCourseViewModel browseModel,
                                               Executor worker, CourseContentGateway content,
-                                              QuestionModelGateway questionModel) {
+                                              QuestionModelGateway questionModel, SaveResourceController saveController,
+                                              LongFunction<List<String>> defaults) {
         JPanel placeholder = new JPanel();
         placeholder.add(new JLabel("Open a course to ask questions."));
         JSplitPane workspace = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, browser, placeholder);
@@ -151,20 +192,47 @@ public final class AppBuilder {
             workspace.putClientProperty("pageSource", state.pageSource);
             workspace.putClientProperty("courseRevision", browseModel.courseRevision());
             int divider = workspace.getDividerLocation();
+            BiConsumer<String, String> saveCitation = saveController == null ? null
+                    : (title, url) -> saveController.save(title, url, courseId, state.courseName);
             workspace.setRightComponent(questionView(worker, content, questionModel, courseId, "Course questions",
-                    List.of()));
+                    defaults, saveCitation));
             workspace.setDividerLocation(divider);
         });
         return workspace;
     }
 
     private static CourseQuestionView questionView(Executor worker, CourseContentGateway content,
-            QuestionModelGateway questionModel, long courseId, String title, List<String> defaultReferences) {
-            CourseQuestionViewModel model = new CourseQuestionViewModel();
-            CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
-            CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, questionModel,
-                    ignored -> defaultReferences, presenter);
-            CourseQuestionController controller = new CourseQuestionController(interactor, worker, presenter);
-            return new CourseQuestionView(controller, model, courseId, title);
+            QuestionModelGateway questionModel, long courseId, String title, LongFunction<List<String>> defaults,
+            BiConsumer<String, String> saveCitation) {
+        CourseQuestionViewModel model = new CourseQuestionViewModel();
+        CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
+        CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, questionModel, defaults, presenter);
+        CourseQuestionController controller = new CourseQuestionController(interactor, worker, presenter);
+        return new CourseQuestionView(controller, model, courseId, title, saveCitation);
+    }
+
+    private static final class SavedWorkspace {
+        final SaveResourceViewModel model = new SaveResourceViewModel();
+        final SaveResourceController controller;
+        final SavedResourcesView view;
+
+        SavedWorkspace(Executor worker, SavedResourceGateway gateway) {
+            var savePresenter = new SaveResourcePresenter(model);
+            controller = new SaveResourceController(new SaveResourceInteractor(gateway, savePresenter),
+                    worker, savePresenter);
+            var savedModel = new SavedResourcesViewModel();
+            var savedPresenter = new SavedResourcesPresenter(savedModel);
+            var savedController = new SavedResourcesController(
+                    new ViewSavedResourcesInteractor(gateway, savedPresenter),
+                    new RemoveSavedResourceInteractor(gateway, savedPresenter), worker, savedPresenter, savedPresenter);
+            view = new SavedResourcesView(savedController, savedModel);
+            model.addListener(event -> {
+                var state = (SaveResourceViewModel.State) event.getNewValue();
+                if (state.successful) {
+                    savedController.refresh();
+                }
+            });
+            savedController.refresh();
+        }
     }
 }

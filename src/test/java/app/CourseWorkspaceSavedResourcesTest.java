@@ -1,0 +1,214 @@
+package app;
+
+import data_access.local.LocalCourseDefaults;
+import data_access.local.LocalSavedResourceGateway;
+import entity.Course;
+import entity.SavedResource;
+import java.awt.Component;
+import java.awt.Container;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.FutureTask;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JEditorPane;
+import javax.swing.JLabel;
+import javax.swing.JSplitPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.JTextPane;
+import javax.swing.JTree;
+import javax.swing.SwingUtilities;
+import javax.swing.text.StyleConstants;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import use_case.ask_page.PageContent;
+import use_case.browse_course.BrowseCourseInteractor;
+import use_case.browse_course.CourseBrowseGateway;
+import use_case.browse_course.CourseNavigation;
+import use_case.mcp.McpToolGateway;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+final class CourseWorkspaceSavedResourcesTest {
+    private static final URI ORIGIN = URI.create("https://canvas.example.edu");
+    private static final URI COURSE = ORIGIN.resolve("/courses/42");
+    private static final URI CATALOG_PAGE = ORIGIN.resolve("/courses/42/pages/lecture");
+    private static final URI CITED_PAGE = ORIGIN.resolve("/courses/42/pages/assignment");
+
+    @TempDir
+    Path temporary;
+
+    @Test
+    void savesFromTheCourseDirectoryAndQuestionCitationInTheLiveWorkspace() throws Exception {
+        Path store = temporary.resolve("saved-resources.json");
+        Path configuration = temporary.resolve(LocalCourseDefaults.FILE_NAME);
+        Files.writeString(configuration, "{\"" + COURSE + "\":[\"assignment\"]}");
+        var defaults = new LocalCourseDefaults(configuration, ORIGIN);
+        var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
+        var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse,
+                prompt -> {
+                    assertTrue(String.join("\n", prompt.getUserParts()).contains("The assignment is due Friday."));
+                    return "Submit the assignment on **Friday**.\n\n"
+                            + "| Item | Due |\n| --- | --- |\n| Assignment | Friday |";
+                }, null, defaults, new LocalSavedResourceGateway(store)));
+        var workspace = edt(() -> {
+            assertEquals(2, tabs.getTabCount());
+            assertEquals("Browse course", tabs.getTitleAt(tabs.getSelectedIndex()));
+            assertEquals("Saved", tabs.getTitleAt(1));
+            return find(tabs.getSelectedComponent(), JSplitPane.class);
+        });
+        edt(() -> {
+            Component browser = workspace.getLeftComponent();
+            assertFalse(button(browser, "Save selected resource").isEnabled());
+            find(browser, JTextField.class).setText(COURSE.toString());
+            button(browser, "Open course").doClick(0);
+            return null;
+        });
+        edt(() -> {
+            var directory = find(workspace.getLeftComponent(), JTree.class);
+            directory.expandRow(0);
+            return null;
+        });
+        edt(() -> {
+            Component browser = workspace.getLeftComponent();
+            var directory = find(browser, JTree.class);
+            assertEquals("Lecture notes", directory.getPathForRow(1).getLastPathComponent().toString());
+            directory.setSelectionRow(1);
+            var save = button(browser, "Save selected resource");
+            assertTrue(save.isEnabled());
+            save.doClick(0);
+            Component questions = workspace.getRightComponent();
+            assertFalse(find(questions, JCheckBox.class).isSelected());
+            assertNotNull(label(questions, "1 / 3 references (1 default)"));
+            find(questions, JTextArea.class).setText("When is the assignment due?");
+            button(questions, "Send").doClick(0);
+            return null;
+        });
+        edt(() -> {
+            var conversation = find(workspace.getRightComponent(), JTextPane.class);
+            var document = conversation.getStyledDocument();
+            String transcript = document.getText(0, document.getLength());
+            int due = transcript.indexOf("Friday");
+            assertTrue(due >= 0);
+            assertTrue(StyleConstants.isBold(document.getCharacterElement(due).getAttributes()));
+            int table = transcript.indexOf("Item\tDue");
+            assertTrue(table >= 0);
+            assertTrue(StyleConstants.getComponent(document.getCharacterElement(table).getAttributes())
+                    instanceof JEditorPane);
+            int source = transcript.indexOf(CITED_PAGE.toString());
+            assertTrue(source > table);
+            assertTrue(StyleConstants.isUnderline(document.getCharacterElement(source).getAttributes()));
+            JButton save = null;
+            for (int index = 0; index < document.getLength(); index++) {
+                Component component = StyleConstants.getComponent(document.getCharacterElement(index).getAttributes());
+                if (component instanceof JButton) {
+                    save = (JButton) component;
+                    break;
+                }
+            }
+            assertNotNull(save);
+            assertEquals("Save Assignment", save.getAccessibleContext().getAccessibleName());
+            save.doClick(0);
+            tabs.setSelectedIndex(1);
+            return null;
+        });
+        edt(() -> {
+            assertNotNull(label(tabs.getSelectedComponent(), "Lecture notes"));
+            assertNotNull(label(tabs.getSelectedComponent(), "Assignment"));
+            return null;
+        });
+
+        var saved = new LocalSavedResourceGateway(store).findAll();
+        assertEquals(List.of(CATALOG_PAGE, CITED_PAGE), saved.stream()
+                .map(SavedResource::getSourceUrl).collect(java.util.stream.Collectors.toList()));
+        assertTrue(saved.stream().allMatch(resource ->
+                Long.valueOf(42).equals(resource.getCourseId()) && "Design".equals(resource.getCourseName())));
+    }
+
+    private static CourseBrowseGateway canvas() {
+        return new CourseBrowseGateway() {
+            @Override
+            public Home readHome(long courseId) {
+                return new Home(new Course(courseId, "Design", "DES42"), "wiki", COURSE, null, null,
+                        List.of(new CourseNavigation.Tab("pages", "Pages", CourseNavigation.Section.PAGES,
+                                ORIGIN.resolve("/courses/42/pages"))), "");
+            }
+
+            @Override
+            public PageContent readCoursePage(long courseId, String slug) {
+                throw new AssertionError("Saving a directory item should not open it.");
+            }
+
+            @Override
+            public CourseNavigation.Listing listSection(long courseId, CourseNavigation.Section section) {
+                assertEquals(CourseNavigation.Section.PAGES, section);
+                return new CourseNavigation.Listing(
+                        List.of(new CourseNavigation.Entry("Lecture notes", 0, 0, CATALOG_PAGE)), List.of());
+            }
+
+            @Override
+            public CourseNavigation.Listing listModuleItems(long courseId, long moduleId) {
+                throw new AssertionError("No module should be loaded.");
+            }
+        };
+    }
+
+    private static McpToolGateway tools() {
+        return new McpToolGateway() {
+            private final Map<String, Object> reference = Map.of("id", "assignment", "course_id", 42,
+                    "title", "Assignment", "type", "PAGE", "source_url", CITED_PAGE.toString(),
+                    "locations", List.of("Pages"));
+
+            @Override
+            public List<Map<String, Object>> listTools() { return List.of(); }
+
+            @Override
+            public Map<String, Object> callTool(String name, Map<String, Object> arguments) {
+                if ("list_content".equals(name)) {
+                    return Map.of("items", List.of(reference), "warnings", List.of());
+                }
+                if ("read_content".equals(name)) {
+                    return Map.of("resource", reference, "text", "The assignment is due Friday.");
+                }
+                throw new AssertionError("Unexpected tool " + name);
+            }
+        };
+    }
+
+    private static <T> T edt(Callable<T> action) throws Exception {
+        var task = new FutureTask<>(action);
+        SwingUtilities.invokeAndWait(task);
+        return task.get();
+    }
+
+    private static JButton button(Component root, String text) {
+        return find(root, JButton.class, button -> text.equals(button.getText()));
+    }
+
+    private static JLabel label(Component root, String text) {
+        return find(root, JLabel.class, label -> text.equals(label.getText()));
+    }
+
+    private static <T extends Component> T find(Component root, Class<T> type) {
+        return find(root, type, component -> true);
+    }
+
+    private static <T extends Component> T find(Component root, Class<T> type, java.util.function.Predicate<T> match) {
+        if (type.isInstance(root) && match.test(type.cast(root))) { return type.cast(root); }
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                T found = find(child, type, match);
+                if (found != null) { return found; }
+            }
+        }
+        return null;
+    }
+}
