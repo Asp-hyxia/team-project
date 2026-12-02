@@ -27,7 +27,7 @@ class ConversationPaneTest {
                     + "复习范围包括课程前三周的内容、课后练习和课堂里给出的例子。";
             pane.appendMarkdown("复习信息\n\n| 项目 | 内容 |\n| --- | --- |\n| 考试形式 | " + content + " |"
                     + "\n\n表格后还有说明。");
-            String text = pane.getText();
+            String text = documentText(pane);
             int offset = text.indexOf("项目\t内容");
             assertTrue(offset >= 0, text);
             assertTrue(text.contains(content));
@@ -86,7 +86,7 @@ class ConversationPaneTest {
                     + "> Quoted note\n\n~~~java\n    int count = 1;\n~~~\n\n"
                     + "Use `https://example.edu/literal` literally.");
 
-            String actual = pane.getText();
+            String actual = documentText(pane);
             assertEquals("Review\n\nImportant and optional.\n\n"
                     + "3. First step\n  • Nested item\n4. Second step\n\n"
                     + "│ Quoted note\n\n    int count = 1;\n\n"
@@ -117,7 +117,7 @@ class ConversationPaneTest {
                     + "![Picture](https://example.edu/image.png)\n\n"
                     + "<img src=\"https://example.edu/pixel.png\">");
 
-            String text = pane.getText();
+            String text = documentText(pane);
             assertTrue(text.contains("Course page\n\nLocal file\n\nPicture"));
             assertTrue(text.contains("<img src=\"https://example.edu/pixel.png\">"));
             assertFalse(text.contains(destination));
@@ -136,8 +136,10 @@ class ConversationPaneTest {
             ConversationPane pane = new ConversationPane((parent, address) -> opened.add(address));
             pane.setSize(900, 200);
             String address = "https://example.edu/Page_(course)?item=1#milestone";
-            String text = "See [the Page](" + address + ").\nAlso shown: file:///tmp/test";
-            pane.appendWithLinks(text);
+            String expected = "See [the Page](" + address + ").\nAlso shown: file:///tmp/test";
+            pane.appendWithLinks(expected);
+            String text = documentText(pane);
+            assertEquals(expected, text);
 
             int start = text.indexOf(address);
             assertTrue(StyleConstants.isUnderline(pane.getStyledDocument()
@@ -150,12 +152,16 @@ class ConversationPaneTest {
             clickCharacter(pane, start + 7);
 
             assertEquals(List.of(URI.create(address)), opened);
-            try {
-                assertEquals(text, pane.getDocument().getText(0, pane.getDocument().getLength()));
-            } catch (BadLocationException exception) {
-                throw new AssertionError(exception);
-            }
         });
+    }
+
+    private static String documentText(ConversationPane pane) {
+        var document = pane.getDocument();
+        try {
+            return document.getText(0, document.getLength());
+        } catch (BadLocationException exception) {
+            throw new AssertionError(exception);
+        }
     }
 
     private static void clickCharacter(ConversationPane pane, int offset) {
