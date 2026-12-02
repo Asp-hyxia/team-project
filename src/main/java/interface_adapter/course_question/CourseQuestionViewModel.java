@@ -8,20 +8,42 @@ public final class CourseQuestionViewModel {
     public static final class PageOption {
         public final String id;
         public final String title;
+        public final List<String> locations;
 
         public PageOption(String id, String title) {
+            this(id, title, List.of());
+        }
+
+        public PageOption(String id, String title, List<String> locations) {
             this.id = id;
             this.title = title;
+            this.locations = List.copyOf(locations);
         }
     }
 
     public static final class State {
         public final List<PageOption> pages;
         public final String result;
+        public final List<Citation> citations;
 
         public State(List<PageOption> pages, String result) {
+            this(pages, result, List.of());
+        }
+
+        State(List<PageOption> pages, String result, List<Citation> citations) {
             this.pages = List.copyOf(pages);
             this.result = result;
+            this.citations = List.copyOf(citations);
+        }
+    }
+
+    public static final class Citation {
+        public final String title;
+        public final String url;
+
+        Citation(String title, String url) {
+            this.title = title;
+            this.url = url;
         }
     }
 

@@ -3,11 +3,14 @@ package view;
 import interface_adapter.course_question.CourseQuestionController;
 import interface_adapter.course_question.CourseQuestionViewModel;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -17,28 +20,52 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
 
 public final class CourseQuestionView extends JPanel {
     private static final int ANSWER_REFRESH_MS = 50;
+    private static final java.util.regex.Pattern MODULE_POSITION =
+            java.util.regex.Pattern.compile("^Modules / (.+ #[0-9]+) @([0-9]{1,9})(?: / .*)?$");
 
     private final JTextArea question = new JTextArea(3, 45);
     private final ConversationPane result = new ConversationPane();
     private final JButton send = new JButton("Send");
     private final JPanel references = new JPanel();
-    private final Map<String, JCheckBox> selections = new LinkedHashMap<>();
+    private final JTextField referenceSearch = new JTextField();
+    private final JLabel noReferenceMatches = new JLabel("No matching titles.");
+    private final JLabel referenceUsage = new JLabel();
+    private final Map<String, List<JCheckBox>> selections = new LinkedHashMap<>();
     private final CourseQuestionViewModel model;
+    private final CourseQuestionController controller;
+    private final BiConsumer<String, String> saveCitation;
+    private final long courseId;
     private final Timer answerUpdates;
     private List<CourseQuestionViewModel.PageOption> displayedPages = List.of();
     private boolean hasTurns;
     private int answerStart = -1;
     private boolean showingAnswer;
+    private boolean catalogLoading;
+    private boolean catalogQueued;
+    private boolean inputsEnabled;
 
     public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
             long courseId, String title) {
+        this(controller, model, courseId, title, null);
+    }
+
+    public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
+            long courseId, String title, BiConsumer<String, String> saveCitation) {
         super(new BorderLayout(12, 12));
         this.model = model;
+        this.controller = controller;
+        this.courseId = courseId;
+        this.saveCitation = saveCitation;
         answerUpdates = new Timer(ANSWER_REFRESH_MS, event -> flushAnswerDelta());
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         JLabel heading = new JLabel(title);
@@ -47,12 +74,29 @@ public final class CourseQuestionView extends JPanel {
 
         references.setLayout(new BoxLayout(references, BoxLayout.Y_AXIS));
         JScrollPane referencePane = new JScrollPane(references);
-        referencePane.setBorder(BorderFactory.createTitledBorder("Page references"));
-        referencePane.setPreferredSize(new Dimension(285, 0));
+        referencePane.setBorder(BorderFactory.createTitledBorder("Page and PDF references"));
+        JPanel referenceArea = new JPanel(new BorderLayout(0, 4));
+        JLabel searchLabel = new JLabel("Search titles");
+        searchLabel.setLabelFor(referenceSearch);
+        JPanel search = new JPanel(new BorderLayout(6, 4));
+        search.add(searchLabel, BorderLayout.WEST);
+        search.add(referenceSearch, BorderLayout.CENTER);
+        search.add(noReferenceMatches, BorderLayout.SOUTH);
+        referenceArea.add(search, BorderLayout.NORTH);
+        referenceArea.add(referencePane, BorderLayout.CENTER);
+        referenceUsage.getAccessibleContext().setAccessibleName("Reference usage");
+        referenceArea.add(referenceUsage, BorderLayout.SOUTH);
+        referenceArea.setPreferredSize(new Dimension(285, 0));
+        noReferenceMatches.setVisible(false);
+        referenceSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void removeUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void changedUpdate(DocumentEvent event) { filterReferences(); }
+        });
 
         JScrollPane answerPane = new JScrollPane(result);
         answerPane.setBorder(BorderFactory.createTitledBorder("Conversation"));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referencePane, answerPane);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referenceArea, answerPane);
         split.setResizeWeight(0.25);
         add(split, BorderLayout.CENTER);
 
@@ -67,12 +111,7 @@ public final class CourseQuestionView extends JPanel {
         add(composer, BorderLayout.SOUTH);
 
         send.addActionListener(event -> {
-            List<String> selectedIds = new ArrayList<>();
-            selections.forEach((id, box) -> {
-                if (box.isSelected()) {
-                    selectedIds.add(id);
-                }
-            });
+            List<String> selectedIds = selectedReferenceIds();
             String submittedQuestion = question.getText();
             question.setText("");
             setInputsEnabled(false);
@@ -80,8 +119,21 @@ public final class CourseQuestionView extends JPanel {
             answerUpdates.start();
             controller.ask(courseId, submittedQuestion, selectedIds);
         });
-        model.addListener(event -> SwingUtilities.invokeLater(() -> render(model.getState())));
+        model.addListener(event -> {
+            var state = (CourseQuestionViewModel.State) event.getNewValue();
+            SwingUtilities.invokeLater(() -> render(state));
+        });
         render(model.getState());
+        refreshCatalog();
+    }
+
+    public void refreshCatalog() {
+        if (catalogLoading || answerStart >= 0) {
+            catalogQueued = true;
+            return;
+        }
+        catalogLoading = true;
+        setInputsEnabled(false);
         controller.loadCatalog(courseId);
     }
 
@@ -102,7 +154,7 @@ public final class CourseQuestionView extends JPanel {
             result.appendWithLinks("You\n" + submittedQuestion.strip() + "\n\nAssistant\n");
         }
         answerStart = result.getDocument().getLength();
-        result.append("Reading Page references and generating an answer...");
+        result.append("Reading Page and PDF references and generating an answer...");
         result.setCaretPosition(answerStart);
         hasTurns = true;
     }
@@ -120,25 +172,59 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void render(CourseQuestionViewModel.State state) {
+        catalogLoading = false;
         answerUpdates.stop();
         model.drainAnswerDelta();
         if (!displayedPages.equals(state.pages)) {
             references.removeAll();
+            var previous = new LinkedHashMap<>(selections);
+            Map<String, JPanel> groups = new LinkedHashMap<>();
+            Map<Integer, String> orderedModules = new java.util.TreeMap<>();
+            for (var page : state.pages) {
+                for (String location : page.locations) {
+                    var match = MODULE_POSITION.matcher(location);
+                    if (match.matches()) {
+                        orderedModules.putIfAbsent(Integer.parseInt(match.group(2)),
+                                "Modules / " + match.group(1) + " @" + match.group(2));
+                    }
+                }
+            }
             selections.clear();
             for (CourseQuestionViewModel.PageOption page : state.pages) {
-                JCheckBox box = new JCheckBox();
-                box.putClientProperty("html.disable", Boolean.TRUE);
-                box.setText(page.title);
-                references.add(box);
-                selections.put(page.id, box);
+                List<JCheckBox> boxes = new ArrayList<>();
+                List<JCheckBox> old = previous.get(page.id);
+                boolean selected = old != null && old.get(0).isSelected();
+                List<String> locations = page.locations.isEmpty() ? List.of("") : page.locations;
+                for (String location : new java.util.LinkedHashSet<>(locations)) {
+                    JCheckBox box = new JCheckBox(page.title, selected);
+                    box.putClientProperty("html.disable", Boolean.TRUE);
+                    box.setToolTipText(page.locations.isEmpty() ? null
+                            : String.join(" | ", page.locations).replaceAll(" #[0-9]+(?: @[0-9]+)?", ""));
+                    if (location.startsWith("Modules / ") && !groups.containsKey(" / Modules")) {
+                        orderedModules.values().forEach(module -> referenceGroup(module, groups));
+                    }
+                    referenceGroup(location, groups).add(box);
+                    boxes.add(box);
+                    box.addItemListener(event -> {
+                        boxes.forEach(peer -> {
+                            if (peer.isSelected() != box.isSelected()) { peer.setSelected(box.isSelected()); }
+                        });
+                        updateReferenceUsage();
+                    });
+                }
+                selections.put(page.id, boxes);
             }
             displayedPages = state.pages;
-            references.revalidate();
-            references.repaint();
+            filterReferences();
         }
         if (answerStart >= 0) {
             result.truncate(answerStart);
-            result.appendWithLinks(state.result);
+            if (state.citations.isEmpty()) {
+                result.appendWithLinks(state.result);
+            } else {
+                result.appendMarkdown(state.result);
+                appendCitations(state.citations);
+            }
             answerStart = -1;
             showingAnswer = false;
         }
@@ -147,11 +233,97 @@ public final class CourseQuestionView extends JPanel {
             result.setCaretPosition(0);
         }
         setInputsEnabled(!state.pages.isEmpty());
+        if (catalogQueued) {
+            catalogQueued = false;
+            refreshCatalog();
+        }
+    }
+
+    private void filterReferences() {
+        String query = referenceSearch.getText().strip().toLowerCase(Locale.ROOT);
+        boolean found = showMatchingTitles(references, query);
+        noReferenceMatches.setVisible(!query.isEmpty() && !found);
+        references.revalidate();
+        references.repaint();
+    }
+
+    private static boolean showMatchingTitles(JPanel group, String query) {
+        boolean found = false;
+        for (Component component : group.getComponents()) {
+            boolean matches = component instanceof JCheckBox
+                    ? ((JCheckBox) component).getText().toLowerCase(Locale.ROOT).contains(query)
+                    : showMatchingTitles((JPanel) component, query);
+            component.setVisible(matches);
+            found |= matches;
+        }
+        return found;
+    }
+
+    private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {
+        result.append("\n\nSources:");
+        for (var citation : citations) {
+            result.append("\n" + citation.title + "\n");
+            result.appendWithLinks(citation.url);
+            if (saveCitation != null) {
+                JButton save = new JButton("Save");
+                save.getAccessibleContext().setAccessibleName("Save " + citation.title);
+                save.addActionListener(event -> saveCitation.accept(citation.title, citation.url));
+                var attributes = new SimpleAttributeSet();
+                StyleConstants.setComponent(attributes, save);
+                result.append(" ", attributes);
+            }
+        }
+    }
+
+    private JPanel referenceGroup(String location, Map<String, JPanel> groups) {
+        JPanel parent = references;
+        String key = "";
+        for (String part : location.split(" / ")) {
+            if (part.isBlank()) { continue; }
+            key += " / " + part;
+            JPanel group = groups.get(key);
+            if (group == null) {
+                group = new JPanel();
+                group.setLayout(new BoxLayout(group, BoxLayout.Y_AXIS));
+                group.setAlignmentX(LEFT_ALIGNMENT);
+                group.setBorder(BorderFactory.createTitledBorder(part.replaceFirst(" #[0-9]+(?: @[0-9]+)?$", "")));
+                parent.add(group);
+                groups.put(key, group);
+            }
+            parent = group;
+        }
+        return parent;
     }
 
     private void setInputsEnabled(boolean enabled) {
-        send.setEnabled(enabled);
+        inputsEnabled = enabled;
         question.setEnabled(enabled);
-        selections.values().forEach(box -> box.setEnabled(enabled));
+        selections.values().forEach(boxes -> boxes.forEach(box -> box.setEnabled(enabled)));
+        updateReferenceUsage();
+    }
+
+    private List<String> selectedReferenceIds() {
+        List<String> ids = new ArrayList<>();
+        selections.forEach((id, boxes) -> {
+            if (boxes.get(0).isSelected()) {
+                ids.add(id);
+            }
+        });
+        return ids;
+    }
+
+    private void updateReferenceUsage() {
+        int count = controller.referenceCount(courseId, selectedReferenceIds());
+        int limit = controller.referenceLimit();
+        int defaults = controller.referenceCount(courseId, List.of());
+        String label = count + " / " + limit + " references";
+        if (defaults > 0) {
+            label += " (" + defaults + (defaults == 1 ? " default)" : " defaults)");
+        }
+        if (count > limit) {
+            label += ". Deselect " + (count - limit) + " to send.";
+        }
+        referenceUsage.setText(label);
+        send.setEnabled(inputsEnabled && count <= limit);
     }
 }

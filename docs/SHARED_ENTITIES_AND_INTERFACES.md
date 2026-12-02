@@ -14,11 +14,13 @@ Entities and value objects describe application data. The ports below exchange t
 | `PageContent` / `CourseContentGateway.Page` | An authorized Page and its text. The former carries course ID, page slug, title, text, and source. The latter pairs a `CourseResource` with text. | UC2, UC3 | `PageContent` in main, `Page` in UC2 branch |
 | Authorized PDF content | Whole document payload with resource ID, media type, title, and canonical source. Confirm payload representation and limits before implementing the MCP or model adapters. | UC2, UC3 | Planned |
 | `SourceReference` | Title and canonical Canvas URL. Reuse for answer citations and the save action. | UC2, UC3, UC4 | Planned shared value object. UC2 branch already presents equivalent citation fields. |
-| `SavedResource` | Local ID, title, and canonical source URL. Repeated saves of the same URL keep one entry. | UC4 | Planned |
+| `SavedResource` | Local ID, title, canonical source URL, course ID and display name when available, and one optional personal note. Saving an existing URL keeps its record and note. | UC4 | Planned |
 | `Announcement` | `id`, `courseId`, `courseName`, `time`, `title`, `content`, `sourceUrl`. `time` is the posting timestamp. | UC3's Canvas adapter, UC5, shared AI analysis | Main |
 | `AcademicDeadline` | Current fields are `id`, `courseId`, `title`, `dueAt`, `sourceUrl`. The current class requires a precise `Instant` and one URL. The merged timeline design needs date-only values, review states, and evidence from multiple sources. | UC5, UC6 | Main for the current entity. Multi-source representation is planned. |
-| `DeadlineEvidence` | Source kind, source ID and URL, reported due value, and supporting wording for an announcement. Retain each source when dates conflict. | UC5, UC6 | Planned |
-| `Task` | Local ID, title, completion state, and optional due date or time. An imported deadline also carries its stable `deadlineId` and source link. | UC1, UC6 | Planned |
+| `DeadlineEvidence` | Source kind, source ID and URL, reported due value, and supporting wording for an announcement or syllabus. Retain each source when dates conflict. | UC5, UC6 | Planned |
+| `Task` | Local ID, title, completion state, and optional due date or time. An import carries a stable import key and original source link. It can also carry a shared `deadlineId`. | UC1, UC5, UC6 | Planned |
+| Suggested task | A proposed action title, supporting announcement wording, and an optional due value. UC5 supplies the canonical announcement link and stable import key from the validated source action. | UC2 announcement analysis and UC5 | Planned result data |
+| Calendar entry | Title, optional course, due date or time, supporting source IDs, and review state. A personal item can reference its UC1 task ID. | UC6 and the shared AI calendar operation | Planned |
 
 Use a stable resource ID within each course. When Pages and files can share a raw Canvas identifier, the catalog resolves them by type and ID. Retain multiple navigation locations on one catalog entry. Source links identify the original Canvas item and omit tokens and temporary download URLs.
 
@@ -26,12 +28,12 @@ Use a stable resource ID within each course. When Pages and files can share a ra
 
 | Use case | Inputs from other use cases or shared services | Output or handoff |
 | --- | --- | --- |
-| **UC1 · Local To-Do** | UC6 can submit a deadline to its create-task boundary. Direct task entry also works locally. | Creation or already-existing result for UC6. |
-| **UC2 · Search and question answering** | Course catalog and whole resources from UC3. The model port receives the question and references. | Streams answer text and attaches citations at completion. Any use case that needs AI can call a shared AI operation. UC5 is the next planned consumer. |
-| **UC3 · Canvas browsing** | Authenticated Canvas reads through its adapter. | Course catalog and item reads for UC2, source links for UC4, and the shared Canvas connection for UC5 and UC6. |
-| **UC4 · Saved resources** | Title and original link from UC3 browsing or a UC2 citation. | Saved link and save result for its UI. |
-| **UC5 · Announcement summaries** | Authorized announcement body via the Canvas adapter, and analysis from the shared AI entry point. | Validated announcement deadline evidence in the same repository UC6 reads. |
-| **UC6 · Deadline briefing** | Canvas assignment due dates and announcement evidence from UC5. | Selected deadline sent to the UC1 create-task boundary. |
+| **UC1 · Local To-Do** | Direct task entry, selected UC5 suggestions, and dated UC6 course items. | Read-only task snapshot for the UC6 calendar and an outcome for each import. |
+| **UC2 · Search and question answering** | Course catalog and whole resources from UC3. The model port receives the question and references. | Streams answer text and attaches citations at completion. Shared AI operations for UC5 announcement analysis and UC6 calendar generation are planned. |
+| **UC3 · Canvas browsing** | Authenticated Canvas reads through its adapter. | Course catalog and item reads for UC2, source links for UC4, and authorized announcements, Syllabus, and Canvas To Do reads for the Dashboard. |
+| **UC4 · Saved resources** | Title, original link, and available course metadata from UC3 browsing or a UC2 citation. | Course-grouped saved items, title search results, and locally persisted notes for its Presenter. |
+| **UC5 · Announcement summaries** | Authorized announcement body via the Canvas adapter, and analysis from the shared AI entry point. | Summary and suggestions in its own Presenter, confirmed imports to UC1, and validated deadline evidence for UC6. |
+| **UC6 · Deadline briefing and calendar** | Announcements, Syllabus, and Canvas To Do from UC3, personal tasks from UC1, existing assignment deadlines, and UC5 evidence. | Validated calendar entries and sources in its own Presenter. Selected course deadline sent to the UC1 create-task boundary. |
 
 ## Java interface contracts
 
@@ -64,7 +66,13 @@ Keep external calls and streaming callbacks off Swing's Event Dispatch Thread (E
 
 DeepSeek stream framing and parsing stay in the adapter. It emits visible answer text, checks the provider's finish signal, and maps HTTP errors and timeouts to `MODEL_UNAVAILABLE` and malformed or truncated responses to `INVALID_RESPONSE`. Callers handle Java results and errors through their own boundaries. The legacy `AgentGateway` on main still provides final Gemini answers.
 
-**UC5 integration.** The planned announcement analysis operation receives one announcement and returns a validated summary and zero or more structured deadline candidates. UC5 calls it once, displays the result through its own Presenter, and persists validated deadline evidence for UC6. Final-result mode is sufficient for this flow. If UC5 later displays a streamed preview, stream summary text only and process structured candidates from the final result.
+**UC5 integration.** Call `AnnouncementAnalysis.analyze(announcement, zone)` once on a worker. Its `Result` contains a summary, suggested tasks, and deadline candidates. Each candidate carries a title, supporting wording, and an optional `AcademicDueDate`. UC5 checks each candidate against the original announcement before presenting suggestions or storing deadline evidence for UC6.
+
+**UC6 integration.** Call `CalendarGeneration.generate(request)` on a worker. The request contains selected courses, an inclusive date range and time zone, and source records for announcements, Syllabus, Canvas To Do, and personal To-Do. Assignment and previously verified deadline evidence are also supported. Use distinct, prefixed source IDs across kinds, such as `announcement:42` and `personal:42`. Each record carries its title, available text, an optional explicit due value, and posting time when relevant. Use an empty string for absent text. Each returned entry contains a title, supporting source IDs, an inferred course ID when applicable, and an optional due value for review.
+
+`AcademicDueDate.on(LocalDate)` represents a date without a time. `AcademicDueDate.at(OffsetDateTime)` represents an exact time. The adapter checks the date window and source IDs, preserves exact due values, and restores any in-range explicit due date omitted from an otherwise valid response. UC6 reconciles conflicts, keeps trusted dates available when generation fails, and resolves source IDs to the original links in its own Presenter.
+
+Build one `DeepSeekAcademicAnalysisGateway.fromEnvironment()` in the composition root and inject it through these two interfaces. It uses `DEEPSEEK_API_KEY` and the optional `DEEPSEEK_MODEL`. Both operations return a validated final result and throw `AcademicAnalysisException` for invalid input, unavailable model service, or invalid response. The Swing callers and their handoffs are integrated by their respective use cases.
 
 ### Announcements, deadlines, and local storage
 
@@ -72,18 +80,21 @@ DeepSeek stream framing and parsing stay in the adapter. It emits visible answer
 | --- | --- | --- |
 | `AnnouncementGateway` | `listAnnouncements(courseId, startDate, endDate)` → authorized `List<Announcement>` for an inclusive date range. | Main. UC5 port. The dashboard groups results by configured course. |
 | `AnnouncementSummarizer` | `summarize(List<Announcement>)` → summary text. | Main. Current UC5 code contract. |
-| Shared announcement analysis | Analyze one selected announcement → final summary plus zero or more deadline candidates with original wording. UC5 validates the evidence and passes the summary to its own Presenter. | Planned. Chris supplies the AI operation with Ran, who leads UC5. See [shared AI calls and streaming](#shared-ai-calls-and-streaming). |
+| `AnnouncementAnalysis` | `analyze(Announcement, ZoneId)` → summary, suggested tasks, and deadline candidates with supporting wording. | Chris supplies the DeepSeek adapter. Ran owns the UC5 caller and verifies evidence. |
+| Canvas calendar reads | Read authorized announcements, Syllabus, and the current user's Canvas To Do for the selected courses. Preserve source IDs, links, and coverage warnings. | Planned calendar input. Rosalind supplies Canvas reads through UC3. |
 | `DeadlineGateway` | Read Canvas assignment due dates for the selected course or date range. | Empty Java interface on main. Its concrete signature is planned. |
-| `DeadlineRepository` | Record announcement evidence from UC5 and assignment evidence from UC6, then return the merged timeline by course and date. Preserve stable deadline IDs and conflicts. | Planned. UC5 and UC6 share the store. |
-| UC1 create-task boundary | Receive deadline ID, title, due value, and source link from UC6 → created or already existing. | Planned. UC1 validates the input and owns persistence. |
-| `TaskRepository` | Save, find, list, and delete personal tasks. Look up imported tasks by deadline ID for repeated button clicks. | Planned. UC1 owns the repository. |
-| UC4 saved-source boundary and repository | Save title and canonical URL → saved state. List or remove saved links. | Planned. UC4 owns the local store and Saved view. |
+| `DeadlineRepository` | Record sourced course deadlines from UC5 and UC6. Return evidence by course and date for the timeline and calendar. Preserve stable deadline IDs and conflicts. | Planned. UC5 and UC6 share the store. |
+| UC1 read-task boundary | Read a snapshot of the current user's local tasks with task IDs, titles, due values, completion state, and imported deadline IDs when present. | Planned. UC1 owns the task data. UC6 reads it during calendar generation. |
+| `CalendarGeneration` | `generate(Request)` → proposed calendar entries with source IDs. | Chris supplies the DeepSeek adapter. Anqi owns UC6 validation, reconciliation, and presentation. |
+| UC1 create-task boundary | Receive a title, optional due value, source link, stable import key, and shared deadline ID when known → created, already existing, or failed per item. UC5 submits the selected items together as one UI action. UC6 submits a single deadline. | Planned. UC1 validates each input and owns persistence. |
+| `TaskRepository` | Save, find, list, and delete personal tasks. Look up imports by stable import key or shared deadline ID. | Planned. UC1 owns the repository. |
+| UC4 saved-source boundary and repository | Save title, canonical URL, and optional course metadata → saved state. List entries by course, filter by title, update or clear a note, and remove entries. | Planned. UC4 owns the local store and Saved view. |
 
 ## Behavior to preserve at the boundaries
 
 - Return an empty list for a successful empty lookup. Carry coverage warnings with partial results and return a typed failure for permission, service, or invalid-response errors.
 - Give each UC its own input boundary and Presenter. A use case returns application data to its caller or output boundary. The caller's Presenter owns its UI updates.
-- Test each handoff with fixtures. For example, UC3 can fake a complete Page for UC2. UC5 can fake an AI result containing two dated candidates. UC6 can use a fake task boundary to verify the deadline ID delivered to UC1.
+- Test each handoff with fixtures. UC3 can fake a complete Page for UC2. UC5 can fake an AI result and verify that only checked suggestions reach UC1. UC6 can use a fake task boundary to verify the deadline ID in the import.
 - For a streaming consumer, test ordered increments before completion, completion with zero increments, and failure after partial text. Verify that the UI finishes and restores its controls in each case.
 
-See the [UC3 browsing design](UC3_CANVAS_BROWSING.md) for catalog navigation, and the [academic workflows](ACADEMIC_WORKFLOWS.md) for deadline evidence, conflict handling, and task creation.
+See the [UC3 browsing design](UC3_CANVAS_BROWSING.md) for catalog navigation, and the [academic workflows](ACADEMIC_WORKFLOWS.md) for calendar generation, conflict handling, and task creation.

@@ -14,8 +14,8 @@ class DependencyRuleTest {
                 "entity", Set.of("java"),
                 "use_case", Set.of("java", "entity", "use_case"),
                 "interface_adapter", Set.of("java", "use_case", "interface_adapter"),
-                "view", Set.of("java", "javax", "interface_adapter"),
-                "data_access", Set.of("java", "com", "entity", "use_case", "data_access"),
+                "view", Set.of("java", "javax", "org", "interface_adapter"),
+                "data_access", Set.of("java", "com", "org", "entity", "use_case", "data_access"),
                 "infrastructure", Set.of("java", "com", "entity", "use_case", "infrastructure"));
         Pattern imports = Pattern.compile("(?m)^import (?:static )?([a-zA-Z_][\\w]*)\\.");
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {

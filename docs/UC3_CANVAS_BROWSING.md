@@ -67,6 +67,8 @@ Opening a course builds an initial catalog from accessible source metadata. Add 
 
 Keep Canvas locators, access checks, and authenticated reads in the UC3 adapter and server handlers. The M2 client passes course and item IDs. The adapter constructs the corresponding API request for the selected course.
 
+The UC3 MCP tools `list_content` and `read_content` use the configured Canvas credential's course access. They verify the requested course and item on each read, including courses opened by URL outside the favorite list. The legacy resource search tools `list_resources` and `read_page` keep their active-favorites scope.
+
 ### UC2 handoff in the same window
 
 1. The sidebar lists browseable entries that can serve as references. The checkbox selects a whole Page or PDF by ID. Opening a resource and selecting it as a reference are separate actions.
@@ -76,7 +78,7 @@ Keep Canvas locators, access checks, and authenticated reads in the UC3 adapter 
 
 Rosalind owns the Canvas adapter, UC3 tool handlers, and browse UI. Chris owns the MCP client integration and UC2's reference and question flow. M1 supplies the shared Gemini client.
 
-The configured courses and authenticated Canvas adapter also support announcement reads for UC5 and assignment due-date reads for UC6. Those workflows use their own input boundaries and Presenter. UC4 can save the title and Canvas source link of a catalog entry. See [academic workflows](ACADEMIC_WORKFLOWS.md).
+The configured courses and authenticated Canvas adapter also support announcement reads for UC5 and assignment due-date reads for UC6. Those workflows use their own input boundaries and Presenter. UC4 can save a catalog entry's title, Canvas source link, and course metadata. See [academic workflows](ACADEMIC_WORKFLOWS.md).
 
 ## 4. Loading, errors, and acceptance
 

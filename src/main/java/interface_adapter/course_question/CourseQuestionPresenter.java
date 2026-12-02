@@ -16,9 +16,9 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
     public void presentCatalog(List<Reference> pages, List<String> warnings) {
         List<CourseQuestionViewModel.PageOption> options = new ArrayList<>();
         for (Reference page : pages) {
-            options.add(new CourseQuestionViewModel.PageOption(page.id, page.title));
+            options.add(new CourseQuestionViewModel.PageOption(page.id, page.title, page.locations));
         }
-        String result = pages.isEmpty() ? "No Page references are available." : "Enter a question about the course.";
+        String result = pages.isEmpty() ? "No Page or PDF references are available." : "Enter a question about the course.";
         if (!warnings.isEmpty()) {
             result += "\n\n" + String.join("\n", warnings);
         }
@@ -32,19 +32,19 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
 
     @Override
     public void presentAnswer(String answer, List<Reference> sources) {
-        StringBuilder result = new StringBuilder(answer).append("\n\nSources:\n");
+        List<CourseQuestionViewModel.Citation> citations = new ArrayList<>();
         for (Reference source : sources) {
-            result.append(source.title).append('\n').append(source.url).append('\n');
+            citations.add(new CourseQuestionViewModel.Citation(source.title, source.url));
         }
-        showResult(result.toString().stripTrailing());
+        viewModel.setState(new CourseQuestionViewModel.State(viewModel.getState().pages, answer, citations));
     }
 
     @Override
     public void presentFailure(Code code) {
         switch (code) {
             case INVALID_INPUT: showResult("Enter a valid question."); break;
-            case NO_REFERENCES: showResult("Select a Page reference."); break;
-            case TOO_MANY_REFERENCES: showResult("Use at most three Page references, including course defaults."); break;
+            case NO_REFERENCES: showResult("No readable course references are available."); break;
+            case TOO_MANY_REFERENCES: showResult("Use at most three references, including course defaults."); break;
             case PERMISSION_DENIED: showResult("This course or Page is not accessible."); break;
             case CONTENT_UNAVAILABLE: showResult("A requested Page is unavailable."); break;
             case MODEL_UNAVAILABLE: showResult("The model is unavailable. Please retry."); break;
