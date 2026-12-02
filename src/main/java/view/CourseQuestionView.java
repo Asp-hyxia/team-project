@@ -3,10 +3,12 @@ package view;
 import interface_adapter.course_question.CourseQuestionController;
 import interface_adapter.course_question.CourseQuestionViewModel;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
@@ -18,8 +20,11 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
@@ -33,6 +38,8 @@ public final class CourseQuestionView extends JPanel {
     private final ConversationPane result = new ConversationPane();
     private final JButton send = new JButton("Send");
     private final JPanel references = new JPanel();
+    private final JTextField referenceSearch = new JTextField();
+    private final JLabel noReferenceMatches = new JLabel("No matching titles.");
     private final JLabel referenceUsage = new JLabel();
     private final Map<String, List<JCheckBox>> selections = new LinkedHashMap<>();
     private final CourseQuestionViewModel model;
@@ -70,10 +77,23 @@ public final class CourseQuestionView extends JPanel {
         JScrollPane referencePane = new JScrollPane(references);
         referencePane.setBorder(BorderFactory.createTitledBorder("Page and PDF references"));
         JPanel referenceArea = new JPanel(new BorderLayout(0, 4));
+        JLabel searchLabel = new JLabel("Search titles");
+        searchLabel.setLabelFor(referenceSearch);
+        JPanel search = new JPanel(new BorderLayout(6, 4));
+        search.add(searchLabel, BorderLayout.WEST);
+        search.add(referenceSearch, BorderLayout.CENTER);
+        search.add(noReferenceMatches, BorderLayout.SOUTH);
+        referenceArea.add(search, BorderLayout.NORTH);
         referenceArea.add(referencePane, BorderLayout.CENTER);
         referenceUsage.getAccessibleContext().setAccessibleName("Reference usage");
         referenceArea.add(referenceUsage, BorderLayout.SOUTH);
         referenceArea.setPreferredSize(new Dimension(285, 0));
+        noReferenceMatches.setVisible(false);
+        referenceSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void removeUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void changedUpdate(DocumentEvent event) { filterReferences(); }
+        });
 
         JScrollPane answerPane = new JScrollPane(result);
         answerPane.setBorder(BorderFactory.createTitledBorder("Conversation"));
@@ -196,8 +216,7 @@ public final class CourseQuestionView extends JPanel {
                 selections.put(page.id, boxes);
             }
             displayedPages = state.pages;
-            references.revalidate();
-            references.repaint();
+            filterReferences();
         }
         if (answerStart >= 0) {
             result.truncate(answerStart);
@@ -215,6 +234,26 @@ public final class CourseQuestionView extends JPanel {
             catalogQueued = false;
             refreshCatalog();
         }
+    }
+
+    private void filterReferences() {
+        String query = referenceSearch.getText().strip().toLowerCase(Locale.ROOT);
+        boolean found = showMatchingTitles(references, query);
+        noReferenceMatches.setVisible(!query.isEmpty() && !found);
+        references.revalidate();
+        references.repaint();
+    }
+
+    private static boolean showMatchingTitles(JPanel group, String query) {
+        boolean found = false;
+        for (Component component : group.getComponents()) {
+            boolean matches = component instanceof JCheckBox
+                    ? ((JCheckBox) component).getText().toLowerCase(Locale.ROOT).contains(query)
+                    : showMatchingTitles((JPanel) component, query);
+            component.setVisible(matches);
+            found |= matches;
+        }
+        return found;
     }
 
     private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {

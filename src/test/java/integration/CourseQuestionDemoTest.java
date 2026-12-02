@@ -21,6 +21,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -85,6 +86,18 @@ class CourseQuestionDemoTest {
             assertTrue(usage.getText().startsWith("1 / 3"));
             boxes.subList(1, boxes.size()).forEach(box -> box.setSelected(true));
             assertTrue(usage.getText().startsWith("4 / 3"));
+            JTextField search = components(panel, JTextField.class).get(0);
+            search.setText("  schED  ");
+            assertFalse(boxes.get(1).isVisible());
+            assertTrue(boxes.get(1).isSelected());
+            assertTrue(boxes.get(2).isVisible());
+            assertFalse(boxes.get(3).isVisible());
+            assertTrue(usage.getText().startsWith("4 / 3"));
+            search.setText("no such title");
+            assertTrue(components(panel, JLabel.class).stream().anyMatch(label ->
+                    "No matching titles.".equals(label.getText()) && label.isVisible()));
+            search.setText("");
+            assertTrue(boxes.stream().allMatch(JCheckBox::isVisible));
             assertFalse(sendButton(panel).isEnabled());
             questionInput(panel).setText("Keep this question");
             sendButton(panel).doClick(0);
