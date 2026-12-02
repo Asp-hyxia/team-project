@@ -1,20 +1,27 @@
 package view;
 
 import interface_adapter.saved_resources.SavedResourceViewData;
+import interface_adapter.saved_resources.SavedResourcesController;
 import interface_adapter.saved_resources.SavedResourcesViewModel;
 
 import javax.swing.*;
 import java.awt.*;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
+import java.io.IOException;
 
 public class SavedResourcesView extends JPanel implements PropertyChangeListener {
 
+    private final SavedResourcesController controller;
     private final SavedResourcesViewModel viewModel;
     private final JPanel resourcesPanel;
     private final JLabel messageLabel;
 
-    public SavedResourcesView(SavedResourcesViewModel viewModel) {
+    public SavedResourcesView(
+            SavedResourcesController controller,
+            SavedResourcesViewModel viewModel) {
+
+        this.controller = controller;
         this.viewModel = viewModel;
 
         this.viewModel.addListener(this);
@@ -71,8 +78,51 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         informationPanel.add(courseLabel);
         informationPanel.add(noteLabel);
 
+        JPanel actionsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+
+        JButton openButton = new JButton("Open in Canvas");
+        openButton.addActionListener(event -> openInCanvas(resource));
+
+        JButton removeButton = new JButton("Remove");
+        removeButton.addActionListener(event ->
+                controller.remove(resource.getId())
+        );
+
+        actionsPanel.add(openButton);
+        actionsPanel.add(removeButton);
+
         row.add(informationPanel, BorderLayout.CENTER);
+        row.add(actionsPanel, BorderLayout.EAST);
 
         return row;
+    }
+
+    private void openInCanvas(SavedResourceViewData resource) {
+        if (resource.getSourceUrl() == null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "This resource does not have a Canvas URL.",
+                    "Cannot open resource",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        try {
+            if (!Desktop.isDesktopSupported()
+                    || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                throw new IOException("Desktop browsing is not supported.");
+            }
+
+            Desktop.getDesktop().browse(resource.getSourceUrl());
+        }
+        catch (IOException | UnsupportedOperationException exception) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "The Canvas page could not be opened.",
+                    "Cannot open resource",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
     }
 }

@@ -130,7 +130,7 @@ public final class AppBuilder {
                 );
 
         SavedResourcesView savedView =
-                new SavedResourcesView(savedModel);
+                new SavedResourcesView(savedController, savedModel);
 
         ResourcesView resourceView = new ResourcesView(resourceController, resourceModel, "Canvas", row -> {
             AskPageViewModel model = new AskPageViewModel();
