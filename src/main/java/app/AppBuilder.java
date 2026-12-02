@@ -40,6 +40,17 @@ import view.AskPageView;
 import view.BrowseCourseView;
 import view.CourseQuestionView;
 import view.ResourcesView;
+import data_access.local.LocalSavedResourceGateway;
+import interface_adapter.saved_resources.SaveResourceController;
+import interface_adapter.saved_resources.SaveResourcePresenter;
+import interface_adapter.saved_resources.SaveResourceViewModel;
+import use_case.saved_resources.SaveResourceInteractor;
+import interface_adapter.saved_resources.SavedResourcesController;
+import interface_adapter.saved_resources.SavedResourcesPresenter;
+import interface_adapter.saved_resources.SavedResourcesViewModel;
+import use_case.saved_resources.RemoveSavedResourceInteractor;
+import use_case.saved_resources.ViewSavedResourcesInteractor;
+import view.SavedResourcesView;
 
 /** Composition root joins existing UC2 resource discovery to UC3 selected-page Q&A. */
 public final class AppBuilder {
@@ -83,6 +94,44 @@ public final class AppBuilder {
         FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
         FindResourcesController resourceController = new FindResourcesController(
                 new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter);
+        SaveResourceViewModel saveModel = new SaveResourceViewModel();
+        SaveResourcePresenter savePresenter = new SaveResourcePresenter(saveModel);
+        LocalSavedResourceGateway savedResourceGateway =
+                new LocalSavedResourceGateway();
+
+        SaveResourceController saveController = new SaveResourceController(
+                new SaveResourceInteractor(
+                        savedResourceGateway,
+                        savePresenter
+                ),
+                worker,
+                savePresenter
+        );
+
+        SavedResourcesViewModel savedModel =
+                new SavedResourcesViewModel();
+
+        SavedResourcesPresenter savedPresenter =
+                new SavedResourcesPresenter(savedModel);
+
+        SavedResourcesController savedController =
+                new SavedResourcesController(
+                        new ViewSavedResourcesInteractor(
+                                savedResourceGateway,
+                                savedPresenter
+                        ),
+                        new RemoveSavedResourceInteractor(
+                                savedResourceGateway,
+                                savedPresenter
+                        ),
+                        worker,
+                        savedPresenter,
+                        savedPresenter
+                );
+
+        SavedResourcesView savedView =
+                new SavedResourcesView(savedController, savedModel);
+
         ResourcesView resourceView = new ResourcesView(resourceController, resourceModel, "Canvas", row -> {
             AskPageViewModel model = new AskPageViewModel();
             AskPagePresenter presenter = new AskPagePresenter(model);
@@ -90,6 +139,14 @@ public final class AppBuilder {
                     new AskPageInteractor(pages, agent, presenter), worker, presenter);
             tabs.setComponentAt(1, new AskPageView(controller, model, row.courseId, row.resourceId));
             tabs.setSelectedIndex(1);
+        }, saveController, saveModel);
+        saveModel.addListener(event -> {
+            SaveResourceViewModel.State state =
+                    saveModel.getState();
+
+            if (state.successful) {
+                savedController.refresh();
+            }
         });
         tabs.addTab("Resources", resourceView);
         JPanel empty = new JPanel();
@@ -97,10 +154,10 @@ public final class AppBuilder {
         tabs.addTab("Page questions", empty);
         if (browse != null) {
             tabs.addTab("Browse course", buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse));
-            if (initialCourse != null) {
-                tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
-            }
+            tabs.setSelectedIndex(tabs.indexOfTab("Browse course"));
         }
+        tabs.addTab("Saved", savedView);
+        savedController.refresh();
         resourceView.loadCourses();
         return tabs;
     }
