@@ -11,10 +11,15 @@ import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 import java.util.function.Consumer;
+import interface_adapter.saved_resources.SaveResourceController;
+import interface_adapter.saved_resources.SaveResourceViewModel;
 
 /** Swing owns rendering and browser actions; all service calls run through the controller. */
 public final class ResourcesView extends JPanel {
     private final FindResourcesController controller;
+    private final JButton save = new JButton("Save resource");
+    private final SaveResourceController saveController;
+    private final SaveResourceViewModel saveModel;
     private final JComboBox<ResourcesViewModel.CourseOption> courses = new JComboBox<>();
     private final JTextField query = new JTextField(24);
     private final JButton search = new JButton("Search resources");
@@ -30,14 +35,32 @@ public final class ResourcesView extends JPanel {
     private final JTable table = new JTable(tableModel);
     private List<ResourcesViewModel.Row> rows = List.of();
 
-    public ResourcesView(FindResourcesController controller, ResourcesViewModel model, String mode) {
-        this(controller, model, mode, null);
+    public ResourcesView(
+            FindResourcesController controller,
+            ResourcesViewModel model,
+            String mode) {
+        this(controller, model, mode, null, null, null);
     }
 
-    public ResourcesView(FindResourcesController controller, ResourcesViewModel model, String mode,
+    public ResourcesView(
+            FindResourcesController controller,
+            ResourcesViewModel model,
+            String mode,
             Consumer<ResourcesViewModel.Row> onAskPage) {
+        this(controller, model, mode, onAskPage, null, null);
+    }
+
+    public ResourcesView(
+            FindResourcesController controller,
+            ResourcesViewModel model,
+            String mode,
+            Consumer<ResourcesViewModel.Row> onAskPage,
+            SaveResourceController saveController,
+            SaveResourceViewModel saveModel) {
         super(new BorderLayout(8, 8));
         this.controller = controller;
+        this.saveController = saveController;
+        this.saveModel = saveModel;
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         JPanel heading = new JPanel(new BorderLayout());
         JLabel title = new JLabel("Canvas Resource Finder — " + mode);
@@ -71,9 +94,11 @@ public final class ResourcesView extends JPanel {
         add(heading, BorderLayout.NORTH); add(results, BorderLayout.CENTER);
         JPanel footer = new JPanel(new BorderLayout(4, 4));
         status.setEditable(false); status.setLineWrap(true); status.setWrapStyleWord(true);
-        footer.add(new JScrollPane(status), BorderLayout.CENTER); JPanel actions = new JPanel(new FlowLayout());
+        footer.add(new JScrollPane(status), BorderLayout.CENTER);
+        JPanel actions = new JPanel(new FlowLayout());
         actions.add(open);
-        if (onAskPage != null) { actions.add(ask); }
+        if (onAskPage != null) {actions.add(ask);}
+        if (saveController != null) {actions.add(save);}
         footer.add(actions, BorderLayout.EAST);
         add(footer, BorderLayout.SOUTH);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -96,6 +121,9 @@ public final class ResourcesView extends JPanel {
         query.addActionListener(event -> { if (search.isEnabled()) { submit(false); } });
         reload.addActionListener(event -> submit(true));
         open.addActionListener(event -> openSource());
+        if (saveController != null) {
+            save.addActionListener(event -> saveSelected());
+        }
         ask.addActionListener(event -> {
             int selected = table.getSelectedRow();
             if (selected >= 0 && onAskPage != null) {
@@ -105,16 +133,37 @@ public final class ResourcesView extends JPanel {
         table.getSelectionModel().addListSelectionListener(event -> {
             int selected = table.getSelectedRow();
             open.setEnabled(table.isEnabled() && selected >= 0);
-            ask.setEnabled(table.isEnabled() && selected >= 0
-                    && selected < rows.size() && "PAGE".equals(rows.get(table.convertRowIndexToModel(selected)).type));
+            ask.setEnabled(table.isEnabled()
+                    && selected >= 0
+                    && selected < rows.size()
+                    && "PAGE".equals(
+                    rows.get(table.convertRowIndexToModel(selected)).type
+            ));
+            if (saveController != null) {
+                save.setEnabled(table.isEnabled() && selected >= 0);
+            }
         });
-        model.addListener(event -> SwingUtilities.invokeLater(() -> render(model.getState())));
+        model.addListener(event ->
+                SwingUtilities.invokeLater(() -> render(model.getState())));
+
+        if (saveModel != null) {
+            saveModel.addListener(event -> SwingUtilities.invokeLater(() -> {
+                status.setText(saveModel.getState().message);
+                save.setEnabled(
+                        saveController != null
+                                && table.isEnabled()
+                                && table.getSelectedRow() >= 0
+                );
+            }));
+        }
+
         render(model.getState());
     }
     public void loadCourses() { submit(true); }
     private void submit(boolean loadCourses) {
         ResourcesViewModel.CourseOption selected = (ResourcesViewModel.CourseOption) courses.getSelectedItem();
         search.setEnabled(false); reload.setEnabled(false); courses.setEnabled(false); query.setEnabled(false); open.setEnabled(false);
+        save.setEnabled(false);
         table.setEnabled(false);
         ask.setEnabled(false);
         usePage.setEnabled(false);
@@ -140,8 +189,36 @@ public final class ResourcesView extends JPanel {
         usePage.setEnabled(!state.courses.isEmpty());
         pageSlug.setEnabled(true);
         table.setEnabled(true);
-        search.setEnabled(!state.courses.isEmpty()); reload.setEnabled(true); courses.setEnabled(true); query.setEnabled(true); open.setEnabled(false); ask.setEnabled(false);
+        search.setEnabled(!state.courses.isEmpty());
+        reload.setEnabled(true);
+        courses.setEnabled(true);
+        query.setEnabled(true);
+        open.setEnabled(false);
+        ask.setEnabled(false);
+        save.setEnabled(false);
     }
+
+    private void saveSelected() {
+        int selected = table.getSelectedRow();
+
+        if (saveController == null || selected < 0) {
+            return;
+        }
+
+        ResourcesViewModel.Row row =
+                rows.get(table.convertRowIndexToModel(selected));
+
+        save.setEnabled(false);
+        status.setText("Saving resource…");
+
+        saveController.save(
+                row.title,
+                row.url,
+                row.courseId,
+                row.course
+        );
+    }
+
     private void openSource() {
         int selected = table.getSelectedRow();
         if (selected < 0) { return; }

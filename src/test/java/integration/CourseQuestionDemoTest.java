@@ -21,6 +21,7 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
@@ -85,6 +86,18 @@ class CourseQuestionDemoTest {
             assertTrue(usage.getText().startsWith("1 / 3"));
             boxes.subList(1, boxes.size()).forEach(box -> box.setSelected(true));
             assertTrue(usage.getText().startsWith("4 / 3"));
+            JTextField search = components(panel, JTextField.class).get(0);
+            search.setText("  schED  ");
+            assertFalse(boxes.get(1).isVisible());
+            assertTrue(boxes.get(1).isSelected());
+            assertTrue(boxes.get(2).isVisible());
+            assertFalse(boxes.get(3).isVisible());
+            assertTrue(usage.getText().startsWith("4 / 3"));
+            search.setText("no such title");
+            assertTrue(components(panel, JLabel.class).stream().anyMatch(label ->
+                    "No matching titles.".equals(label.getText()) && label.isVisible()));
+            search.setText("");
+            assertTrue(boxes.stream().allMatch(JCheckBox::isVisible));
             assertFalse(sendButton(panel).isEnabled());
             questionInput(panel).setText("Keep this question");
             sendButton(panel).doClick(0);
@@ -152,7 +165,7 @@ class CourseQuestionDemoTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void showsDeltasWhileTheWorkerIsStillRunningAndHandlesTheFinalResult(boolean interrupted) throws Exception {
+    void streamsMarkdownTextAndFormatsOnlyTheCompletedAnswer(boolean interrupted) throws Exception {
         ExecutorService worker = Executors.newSingleThreadExecutor();
         CountDownLatch catalogReady = new CountDownLatch(1);
         CountDownLatch deltaDisplayed = new CountDownLatch(1);
@@ -167,7 +180,7 @@ class CourseQuestionDemoTest {
 
             @Override
             public String answer(AnswerPrompt prompt, Consumer<String> onAnswerDelta) throws CourseQuestionException {
-                onAnswerDelta.accept("The ");
+                onAnswerDelta.accept("The **");
                 onAnswerDelta.accept("project demo");
                 try {
                     if (!finishModel.await(5, TimeUnit.SECONDS) || interrupted) {
@@ -178,8 +191,10 @@ class CourseQuestionDemoTest {
                     Thread.currentThread().interrupt();
                     throw new CourseQuestionException(CourseQuestionException.Code.MODEL_UNAVAILABLE);
                 }
-                onAnswerDelta.accept(" is on Friday.");
-                return "The project demo is on Friday.";
+                String remainder = "** is on Friday.\n\n| Item | Day |\n| --- | --- |\n| Demo | Friday |"
+                        + "\n\n~~~\nCheck the calendar.";
+                onAnswerDelta.accept(remainder);
+                return "The **project demo" + remainder;
             }
         };
         try {
@@ -194,7 +209,7 @@ class CourseQuestionDemoTest {
                 JTextPane answer = conversation(panel);
                 answer.getDocument().addDocumentListener(new DocumentListener() {
                     @Override public void insertUpdate(DocumentEvent event) {
-                        if (answer.getText().endsWith("\nAssistant\nThe project demo")) {
+                        if (answer.getText().endsWith("\nAssistant\nThe **project demo")) {
                             deltaDisplayed.countDown();
                         }
                     }
@@ -216,7 +231,7 @@ class CourseQuestionDemoTest {
             });
             assertTrue(deltaDisplayed.await(5, TimeUnit.SECONDS));
             SwingUtilities.invokeAndWait(() -> {
-                assertEquals("You\nWhen is the project demo?\n\nAssistant\nThe project demo",
+                assertEquals("You\nWhen is the project demo?\n\nAssistant\nThe **project demo",
                         conversation(demo.get()).getText());
                 assertFalse(sendButton(demo.get()).isEnabled());
             });
@@ -230,6 +245,20 @@ class CourseQuestionDemoTest {
                 }
                 else {
                     assertResult(result, "The project demo is on Friday.");
+                    assertTrue(result.contains("Check the calendar.\n\nSources:"));
+                    assertFalse(result.contains("**"));
+                    assertFalse(result.contains("~~~"));
+                    var document = conversation(demo.get()).getStyledDocument();
+                    var emphasis = document.getCharacterElement(result.indexOf("project demo", result.indexOf("Assistant")))
+                            .getAttributes();
+                    assertTrue(StyleConstants.isBold(emphasis));
+                    int table = result.indexOf("Item\tDay");
+                    assertTrue(table >= 0);
+                    assertTrue(StyleConstants.getComponent(document.getCharacterElement(table).getAttributes())
+                            instanceof javax.swing.JEditorPane);
+                    var source = document.getCharacterElement(result.indexOf("https://canvas.example.edu")).getAttributes();
+                    assertTrue(StyleConstants.isUnderline(source));
+                    assertFalse(java.awt.Font.MONOSPACED.equals(StyleConstants.getFontFamily(source)));
                 }
             });
         }
