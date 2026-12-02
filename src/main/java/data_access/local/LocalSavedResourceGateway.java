@@ -126,61 +126,69 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
 
     @Override
     public synchronized boolean updateNote(String id, String note) {
-        if (storageError != null) {
-            return false;
-        }
+        synchronized (STORAGE_LOCK) {
+            reloadLatest();
 
-        for (int index = 0; index < resources.size(); index++) {
-            SavedResource old = resources.get(index);
+            if (storageError != null) {
+                return false;
+            }
 
-            if (old.getId().equals(id)) {
-                SavedResource updated = new SavedResource(
-                        old.getId(),
-                        old.getTitle(),
-                        old.getSourceUrl(),
-                        old.getCourseId(),
-                        old.getCourseName(),
-                        note
-                );
+            for (int index = 0; index < resources.size(); index++) {
+                SavedResource old = resources.get(index);
 
-                resources.set(index, updated);
+                if (old.getId().equals(id)) {
+                    SavedResource updated = new SavedResource(
+                            old.getId(),
+                            old.getTitle(),
+                            old.getSourceUrl(),
+                            old.getCourseId(),
+                            old.getCourseName(),
+                            note
+                    );
 
-                try {
-                    persist();
-                    return true;
-                }
-                catch (IllegalStateException failure) {
-                    resources.set(index, old);
-                    return false;
+                    resources.set(index, updated);
+
+                    try {
+                        persist();
+                        return true;
+                    }
+                    catch (IllegalStateException failure) {
+                        resources.set(index, old);
+                        return false;
+                    }
                 }
             }
-        }
 
-        return false;
+            return false;
+        }
     }
 
     @Override
     public synchronized boolean delete(String id) {
-        if (storageError != null) {
-            return false;
-        }
+        synchronized (STORAGE_LOCK) {
+            reloadLatest();
 
-        for (int index = 0; index < resources.size(); index++) {
-            if (resources.get(index).getId().equals(id)) {
-                SavedResource removed = resources.remove(index);
+            if (storageError != null) {
+                return false;
+            }
 
-                try {
-                    persist();
-                    return true;
-                }
-                catch (IllegalStateException failure) {
-                    resources.add(index, removed);
-                    return false;
+            for (int index = 0; index < resources.size(); index++) {
+                if (resources.get(index).getId().equals(id)) {
+                    SavedResource removed = resources.remove(index);
+
+                    try {
+                        persist();
+                        return true;
+                    }
+                    catch (IllegalStateException failure) {
+                        resources.add(index, removed);
+                        return false;
+                    }
                 }
             }
-        }
 
-        return false;
+            return false;
+        }
     }
 
     /**
