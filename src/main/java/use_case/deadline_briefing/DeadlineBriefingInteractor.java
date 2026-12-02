@@ -3,6 +3,7 @@ package use_case.deadline_briefing;
 import entity.AcademicDeadline;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.time.LocalDate;
 import java.time.ZoneId;
 
@@ -38,6 +39,26 @@ public class DeadlineBriefingInteractor implements DeadlineBriefingInputBoundary
             return;
         }
         ZoneId zone = ZoneId.of("America/Toronto");
+        List<AcademicDeadline> filteredDeadlines = new ArrayList<>();
+        for (AcademicDeadline deadline : deadlines) {
+            LocalDate dueDate = deadline.getDueAt()
+                    .atZone(zone)
+                    .toLocalDate();
+            if (!dueDate.isBefore(startDate)
+                    && !dueDate.isAfter(endDate)) {
+                filteredDeadlines.add(deadline);
+            }
+        }
+        filteredDeadlines.sort(
+                Comparator.comparing(AcademicDeadline::getDueAt)
+        );
+        DeadlineBriefingOutputData outputData =
+                new DeadlineBriefingOutputData(
+                        filteredDeadlines,
+                        startDate,
+                        endDate
+                );
 
+        presenter.prepareSuccessView(outputData);
     }
 }

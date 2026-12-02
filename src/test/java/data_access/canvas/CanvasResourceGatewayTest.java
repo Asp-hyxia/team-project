@@ -4,6 +4,8 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.*;
 import use_case.find_resources.*;
 import use_case.browse_course.CourseNavigation.Section;
+import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.DeadlineReadException;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -19,8 +21,7 @@ import infrastructure.mcp.CanvasMcpServer;
 import support.BrowseCanvasFixture;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
-import use_case.deadline_briefing.DeadlineGateway;
-import use_case.deadline_briefing.DeadlineReadException;
+
 import use_case.summarize_announcements.AnnouncementGateway;
 import use_case.summarize_announcements.SummarizeAnnouncementsException;
 
