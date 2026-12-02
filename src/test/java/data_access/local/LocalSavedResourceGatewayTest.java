@@ -150,6 +150,39 @@ class LocalSavedResourceGatewayTest {
     }
 
     @Test
+    void separateGatewayInstancesDoNotOverwriteEachOther() {
+        Path file = temporaryDirectory.resolve("saved-resources.json");
+
+        LocalSavedResourceGateway first =
+                new LocalSavedResourceGateway(file);
+        LocalSavedResourceGateway second =
+                new LocalSavedResourceGateway(file);
+
+        first.save(
+                "First resource",
+                URI.create("https://canvas.example.edu/pages/first")
+        );
+
+        second.save(
+                "Second resource",
+                URI.create("https://canvas.example.edu/pages/second")
+        );
+
+        LocalSavedResourceGateway reopened =
+                new LocalSavedResourceGateway(file);
+
+        List<SavedResource> resources = reopened.findAll();
+
+        assertEquals(2, resources.size());
+        assertTrue(resources.stream().anyMatch(
+                resource -> resource.getTitle().equals("First resource")
+        ));
+        assertTrue(resources.stream().anyMatch(
+                resource -> resource.getTitle().equals("Second resource")
+        ));
+    }
+
+    @Test
     void missingCourseNameBecomesUnknownCourse() {
         Path file = temporaryDirectory.resolve("saved-resources.json");
 

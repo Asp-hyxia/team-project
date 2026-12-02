@@ -26,6 +26,7 @@ import java.util.Set;
  */
 public final class LocalSavedResourceGateway implements SavedResourceGateway {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Object STORAGE_LOCK = new Object();
 
     private final Path storageFile;
     private final List<SavedResource> resources = new ArrayList<>();
@@ -60,36 +61,40 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
             Long courseId,
             String courseName) {
 
-        if (storageError != null) {
-            return SaveResult.failure(storageError);
-        }
+        synchronized (STORAGE_LOCK) {
+            reloadLatest();
 
-        SavedResource candidate = new SavedResource(
-                UUID.randomUUID().toString(),
-                title,
-                sourceUrl,
-                courseId,
-                courseName,
-                ""
-        );
-
-        String candidateKey = sourceKey(candidate.getSourceUrl());
-
-        for (SavedResource existing : resources) {
-            if (sourceKey(existing.getSourceUrl()).equals(candidateKey)) {
-                return new SaveResult(existing, true);
+            if (storageError != null) {
+                return SaveResult.failure(storageError);
             }
-        }
 
-        resources.add(candidate);
+            SavedResource candidate = new SavedResource(
+                    UUID.randomUUID().toString(),
+                    title,
+                    sourceUrl,
+                    courseId,
+                    courseName,
+                    ""
+            );
 
-        try {
-            persist();
-            return new SaveResult(candidate, false);
-        }
-        catch (IllegalStateException failure) {
-            resources.remove(resources.size() - 1);
-            return SaveResult.failure(failure.getMessage());
+            String candidateKey = sourceKey(candidate.getSourceUrl());
+
+            for (SavedResource existing : resources) {
+                if (sourceKey(existing.getSourceUrl()).equals(candidateKey)) {
+                    return new SaveResult(existing, true);
+                }
+            }
+
+            resources.add(candidate);
+
+            try {
+                persist();
+                return new SaveResult(candidate, false);
+            }
+            catch (IllegalStateException failure) {
+                resources.remove(resources.size() - 1);
+                return SaveResult.failure(failure.getMessage());
+            }
         }
     }
 
@@ -183,6 +188,12 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
      */
     public synchronized String storageError() {
         return storageError;
+    }
+
+    private void reloadLatest() {
+        resources.clear();
+        storageError = null;
+        load();
     }
 
     private void load() {
