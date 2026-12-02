@@ -15,6 +15,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
@@ -55,7 +56,8 @@ final class CourseWorkspaceSavedResourcesTest {
         var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse,
                 prompt -> {
                     assertTrue(String.join("\n", prompt.getUserParts()).contains("The assignment is due Friday."));
-                    return "Submit the assignment on Friday.";
+                    return "Submit the assignment on **Friday**.\n\n"
+                            + "| Item | Due |\n| --- | --- |\n| Assignment | Friday |";
                 }, null, defaults, new LocalSavedResourceGateway(store)));
         var workspace = edt(() -> {
             assertEquals(2, tabs.getTabCount());
@@ -93,7 +95,17 @@ final class CourseWorkspaceSavedResourcesTest {
         edt(() -> {
             var conversation = find(workspace.getRightComponent(), JTextPane.class);
             var document = conversation.getStyledDocument();
-            assertTrue(document.getText(0, document.getLength()).contains(CITED_PAGE.toString()));
+            String transcript = document.getText(0, document.getLength());
+            int due = transcript.indexOf("Friday");
+            assertTrue(due >= 0);
+            assertTrue(StyleConstants.isBold(document.getCharacterElement(due).getAttributes()));
+            int table = transcript.indexOf("Item\tDue");
+            assertTrue(table >= 0);
+            assertTrue(StyleConstants.getComponent(document.getCharacterElement(table).getAttributes())
+                    instanceof JEditorPane);
+            int source = transcript.indexOf(CITED_PAGE.toString());
+            assertTrue(source > table);
+            assertTrue(StyleConstants.isUnderline(document.getCharacterElement(source).getAttributes()));
             JButton save = null;
             for (int index = 0; index < document.getLength(); index++) {
                 Component component = StyleConstants.getComponent(document.getCharacterElement(index).getAttributes());

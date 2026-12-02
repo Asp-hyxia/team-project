@@ -25,7 +25,6 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 
@@ -220,8 +219,12 @@ public final class CourseQuestionView extends JPanel {
         }
         if (answerStart >= 0) {
             result.truncate(answerStart);
-            result.appendWithLinks(state.result);
-            appendCitations(state.citations);
+            if (state.citations.isEmpty()) {
+                result.appendWithLinks(state.result);
+            } else {
+                result.appendMarkdown(state.result);
+                appendCitations(state.citations);
+            }
             answerStart = -1;
             showingAnswer = false;
         }
@@ -257,7 +260,6 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {
-        if (citations.isEmpty()) { return; }
         result.append("\n\nSources:");
         for (var citation : citations) {
             result.append("\n" + citation.title + "\n");
@@ -266,14 +268,9 @@ public final class CourseQuestionView extends JPanel {
                 JButton save = new JButton("Save");
                 save.getAccessibleContext().setAccessibleName("Save " + citation.title);
                 save.addActionListener(event -> saveCitation.accept(citation.title, citation.url));
-                var document = result.getStyledDocument();
                 var attributes = new SimpleAttributeSet();
                 StyleConstants.setComponent(attributes, save);
-                try {
-                    document.insertString(document.getLength(), " ", attributes);
-                } catch (BadLocationException exception) {
-                    throw new IllegalStateException(exception);
-                }
+                result.append(" ", attributes);
             }
         }
     }
