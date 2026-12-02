@@ -15,6 +15,8 @@ import java.util.Locale;
 import java.util.UUID;
 import use_case.saved_resources.SaveResult;
 import use_case.saved_resources.SavedResourceGateway;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * JSON-backed local storage for UC4 saved resources.
@@ -71,8 +73,10 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
                 ""
         );
 
+        String candidateKey = sourceKey(candidate.getSourceUrl());
+
         for (SavedResource existing : resources) {
-            if (existing.getSourceUrl().equals(candidate.getSourceUrl())) {
+            if (sourceKey(existing.getSourceUrl()).equals(candidateKey)) {
                 return new SaveResult(existing, true);
             }
         }
@@ -186,14 +190,21 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
             return;
         }
 
+        boolean duplicateFound = false;
+        Set<String> loadedUrls = new HashSet<>();
+
         try {
-            String content = Files.readString(storageFile, StandardCharsets.UTF_8);
+            String content = Files.readString(
+                    storageFile,
+                    StandardCharsets.UTF_8
+            );
 
             if (content.isBlank()) {
                 return;
             }
 
-            StoredResource[] stored = JSON.readValue(content, StoredResource[].class);
+            StoredResource[] stored =
+                    JSON.readValue(content, StoredResource[].class);
 
             if (stored == null) {
                 return;
@@ -201,13 +212,23 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
 
             for (StoredResource item : stored) {
                 if (item == null) {
-                    throw new IOException("The file contains an empty saved-resource entry.");
+                    throw new IOException(
+                            "The file contains an empty saved-resource entry."
+                    );
+                }
+
+                URI sourceUrl = URI.create(item.sourceUrl);
+                String sourceKey = sourceKey(sourceUrl);
+
+                if (!loadedUrls.add(sourceKey)) {
+                    duplicateFound = true;
+                    continue;
                 }
 
                 resources.add(new SavedResource(
                         item.id,
                         item.title,
-                        URI.create(item.sourceUrl),
+                        sourceUrl,
                         item.courseId,
                         item.courseName,
                         item.note
@@ -216,9 +237,28 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         }
         catch (Exception failure) {
             resources.clear();
-            storageError = "Saved resources could not be read. "
-                    + "The local storage file may be damaged.";
+            storageError =
+                    "Saved resources could not be read. "
+                            + "The local storage file may be damaged.";
+            return;
         }
+
+        /*
+         * Keep only the first entry for each URL and clean the JSON file.
+         * If rewriting fails, the deduplicated in-memory list is still kept.
+         */
+        if (duplicateFound) {
+            try {
+                persist();
+            }
+            catch (IllegalStateException ignored) {
+                // storageError is already set by persist().
+            }
+        }
+    }
+
+    private static String sourceKey(URI sourceUrl) {
+        return sourceUrl.normalize().toASCIIString();
     }
 
     private void persist() {
