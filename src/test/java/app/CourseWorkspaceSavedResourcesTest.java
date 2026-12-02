@@ -1,11 +1,13 @@
 package app;
 
+import data_access.local.LocalCourseDefaults;
 import data_access.local.LocalSavedResourceGateway;
 import entity.Course;
 import entity.SavedResource;
 import java.awt.Component;
 import java.awt.Container;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -46,9 +48,15 @@ final class CourseWorkspaceSavedResourcesTest {
     @Test
     void savesFromTheCourseDirectoryAndQuestionCitationInTheLiveWorkspace() throws Exception {
         Path store = temporary.resolve("saved-resources.json");
+        Path configuration = temporary.resolve(LocalCourseDefaults.FILE_NAME);
+        Files.writeString(configuration, "{\"" + COURSE + "\":[\"assignment\"]}");
+        var defaults = new LocalCourseDefaults(configuration, ORIGIN);
         var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
         var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse,
-                prompt -> "Submit the assignment on Friday.", null, new LocalSavedResourceGateway(store)));
+                prompt -> {
+                    assertTrue(String.join("\n", prompt.getUserParts()).contains("The assignment is due Friday."));
+                    return "Submit the assignment on Friday.";
+                }, null, defaults, new LocalSavedResourceGateway(store)));
         var workspace = edt(() -> {
             assertEquals(2, tabs.getTabCount());
             assertEquals("Browse course", tabs.getTitleAt(tabs.getSelectedIndex()));
@@ -76,7 +84,8 @@ final class CourseWorkspaceSavedResourcesTest {
             assertTrue(save.isEnabled());
             save.doClick(0);
             Component questions = workspace.getRightComponent();
-            find(questions, JCheckBox.class).setSelected(true);
+            assertFalse(find(questions, JCheckBox.class).isSelected());
+            assertNotNull(label(questions, "1 / 3 references (1 default)"));
             find(questions, JTextArea.class).setText("When is the assignment due?");
             button(questions, "Send").doClick(0);
             return null;
@@ -142,7 +151,7 @@ final class CourseWorkspaceSavedResourcesTest {
 
     private static McpToolGateway tools() {
         return new McpToolGateway() {
-            private final Map<String, Object> reference = Map.of("id", "page:assignment", "course_id", 42,
+            private final Map<String, Object> reference = Map.of("id", "assignment", "course_id", 42,
                     "title", "Assignment", "type", "PAGE", "source_url", CITED_PAGE.toString(),
                     "locations", List.of("Pages"));
 

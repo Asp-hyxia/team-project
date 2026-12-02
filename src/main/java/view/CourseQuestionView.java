@@ -318,8 +318,15 @@ public final class CourseQuestionView extends JPanel {
     private void updateReferenceUsage() {
         int count = controller.referenceCount(courseId, selectedReferenceIds());
         int limit = controller.referenceLimit();
-        String message = count > limit ? "Deselect " + (count - limit) + " to send." : "Includes course defaults.";
-        referenceUsage.setText(count + " / " + limit + " references. " + message);
+        int defaults = controller.referenceCount(courseId, List.of());
+        String label = count + " / " + limit + " references";
+        if (defaults > 0) {
+            label += " (" + defaults + (defaults == 1 ? " default)" : " defaults)");
+        }
+        if (count > limit) {
+            label += ". Deselect " + (count - limit) + " to send.";
+        }
+        referenceUsage.setText(label);
         send.setEnabled(inputsEnabled && count <= limit);
     }
 }
