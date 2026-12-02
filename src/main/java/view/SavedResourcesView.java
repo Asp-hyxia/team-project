@@ -43,7 +43,12 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
 
     @Override
     public void propertyChange(PropertyChangeEvent event) {
-        refreshView();
+        if (SwingUtilities.isEventDispatchThread()) {
+            refreshView();
+        }
+        else {
+            SwingUtilities.invokeLater(this::refreshView);
+        }
     }
 
     private void refreshView() {
