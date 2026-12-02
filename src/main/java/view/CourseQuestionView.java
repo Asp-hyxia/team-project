@@ -3,11 +3,14 @@ package view;
 import interface_adapter.course_question.CourseQuestionController;
 import interface_adapter.course_question.CourseQuestionViewModel;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -17,8 +20,14 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
 
 public final class CourseQuestionView extends JPanel {
     private static final int ANSWER_REFRESH_MS = 50;
@@ -29,10 +38,13 @@ public final class CourseQuestionView extends JPanel {
     private final ConversationPane result = new ConversationPane();
     private final JButton send = new JButton("Send");
     private final JPanel references = new JPanel();
+    private final JTextField referenceSearch = new JTextField();
+    private final JLabel noReferenceMatches = new JLabel("No matching titles.");
     private final JLabel referenceUsage = new JLabel();
     private final Map<String, List<JCheckBox>> selections = new LinkedHashMap<>();
     private final CourseQuestionViewModel model;
     private final CourseQuestionController controller;
+    private final BiConsumer<String, String> saveCitation;
     private final long courseId;
     private final Timer answerUpdates;
     private List<CourseQuestionViewModel.PageOption> displayedPages = List.of();
@@ -45,10 +57,16 @@ public final class CourseQuestionView extends JPanel {
 
     public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
             long courseId, String title) {
+        this(controller, model, courseId, title, null);
+    }
+
+    public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
+            long courseId, String title, BiConsumer<String, String> saveCitation) {
         super(new BorderLayout(12, 12));
         this.model = model;
         this.controller = controller;
         this.courseId = courseId;
+        this.saveCitation = saveCitation;
         answerUpdates = new Timer(ANSWER_REFRESH_MS, event -> flushAnswerDelta());
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         JLabel heading = new JLabel(title);
@@ -59,10 +77,23 @@ public final class CourseQuestionView extends JPanel {
         JScrollPane referencePane = new JScrollPane(references);
         referencePane.setBorder(BorderFactory.createTitledBorder("Page and PDF references"));
         JPanel referenceArea = new JPanel(new BorderLayout(0, 4));
+        JLabel searchLabel = new JLabel("Search titles");
+        searchLabel.setLabelFor(referenceSearch);
+        JPanel search = new JPanel(new BorderLayout(6, 4));
+        search.add(searchLabel, BorderLayout.WEST);
+        search.add(referenceSearch, BorderLayout.CENTER);
+        search.add(noReferenceMatches, BorderLayout.SOUTH);
+        referenceArea.add(search, BorderLayout.NORTH);
         referenceArea.add(referencePane, BorderLayout.CENTER);
         referenceUsage.getAccessibleContext().setAccessibleName("Reference usage");
         referenceArea.add(referenceUsage, BorderLayout.SOUTH);
         referenceArea.setPreferredSize(new Dimension(285, 0));
+        noReferenceMatches.setVisible(false);
+        referenceSearch.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void removeUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void changedUpdate(DocumentEvent event) { filterReferences(); }
+        });
 
         JScrollPane answerPane = new JScrollPane(result);
         answerPane.setBorder(BorderFactory.createTitledBorder("Conversation"));
@@ -185,12 +216,12 @@ public final class CourseQuestionView extends JPanel {
                 selections.put(page.id, boxes);
             }
             displayedPages = state.pages;
-            references.revalidate();
-            references.repaint();
+            filterReferences();
         }
         if (answerStart >= 0) {
             result.truncate(answerStart);
             result.appendWithLinks(state.result);
+            appendCitations(state.citations);
             answerStart = -1;
             showingAnswer = false;
         }
@@ -202,6 +233,48 @@ public final class CourseQuestionView extends JPanel {
         if (catalogQueued) {
             catalogQueued = false;
             refreshCatalog();
+        }
+    }
+
+    private void filterReferences() {
+        String query = referenceSearch.getText().strip().toLowerCase(Locale.ROOT);
+        boolean found = showMatchingTitles(references, query);
+        noReferenceMatches.setVisible(!query.isEmpty() && !found);
+        references.revalidate();
+        references.repaint();
+    }
+
+    private static boolean showMatchingTitles(JPanel group, String query) {
+        boolean found = false;
+        for (Component component : group.getComponents()) {
+            boolean matches = component instanceof JCheckBox
+                    ? ((JCheckBox) component).getText().toLowerCase(Locale.ROOT).contains(query)
+                    : showMatchingTitles((JPanel) component, query);
+            component.setVisible(matches);
+            found |= matches;
+        }
+        return found;
+    }
+
+    private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {
+        if (citations.isEmpty()) { return; }
+        result.append("\n\nSources:");
+        for (var citation : citations) {
+            result.append("\n" + citation.title + "\n");
+            result.appendWithLinks(citation.url);
+            if (saveCitation != null) {
+                JButton save = new JButton("Save");
+                save.getAccessibleContext().setAccessibleName("Save " + citation.title);
+                save.addActionListener(event -> saveCitation.accept(citation.title, citation.url));
+                var document = result.getStyledDocument();
+                var attributes = new SimpleAttributeSet();
+                StyleConstants.setComponent(attributes, save);
+                try {
+                    document.insertString(document.getLength(), " ", attributes);
+                } catch (BadLocationException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }
         }
     }
 
@@ -245,8 +318,15 @@ public final class CourseQuestionView extends JPanel {
     private void updateReferenceUsage() {
         int count = controller.referenceCount(courseId, selectedReferenceIds());
         int limit = controller.referenceLimit();
-        String message = count > limit ? "Deselect " + (count - limit) + " to send." : "Includes course defaults.";
-        referenceUsage.setText(count + " / " + limit + " references. " + message);
+        int defaults = controller.referenceCount(courseId, List.of());
+        String label = count + " / " + limit + " references";
+        if (defaults > 0) {
+            label += " (" + defaults + (defaults == 1 ? " default)" : " defaults)");
+        }
+        if (count > limit) {
+            label += ". Deselect " + (count - limit) + " to send.";
+        }
+        referenceUsage.setText(label);
         send.setEnabled(inputsEnabled && count <= limit);
     }
 }

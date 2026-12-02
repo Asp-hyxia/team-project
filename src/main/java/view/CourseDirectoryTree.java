@@ -102,6 +102,13 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         return 0;
     }
 
+    Row selectedResource() {
+        TreePath selection = getSelectionPath();
+        if (selection == null) { return null; }
+        Row row = ((Node) selection.getLastPathComponent()).row;
+        return row == null || row.source == null ? null : row;
+    }
+
     void showCourse(long id, boolean modulesHome, List<Tab> tabs, String warning) {
         courseId = id;
         modules = null;
