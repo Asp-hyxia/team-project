@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -19,6 +20,9 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
 
 public final class CourseQuestionView extends JPanel {
     private static final int ANSWER_REFRESH_MS = 50;
@@ -33,6 +37,7 @@ public final class CourseQuestionView extends JPanel {
     private final Map<String, List<JCheckBox>> selections = new LinkedHashMap<>();
     private final CourseQuestionViewModel model;
     private final CourseQuestionController controller;
+    private final BiConsumer<String, String> saveCitation;
     private final long courseId;
     private final Timer answerUpdates;
     private List<CourseQuestionViewModel.PageOption> displayedPages = List.of();
@@ -45,10 +50,16 @@ public final class CourseQuestionView extends JPanel {
 
     public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
             long courseId, String title) {
+        this(controller, model, courseId, title, null);
+    }
+
+    public CourseQuestionView(CourseQuestionController controller, CourseQuestionViewModel model,
+            long courseId, String title, BiConsumer<String, String> saveCitation) {
         super(new BorderLayout(12, 12));
         this.model = model;
         this.controller = controller;
         this.courseId = courseId;
+        this.saveCitation = saveCitation;
         answerUpdates = new Timer(ANSWER_REFRESH_MS, event -> flushAnswerDelta());
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
         JLabel heading = new JLabel(title);
@@ -191,6 +202,7 @@ public final class CourseQuestionView extends JPanel {
         if (answerStart >= 0) {
             result.truncate(answerStart);
             result.appendWithLinks(state.result);
+            appendCitations(state.citations);
             answerStart = -1;
             showingAnswer = false;
         }
@@ -202,6 +214,28 @@ public final class CourseQuestionView extends JPanel {
         if (catalogQueued) {
             catalogQueued = false;
             refreshCatalog();
+        }
+    }
+
+    private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {
+        if (citations.isEmpty()) { return; }
+        result.append("\n\nSources:");
+        for (var citation : citations) {
+            result.append("\n" + citation.title + "\n");
+            result.appendWithLinks(citation.url);
+            if (saveCitation != null) {
+                JButton save = new JButton("Save");
+                save.getAccessibleContext().setAccessibleName("Save " + citation.title);
+                save.addActionListener(event -> saveCitation.accept(citation.title, citation.url));
+                var document = result.getStyledDocument();
+                var attributes = new SimpleAttributeSet();
+                StyleConstants.setComponent(attributes, save);
+                try {
+                    document.insertString(document.getLength(), " ", attributes);
+                } catch (BadLocationException exception) {
+                    throw new IllegalStateException(exception);
+                }
+            }
         }
     }
 

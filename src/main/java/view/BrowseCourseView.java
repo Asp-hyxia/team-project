@@ -2,6 +2,7 @@ package view;
 
 import interface_adapter.browse_course.BrowseCourseController;
 import interface_adapter.browse_course.BrowseCourseViewModel;
+import interface_adapter.saved_resources.SaveResourceController;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
@@ -36,10 +37,20 @@ public final class BrowseCourseView extends JPanel {
     private long courseRevision;
 
     public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model) {
-        this(controller, model, null);
+        this(controller, model, null, null);
+    }
+
+    public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model,
+            SaveResourceController saveController) {
+        this(controller, model, null, saveController);
     }
 
     BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser) {
+        this(controller, model, browser, null);
+    }
+
+    private BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser,
+            SaveResourceController saveController) {
         super(new BorderLayout(8, 8));
         Consumer<URI> openLink = browser == null ? this::openExternal : browser;
         JLabel label = new JLabel("Canvas course URL");
@@ -60,12 +71,27 @@ public final class BrowseCourseView extends JPanel {
         header.add(title, BorderLayout.SOUTH);
         add(header, BorderLayout.NORTH);
         CourseDirectoryTree directory = new CourseDirectoryTree(controller, openLink);
+        JButton save = new JButton("Save selected resource");
+        if (saveController != null) {
+            save.setEnabled(false);
+            actions.add(save);
+            save.addActionListener(event -> {
+                var state = model.state();
+                var resource = directory.selectedResource();
+                if (!state.loading && state.courseId > 0 && resource != null) {
+                    saveController.save(resource.title, resource.source.toASCIIString(),
+                            state.courseId, state.courseName);
+                }
+            });
+        }
         JButton findAttachments = new JButton("Find module PDFs");
         findAttachments.setToolTipText("Select a module to check its Pages for linked PDFs.");
         findAttachments.setEnabled(false);
         actions.add(findAttachments);
-        directory.addTreeSelectionListener(event ->
-                findAttachments.setEnabled(!model.state().loading && directory.selectedModule() > 0));
+        directory.addTreeSelectionListener(event -> {
+            findAttachments.setEnabled(!model.state().loading && directory.selectedModule() > 0);
+            save.setEnabled(!model.state().loading && directory.selectedResource() != null);
+        });
         findAttachments.addActionListener(event ->
                 controller.discoverModuleAttachments(model.state().courseId, directory.selectedModule()));
         JScrollPane directoryPane = new JScrollPane(directory);
@@ -134,6 +160,7 @@ public final class BrowseCourseView extends JPanel {
                 courseContent.revalidate();
                 courseContent.repaint();
             }
+            save.setEnabled(!state.loading && directory.selectedResource() != null);
             render(state);
         });
         render(model.state());

@@ -19,7 +19,6 @@ import javax.swing.SwingUtilities;
 import use_case.browse_course.BrowseCourseInteractor;
 import use_case.question_answering.CourseQuestionException;
 import use_case.question_answering.QuestionModelGateway;
-import data_access.UnconfiguredAgentGateway;
 
 /** Opens the UC3 workspace with the UC2 DeepSeek adapter. */
 public final class BrowseCourseMain {
@@ -36,19 +35,12 @@ public final class BrowseCourseMain {
             String bearer = UUID.randomUUID().toString();
             localServer = new CanvasMcpServer(canvas, canvas, new CanvasCourseContentGateway(canvas), bearer);
             var tools = new HttpMcpToolGateway(localServer.getEndpoint(), bearer,
-                    Set.of(
-                            "list_courses",
-                            "list_resources",
-                            "read_page",
-                            "list_content",
-                            "read_content"
-                    ));
-            var agent = new UnconfiguredAgentGateway();
+                    Set.of("list_content", "read_content"));
             CanvasMcpServer server = localServer;
             String initialCourse = args.length == 0 ? null : args[0];
             SwingUtilities.invokeLater(() -> {
                 JFrame frame = new JFrame("Canvas Academic Assistant — Browse course");
-                frame.setContentPane(AppBuilder.buildMcpWorkspace(tools, agent, worker, browse, model, initialCourse));
+                frame.setContentPane(AppBuilder.buildMcpWorkspace(tools, worker, browse, model, initialCourse));
                 frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
                 frame.addWindowListener(new WindowAdapter() {
                     @Override public void windowClosed(WindowEvent event) {
