@@ -1,7 +1,9 @@
 package data_access.local;
 
 import entity.SavedResource;
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import use_case.saved_resources.SaveResult;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class LocalSavedResourceGatewayTest {
@@ -18,20 +21,16 @@ class LocalSavedResourceGatewayTest {
     @TempDir
     Path temporaryDirectory;
 
+    private Path file() {
+        return temporaryDirectory.resolve("saved-resources.json");
+    }
+
     @Test
     void savesResourceAndLoadsItAfterReopeningGateway() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
         URI url = URI.create("https://canvas.example.edu/courses/7/pages/syllabus");
+        LocalSavedResourceGateway first = new LocalSavedResourceGateway(file());
 
-        LocalSavedResourceGateway first =
-                new LocalSavedResourceGateway(file);
-
-        SaveResult result = first.save(
-                "Course syllabus",
-                url,
-                7L,
-                "CSC207"
-        );
+        SaveResult result = first.save("Course syllabus", url, 7L, "CSC207");
 
         assertTrue(result.isSuccessful());
         assertFalse(result.isAlreadySaved());
@@ -40,10 +39,7 @@ class LocalSavedResourceGatewayTest {
         assertEquals(7L, result.getResource().getCourseId());
         assertEquals("CSC207", result.getResource().getCourseName());
 
-        LocalSavedResourceGateway reopened =
-                new LocalSavedResourceGateway(file);
-
-        List<SavedResource> resources = reopened.findAll();
+        List<SavedResource> resources = new LocalSavedResourceGateway(file()).findAll();
 
         assertEquals(1, resources.size());
         assertEquals("Course syllabus", resources.get(0).getTitle());
@@ -54,21 +50,17 @@ class LocalSavedResourceGatewayTest {
 
     @Test
     void doesNotSaveTheSameUrlTwice() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
         URI url = URI.create("https://canvas.example.edu/courses/7/pages/syllabus");
+        LocalSavedResourceGateway gateway = new LocalSavedResourceGateway(file());
 
-        LocalSavedResourceGateway gateway =
-                new LocalSavedResourceGateway(file);
-
-        SaveResult first = gateway.save("First title", url);
+        SaveResult first = gateway.save("First title", url, 7L, "CSC207");
         gateway.updateNote(first.getResource().getId(), "Keep this note.");
 
-        SaveResult duplicate = gateway.save("Different title", url);
+        SaveResult duplicate = gateway.save("Different title", url, 7L, "CSC207");
 
         assertTrue(duplicate.isSuccessful());
         assertTrue(duplicate.isAlreadySaved());
-        assertEquals(first.getResource().getId(),
-                duplicate.getResource().getId());
+        assertEquals(first.getResource().getId(), duplicate.getResource().getId());
         assertEquals(1, gateway.findAll().size());
 
         // The original resource, including its note, remains unchanged.
@@ -79,126 +71,87 @@ class LocalSavedResourceGatewayTest {
 
     @Test
     void updatesAndClearsNote() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
         URI url = URI.create("https://canvas.example.edu/courses/7/pages/week-1");
-
-        LocalSavedResourceGateway gateway =
-                new LocalSavedResourceGateway(file);
-
-        SavedResource resource = gateway.save("Week 1", url)
-                .getResource();
+        LocalSavedResourceGateway gateway = new LocalSavedResourceGateway(file());
+        SavedResource resource = gateway.save("Week 1", url, 7L, "CSC207").getResource();
 
         assertTrue(gateway.updateNote(resource.getId(), "Review this page."));
-        assertEquals(
-                "Review this page.",
-                gateway.findAll().get(0).getNote()
-        );
+        assertEquals("Review this page.", gateway.findAll().get(0).getNote());
 
-        assertTrue(gateway.clearNote(resource.getId()));
+        assertTrue(gateway.updateNote(resource.getId(), ""));
         assertEquals("", gateway.findAll().get(0).getNote());
-    }
 
-    @Test
-    void searchesTitlesWithoutCaseSensitivity() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
-
-        LocalSavedResourceGateway gateway =
-                new LocalSavedResourceGateway(file);
-
-        gateway.save(
-                "Introduction to Arrays",
-                URI.create("https://canvas.example.edu/pages/arrays")
-        );
-        gateway.save(
-                "Binary Search Trees",
-                URI.create("https://canvas.example.edu/pages/trees")
-        );
-
-        assertEquals(
-                1,
-                gateway.findByTitle("ARRAYS").size()
-        );
-        assertEquals(
-                1,
-                gateway.findByTitle("trees").size()
-        );
-        assertEquals(
-                2,
-                gateway.findByTitle("").size()
-        );
+        assertFalse(gateway.updateNote("missing-id", "x"));
     }
 
     @Test
     void deletesResourceAndPersistsDeletion() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
         URI url = URI.create("https://canvas.example.edu/pages/to-delete");
-
-        LocalSavedResourceGateway gateway =
-                new LocalSavedResourceGateway(file);
-
-        SavedResource resource = gateway.save("Temporary page", url)
-                .getResource();
+        LocalSavedResourceGateway gateway = new LocalSavedResourceGateway(file());
+        SavedResource resource = gateway.save("Temporary page", url, null, "").getResource();
 
         assertTrue(gateway.delete(resource.getId()));
         assertTrue(gateway.findAll().isEmpty());
 
-        LocalSavedResourceGateway reopened =
-                new LocalSavedResourceGateway(file);
-
+        LocalSavedResourceGateway reopened = new LocalSavedResourceGateway(file());
         assertTrue(reopened.findAll().isEmpty());
         assertFalse(reopened.delete(resource.getId()));
     }
 
     @Test
     void separateGatewayInstancesDoNotOverwriteEachOther() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
+        LocalSavedResourceGateway first = new LocalSavedResourceGateway(file());
+        LocalSavedResourceGateway second = new LocalSavedResourceGateway(file());
 
-        LocalSavedResourceGateway first =
-                new LocalSavedResourceGateway(file);
-        LocalSavedResourceGateway second =
-                new LocalSavedResourceGateway(file);
+        first.save("First resource", URI.create("https://canvas.example.edu/pages/first"), null, "");
+        second.save("Second resource", URI.create("https://canvas.example.edu/pages/second"), null, "");
 
-        first.save(
-                "First resource",
-                URI.create("https://canvas.example.edu/pages/first")
-        );
-
-        second.save(
-                "Second resource",
-                URI.create("https://canvas.example.edu/pages/second")
-        );
-
-        LocalSavedResourceGateway reopened =
-                new LocalSavedResourceGateway(file);
-
-        List<SavedResource> resources = reopened.findAll();
+        List<SavedResource> resources = new LocalSavedResourceGateway(file()).findAll();
 
         assertEquals(2, resources.size());
-        assertTrue(resources.stream().anyMatch(
-                resource -> resource.getTitle().equals("First resource")
-        ));
-        assertTrue(resources.stream().anyMatch(
-                resource -> resource.getTitle().equals("Second resource")
-        ));
+        assertTrue(resources.stream().anyMatch(r -> r.getTitle().equals("First resource")));
+        assertTrue(resources.stream().anyMatch(r -> r.getTitle().equals("Second resource")));
+        assertEquals(2, first.findAll().size());
     }
 
     @Test
     void missingCourseNameBecomesUnknownCourse() {
-        Path file = temporaryDirectory.resolve("saved-resources.json");
+        LocalSavedResourceGateway gateway = new LocalSavedResourceGateway(file());
 
-        LocalSavedResourceGateway gateway =
-                new LocalSavedResourceGateway(file);
+        SavedResource resource = gateway.save("Page without course",
+                URI.create("https://canvas.example.edu/pages/orphan"), null, "").getResource();
 
-        SavedResource resource = gateway.save(
-                "Page without course",
-                URI.create("https://canvas.example.edu/pages/orphan"),
-                null,
-                ""
-        ).getResource();
+        assertEquals(SavedResource.UNKNOWN_COURSE, resource.getCourseName());
+    }
 
-        assertEquals(
-                SavedResource.UNKNOWN_COURSE,
-                resource.getCourseName()
-        );
+    @Test
+    void damagedFileIsReportedInsteadOfShownAsEmpty() throws IOException {
+        Files.writeString(file(), "not json");
+        LocalSavedResourceGateway gateway = new LocalSavedResourceGateway(file());
+
+        assertThrows(IllegalStateException.class, gateway::findAll);
+        assertThrows(IllegalStateException.class, () -> gateway.delete("x"));
+        assertThrows(IllegalStateException.class, () -> gateway.updateNote("x", "note"));
+
+        SaveResult result = gateway.save("Page",
+                URI.create("https://canvas.example.edu/pages/a"), null, "");
+        assertFalse(result.isSuccessful());
+        // The damaged file must not be overwritten.
+        assertEquals("not json", Files.readString(file()));
+    }
+
+    @Test
+    void duplicateLinksInFileAreCleanedOnLoad() throws IOException {
+        String entry = "{\"id\":\"%s\",\"title\":\"%s\","
+                + "\"sourceUrl\":\"https://canvas.example.edu/pages/a\","
+                + "\"courseId\":7,\"courseName\":\"CSC207\",\"note\":\"\"}";
+        Files.writeString(file(), "[" + String.format(entry, "1", "First") + ","
+                + String.format(entry, "2", "Copy") + "]");
+
+        List<SavedResource> resources = new LocalSavedResourceGateway(file()).findAll();
+
+        assertEquals(1, resources.size());
+        assertEquals("First", resources.get(0).getTitle());
+        assertFalse(Files.readString(file()).contains("Copy"));
     }
 }

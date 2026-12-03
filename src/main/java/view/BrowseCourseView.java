@@ -22,8 +22,27 @@ import javax.swing.JTextField;
 import javax.swing.event.HyperlinkEvent;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
+import java.awt.Point;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.net.URISyntaxException;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Element;
+import javax.swing.text.html.HTML;
+import javax.swing.text.html.HTMLDocument;
 
 public final class BrowseCourseView extends JPanel {
+    /** The href and visible text of a link in the preview. */
+    private static final class PreviewLink {
+        final String href;
+        final String text;
+
+        PreviewLink(String href, String text) {
+            this.href = href;
+            this.text = text;
+        }
+    }
     private final JTextField address = new JTextField(24);
     private final JButton open = new JButton("Open course");
     private final JButton original = new JButton("Open original in Canvas");
@@ -74,6 +93,7 @@ public final class BrowseCourseView extends JPanel {
         JButton save = new JButton("Save selected resource");
         if (saveController != null) {
             save.setEnabled(false);
+            save.setToolTipText("Right-click an item to select it without opening it, then click Save.");
             actions.add(save);
             save.addActionListener(event -> {
                 var state = model.state();
@@ -125,6 +145,37 @@ public final class BrowseCourseView extends JPanel {
                 status.setText("This link could not be opened.");
             }
         });
+        if (saveController != null) {
+            preview.setToolTipText("Right-click a link to save it.");
+            preview.addMouseListener(new MouseAdapter() {
+                @Override public void mousePressed(MouseEvent event) { showSaveMenu(event); }
+                @Override public void mouseReleased(MouseEvent event) { showSaveMenu(event); }
+
+                private void showSaveMenu(MouseEvent event) {
+                    if (!event.isPopupTrigger()) { return; }
+                    var state = model.state();
+                    if (state.loading || state.courseId <= 0 || state.pageSource == null) { return; }
+                    PreviewLink link = linkAt(event.getPoint());
+                    if (link == null) { return; }
+                    URI target;
+                    try {
+                        target = savableLink(state.pageSource, link.href);
+                    } catch (IllegalArgumentException | URISyntaxException exception) {
+                        status.setText("This link could not be saved.");
+                        return;
+                    }
+                    if (target == null) { return; }
+                    String name = link.text.isEmpty() ? target.toASCIIString() : link.text;
+                    JMenuItem item = new JMenuItem("Save link \"" + shorten(name) + "\"");
+                    item.putClientProperty("html.disable", Boolean.TRUE);
+                    item.addActionListener(choice ->
+                            saveController.save(name, target.toASCIIString(), state.courseId, state.courseName));
+                    JPopupMenu menu = new JPopupMenu();
+                    menu.add(item);
+                    menu.show(preview, event.getX(), event.getY());
+                }
+            });
+        }
         recent.addActionListener(event -> {
             JPopupMenu menu = new JPopupMenu();
             for (String link : controller.recentCourses()) {
@@ -202,6 +253,107 @@ public final class BrowseCourseView extends JPanel {
         });
         return Jsoup.clean(document.body().html(), state.pageSource.toASCIIString(),
                 Safelist.relaxed().removeTags("img").removeProtocols("a", "href", "ftp", "mailto"));
+    }
+
+    /** Finds the <a> element under the mouse, if any, together with its full visible text. */
+    private PreviewLink linkAt(Point point) {
+        if (!(preview.getDocument() instanceof HTMLDocument)) {
+            return null;
+        }
+
+        HTMLDocument document = (HTMLDocument) preview.getDocument();
+        int position = preview.viewToModel2D(point);
+
+        if (position < 0) {
+            return null;
+        }
+
+        Element element = document.getCharacterElement(position);
+        Object anchor = element.getAttributes().getAttribute(HTML.Tag.A);
+
+        if (!(anchor instanceof AttributeSet)) {
+            return null;
+        }
+
+        Object href = ((AttributeSet) anchor).getAttribute(HTML.Attribute.HREF);
+
+        if (href == null) {
+            return null;
+        }
+
+        // Link text can span several elements, e.g. <a><b>Course</b> Syllabus</a>.
+        int start = element.getStartOffset();
+        int end = element.getEndOffset();
+
+        while (start > 0 && sameAnchor(document, start - 1, anchor)) {
+            start = document.getCharacterElement(start - 1).getStartOffset();
+        }
+
+        while (end < document.getLength() && sameAnchor(document, end, anchor)) {
+            end = document.getCharacterElement(end).getEndOffset();
+        }
+
+        String text;
+        try {
+            text = document
+                    .getText(start, end - start)
+                    .replaceAll("\\s+", " ")
+                    .trim();
+        } catch (BadLocationException exception) {
+            text = "";
+        }
+
+        return new PreviewLink(href.toString(), text);
+    }
+
+    private static boolean sameAnchor(
+            HTMLDocument document,
+            int position,
+            Object anchor) {
+        return anchor.equals(
+                document.getCharacterElement(position)
+                        .getAttributes()
+                        .getAttribute(HTML.Tag.A));
+    }
+
+    /** Resolves a preview href to a savable web address, or null if it should not be saved. */
+    private static URI savableLink(
+            URI page,
+            String href) throws URISyntaxException {
+        String trimmed = href.trim();
+
+        if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+            return null;
+        }
+
+        URI target = page.resolve(trimmed.replace(" ", "%20")).normalize();
+        String scheme = target.getScheme();
+
+        if (target.getHost() == null
+                || target.getUserInfo() != null
+                || !("https".equalsIgnoreCase(scheme)
+                || "http".equalsIgnoreCase(scheme))) {
+            return null;
+        }
+
+        if (target.getHost().equalsIgnoreCase(page.getHost())) {
+            // Canvas file links can carry access tokens (?verifier=...);
+            // keep only the page address.
+            target = new URI(
+                    target.getScheme(),
+                    target.getAuthority(),
+                    target.getPath(),
+                    null,
+                    null);
+        }
+
+        return target;
+    }
+
+    private static String shorten(String text) {
+        return text.length() <= 50
+                ? text
+                : text.substring(0, 47) + "…";
     }
 
     public void openCourse(String courseUrl) {

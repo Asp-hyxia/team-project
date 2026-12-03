@@ -39,6 +39,17 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         boolean expandable() { return section != null || (row != null && row.moduleId > 0); }
     }
 
+    /** The title and Canvas link of the selected tree entry, whether it is a tab or a listed item. */
+    static final class SelectedResource {
+        final String title;
+        final URI source;
+
+        SelectedResource(String title, URI source) {
+            this.title = title;
+            this.source = source;
+        }
+    }
+
     private final BrowseCourseController controller;
     private final DefaultTreeModel tree = new DefaultTreeModel(new Node("", null, null));
     private Node modules;
@@ -65,6 +76,18 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         });
         addTreeExpansionListener(this);
         addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                // Right-click selects the item for Save without opening it.
+                if (javax.swing.SwingUtilities.isRightMouseButton(event)) {
+                    TreePath path = getPathForLocation(event.getX(), event.getY());
+                    if (path != null) {
+                        setSelectionPath(path);
+                        requestFocusInWindow();
+                    }
+                }
+            }
+
             @Override
             public void mouseClicked(MouseEvent event) {
                 if (event.getClickCount() == 1 && javax.swing.SwingUtilities.isLeftMouseButton(event)) {
@@ -102,11 +125,18 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         return 0;
     }
 
-    Row selectedResource() {
+    SelectedResource selectedResource() {
         TreePath selection = getSelectionPath();
         if (selection == null) { return null; }
-        Row row = ((Node) selection.getLastPathComponent()).row;
-        return row == null || row.source == null ? null : row;
+        Node node = (Node) selection.getLastPathComponent();
+        if (node.row != null) {
+            return node.row.source == null ? null : new SelectedResource(node.row.title, node.row.source);
+        }
+        // Top-level Canvas tabs (Syllabus, Pages, ...) keep their link on the node itself.
+        if (node.link != null) {
+            return new SelectedResource(String.valueOf(node.getUserObject()), node.link);
+        }
+        return null;
     }
 
     void showCourse(long id, boolean modulesHome, List<Tab> tabs, String warning) {

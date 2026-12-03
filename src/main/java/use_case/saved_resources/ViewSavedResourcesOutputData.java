@@ -1,15 +1,14 @@
 package use_case.saved_resources;
 
-import entity.SavedResource;
 import java.util.List;
 
 public final class ViewSavedResourcesOutputData {
-    private final List<SavedResource> resources;
+    private final List<SavedResourceItem> resources;
     private final boolean successful;
     private final String message;
 
     public ViewSavedResourcesOutputData(
-            List<SavedResource> resources,
+            List<SavedResourceItem> resources,
             boolean successful,
             String message) {
 
@@ -31,7 +30,7 @@ public final class ViewSavedResourcesOutputData {
         );
     }
 
-    public List<SavedResource> getResources() {
+    public List<SavedResourceItem> getResources() {
         return resources;
     }
 

@@ -10,19 +10,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import use_case.saved_resources.SaveResult;
 import use_case.saved_resources.SavedResourceGateway;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * JSON-backed local storage for UC4 saved resources.
  *
- * The default constructor stores data under the user's home directory.
- * Tests can inject a temporary file through the Path constructor.
+ * Every operation reloads the file first, so several gateway instances in the
+ * same JVM do not overwrite each other. findAll, updateNote, and delete throw
+ * IllegalStateException when the file cannot be read or written.
  */
 public final class LocalSavedResourceGateway implements SavedResourceGateway {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -44,39 +44,20 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         if (storageFile == null) {
             throw new IllegalArgumentException("Storage file is required.");
         }
-
         this.storageFile = storageFile.toAbsolutePath().normalize();
         load();
     }
 
     @Override
-    public synchronized SaveResult save(String title, URI sourceUrl) {
-        return save(title, sourceUrl, null, SavedResource.UNKNOWN_COURSE);
-    }
-
-    @Override
-    public synchronized SaveResult save(
-            String title,
-            URI sourceUrl,
-            Long courseId,
-            String courseName) {
-
+    public synchronized SaveResult save(String title, URI sourceUrl, Long courseId, String courseName) {
         synchronized (STORAGE_LOCK) {
             reloadLatest();
-
             if (storageError != null) {
                 return SaveResult.failure(storageError);
             }
 
             SavedResource candidate = new SavedResource(
-                    UUID.randomUUID().toString(),
-                    title,
-                    sourceUrl,
-                    courseId,
-                    courseName,
-                    ""
-            );
-
+                    UUID.randomUUID().toString(), title, sourceUrl, courseId, courseName, "");
             String candidateKey = sourceKey(candidate.getSourceUrl());
 
             for (SavedResource existing : resources) {
@@ -86,7 +67,6 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
             }
 
             resources.add(candidate);
-
             try {
                 persist();
                 return new SaveResult(candidate, false);
@@ -100,65 +80,39 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
 
     @Override
     public synchronized List<SavedResource> findAll() {
-        return List.copyOf(resources);
-    }
-
-    @Override
-    public synchronized List<SavedResource> findByTitle(String query) {
-        String normalized = query == null
-                ? ""
-                : query.toLowerCase(Locale.ROOT).strip();
-
-        if (normalized.isEmpty()) {
-            return findAll();
-        }
-
-        List<SavedResource> result = new ArrayList<>();
-        for (SavedResource resource : resources) {
-            if (resource.getTitle()
-                    .toLowerCase(Locale.ROOT)
-                    .contains(normalized)) {
-                result.add(resource);
+        synchronized (STORAGE_LOCK) {
+            reloadLatest();
+            if (storageError != null) {
+                throw new IllegalStateException(storageError);
             }
+            return List.copyOf(resources);
         }
-        return List.copyOf(result);
     }
 
     @Override
     public synchronized boolean updateNote(String id, String note) {
         synchronized (STORAGE_LOCK) {
             reloadLatest();
-
             if (storageError != null) {
-                return false;
+                throw new IllegalStateException(storageError);
             }
 
             for (int index = 0; index < resources.size(); index++) {
                 SavedResource old = resources.get(index);
-
                 if (old.getId().equals(id)) {
-                    SavedResource updated = new SavedResource(
-                            old.getId(),
-                            old.getTitle(),
-                            old.getSourceUrl(),
-                            old.getCourseId(),
-                            old.getCourseName(),
-                            note
-                    );
-
+                    SavedResource updated = new SavedResource(old.getId(), old.getTitle(),
+                            old.getSourceUrl(), old.getCourseId(), old.getCourseName(), note);
                     resources.set(index, updated);
-
                     try {
                         persist();
                         return true;
                     }
                     catch (IllegalStateException failure) {
                         resources.set(index, old);
-                        return false;
+                        throw failure;
                     }
                 }
             }
-
             return false;
         }
     }
@@ -167,33 +121,28 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
     public synchronized boolean delete(String id) {
         synchronized (STORAGE_LOCK) {
             reloadLatest();
-
             if (storageError != null) {
-                return false;
+                throw new IllegalStateException(storageError);
             }
 
             for (int index = 0; index < resources.size(); index++) {
                 if (resources.get(index).getId().equals(id)) {
                     SavedResource removed = resources.remove(index);
-
                     try {
                         persist();
                         return true;
                     }
                     catch (IllegalStateException failure) {
                         resources.add(index, removed);
-                        return false;
+                        throw failure;
                     }
                 }
             }
-
             return false;
         }
     }
 
-    /**
-     * Allows a Presenter or diagnostic UI to display a storage problem.
-     */
+    /** Allows a diagnostic UI to display a storage problem. */
     public synchronized String storageError() {
         return storageError;
     }
@@ -213,65 +162,43 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         Set<String> loadedUrls = new HashSet<>();
 
         try {
-            String content = Files.readString(
-                    storageFile,
-                    StandardCharsets.UTF_8
-            );
-
+            String content = Files.readString(storageFile, StandardCharsets.UTF_8);
             if (content.isBlank()) {
                 return;
             }
 
-            StoredResource[] stored =
-                    JSON.readValue(content, StoredResource[].class);
-
+            StoredResource[] stored = JSON.readValue(content, StoredResource[].class);
             if (stored == null) {
                 return;
             }
 
             for (StoredResource item : stored) {
                 if (item == null) {
-                    throw new IOException(
-                            "The file contains an empty saved-resource entry."
-                    );
+                    throw new IOException("The file contains an empty saved-resource entry.");
                 }
-
                 URI sourceUrl = URI.create(item.sourceUrl);
-                String sourceKey = sourceKey(sourceUrl);
-
-                if (!loadedUrls.add(sourceKey)) {
+                if (!loadedUrls.add(sourceKey(sourceUrl))) {
                     duplicateFound = true;
                     continue;
                 }
-
-                resources.add(new SavedResource(
-                        item.id,
-                        item.title,
-                        sourceUrl,
-                        item.courseId,
-                        item.courseName,
-                        item.note
-                ));
+                resources.add(new SavedResource(item.id, item.title, sourceUrl,
+                        item.courseId, item.courseName, item.note));
             }
         }
         catch (Exception failure) {
             resources.clear();
-            storageError =
-                    "Saved resources could not be read. "
-                            + "The local storage file may be damaged.";
+            storageError = "Saved resources could not be read. "
+                    + "The local storage file may be damaged.";
             return;
         }
 
-        /*
-         * Keep only the first entry for each URL and clean the JSON file.
-         * If rewriting fails, the deduplicated in-memory list is still kept.
-         */
+        // Keep only the first entry for each URL and clean the JSON file.
         if (duplicateFound) {
             try {
                 persist();
             }
             catch (IllegalStateException ignored) {
-                // storageError is already set by persist().
+                storageError = null; // reads still work; the next write retries the cleanup
             }
         }
     }
@@ -282,7 +209,6 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
 
     private void persist() {
         Path parent = storageFile.getParent();
-
         try {
             if (parent != null) {
                 Files.createDirectories(parent);
@@ -292,35 +218,18 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
             for (SavedResource resource : resources) {
                 stored.add(StoredResource.from(resource));
             }
-
-            String json = JSON.writerWithDefaultPrettyPrinter()
-                    .writeValueAsString(stored);
+            String json = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(stored);
 
             Path temporary = storageFile.resolveSibling(
-                    storageFile.getFileName() + ".tmp-" + UUID.randomUUID()
-            );
-
+                    storageFile.getFileName() + ".tmp-" + UUID.randomUUID());
             try {
-                Files.writeString(
-                        temporary,
-                        json,
-                        StandardCharsets.UTF_8
-                );
-
+                Files.writeString(temporary, json, StandardCharsets.UTF_8);
                 try {
-                    Files.move(
-                            temporary,
-                            storageFile,
-                            StandardCopyOption.ATOMIC_MOVE,
-                            StandardCopyOption.REPLACE_EXISTING
-                    );
+                    Files.move(temporary, storageFile,
+                            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 }
                 catch (AtomicMoveNotSupportedException unsupported) {
-                    Files.move(
-                            temporary,
-                            storageFile,
-                            StandardCopyOption.REPLACE_EXISTING
-                    );
+                    Files.move(temporary, storageFile, StandardCopyOption.REPLACE_EXISTING);
                 }
             }
             finally {
@@ -333,9 +242,7 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         }
     }
 
-    /**
-     * Jackson DTO. The entity itself remains free of data-access concerns.
-     */
+    /** Jackson DTO. The entity itself remains free of data-access concerns. */
     public static final class StoredResource {
         public String id;
         public String title;

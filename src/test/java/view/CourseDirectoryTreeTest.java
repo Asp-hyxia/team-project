@@ -15,6 +15,9 @@ import use_case.browse_course.CourseNavigation;
 import use_case.find_resources.DiscoveryException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class CourseDirectoryTreeTest {
     @Test void moduleItemsLoadOnExpansionAndRetryOnlyWhenReopened() throws Exception {
@@ -49,6 +52,45 @@ class CourseDirectoryTreeTest {
             tree.expandPath(module);
             assertEquals(List.of("MODULES", "items-21", "items-21"), calls);
             assertEquals("No items available.", tree.getPathForRow(2).getLastPathComponent().toString());
+        });
+    }
+
+    @Test void rightClickSelectsAResourceWithoutOpeningIt() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            URI lecture = URI.create("https://canvas.example/courses/1/pages/lecture");
+            CourseBrowseGateway gateway = new CourseBrowseGateway() {
+                @Override public Home readHome(long id) { throw new AssertionError(); }
+                @Override public PageContent readCoursePage(long id, String slug) { throw new AssertionError(); }
+                @Override public CourseNavigation.Listing listSection(long courseId, CourseNavigation.Section section) {
+                    return new CourseNavigation.Listing(
+                            List.of(new CourseNavigation.Entry("Lecture notes", 0, 0, lecture)), List.of());
+                }
+                @Override public CourseNavigation.Listing listModuleItems(long courseId, long moduleId) {
+                    throw new AssertionError();
+                }
+            };
+            BrowseCourseController controller = new BrowseCourseController(
+                    new BrowseCourseInteractor(gateway, URI.create("https://canvas.example")),
+                    new BrowseCoursePresenter(new BrowseCourseViewModel()), Runnable::run, Runnable::run);
+            List<URI> opened = new ArrayList<>();
+            CourseDirectoryTree tree = new CourseDirectoryTree(controller, opened::add);
+            tree.setSize(400, 300);
+            tree.showCourse(1, true, List.of(), "");
+            assertEquals("Lecture notes", tree.getPathForRow(1).getLastPathComponent().toString());
+
+            var bounds = tree.getRowBounds(1);
+            int x = bounds.x + 2;
+            int y = bounds.y + bounds.height / 2;
+            tree.dispatchEvent(new MouseEvent(tree, MouseEvent.MOUSE_PRESSED, 0,
+                    InputEvent.BUTTON3_DOWN_MASK, x, y, 1, true, MouseEvent.BUTTON3));
+            tree.dispatchEvent(new MouseEvent(tree, MouseEvent.MOUSE_RELEASED, 0, 0, x, y, 1, true,
+                    MouseEvent.BUTTON3));
+            tree.dispatchEvent(new MouseEvent(tree, MouseEvent.MOUSE_CLICKED, 0, 0, x, y, 1, false,
+                    MouseEvent.BUTTON3));
+
+            assertNotNull(tree.selectedResource());
+            assertEquals(lecture, tree.selectedResource().source);
+            assertTrue(opened.isEmpty());
         });
     }
 }
