@@ -30,12 +30,19 @@ import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import java.awt.Cursor;
+import java.awt.font.TextAttribute;
+import java.util.HashMap;
+import javax.swing.SwingConstants;
 
 /** UC4 Saved view: saved links grouped by course, with title search, notes, open, and remove. */
 public class SavedResourcesView extends JPanel implements PropertyChangeListener {
     private static final int SEARCH_DELAY_MS = 250;
     private static final int NOTE_PREVIEW_LENGTH = 120;
     private static final Color ERROR = new Color(170, 0, 0);
+
+    private static final Color LINK = new Color(0x0B, 0x5C, 0xAD);
+    private static final Color LINK_HOVER = new Color(0x06, 0x3A, 0x70);
 
     private final SavedResourcesController controller;
     private final SavedResourcesViewModel viewModel;
@@ -127,8 +134,7 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
     }
 
     private JComponent resourceRow(SavedResourceViewData resource) {
-        JLabel title = plainLabel(resource.getTitle());
-        title.setFont(title.getFont().deriveFont(Font.BOLD));
+        JButton title = titleLink(resource);
         JLabel note = plainLabel(notePreview(resource.getNote()));
         if (resource.getNote().isBlank()) {
             note.setForeground(Color.GRAY);
@@ -151,7 +157,6 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         };
         // Labels with tooltips receive their own mouse events, so each part listens.
         information.addMouseListener(doubleClickOpens);
-        title.addMouseListener(doubleClickOpens);
         note.addMouseListener(doubleClickOpens);
 
         JButton open = new JButton("Open in Canvas");
@@ -178,6 +183,36 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         row.setAlignmentX(LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
+    }
+
+    /** A title that looks like a hyperlink and opens on one click; Tab + Space also work. */
+    private JButton titleLink(SavedResourceViewData resource) {
+        JButton link = new JButton(resource.getTitle());
+        // Canvas titles are untrusted text, so Swing must not render them as HTML.
+        link.putClientProperty("html.disable", Boolean.TRUE);
+
+        Font bold = link.getFont().deriveFont(Font.BOLD);
+        Map<TextAttribute, Object> attributes = new HashMap<>(bold.getAttributes());
+        attributes.put(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON);
+        link.setFont(bold.deriveFont(attributes));
+        link.setForeground(LINK);
+
+        link.setBorder(BorderFactory.createEmptyBorder(1, 0, 1, 0));
+        link.setBorderPainted(false);
+        link.setContentAreaFilled(false);
+        link.setOpaque(false);
+        link.setHorizontalAlignment(SwingConstants.LEFT);
+        link.setAlignmentX(LEFT_ALIGNMENT);
+        link.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        link.setToolTipText(resource.getSourceUrl().toString());   // URI → String
+        link.getAccessibleContext().setAccessibleName("Open " + resource.getTitle());
+
+        link.addActionListener(event -> LinkOpener.open(this, resource.getSourceUrl()));
+        link.addMouseListener(new MouseAdapter() {
+            @Override public void mouseEntered(MouseEvent event) { link.setForeground(LINK_HOVER); }
+            @Override public void mouseExited(MouseEvent event) { link.setForeground(LINK); }
+        });
+        return link;
     }
 
     private void editNote(SavedResourceViewData resource) {

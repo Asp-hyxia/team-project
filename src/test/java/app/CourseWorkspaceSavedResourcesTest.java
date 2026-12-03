@@ -121,8 +121,8 @@ final class CourseWorkspaceSavedResourcesTest {
             return null;
         });
         edt(() -> {
-            assertNotNull(label(tabs.getSelectedComponent(), "Lecture notes"));
-            assertNotNull(label(tabs.getSelectedComponent(), "Assignment"));
+            assertNotNull(button(tabs.getSelectedComponent(), "Lecture notes"));
+            assertNotNull(button(tabs.getSelectedComponent(), "Assignment"));
             return null;
         });
 
