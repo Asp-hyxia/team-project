@@ -27,9 +27,15 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import javax.swing.JMenuItem;
+import javax.swing.JPopupMenu;
 
 public final class CourseQuestionView extends JPanel {
     private static final int ANSWER_REFRESH_MS = 50;
+    /** Marks transcript text that belongs to a citation. */
+    private static final Object CITATION = new Object();
     private static final java.util.regex.Pattern MODULE_POSITION =
             java.util.regex.Pattern.compile("^Modules / (.+ #[0-9]+) @([0-9]{1,9})(?: / .*)?$");
 
@@ -95,6 +101,10 @@ public final class CourseQuestionView extends JPanel {
         });
 
         JScrollPane answerPane = new JScrollPane(result);
+        result.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent event) { showCitationMenu(event); }
+            @Override public void mouseReleased(MouseEvent event) { showCitationMenu(event); }
+        });
         answerPane.setBorder(BorderFactory.createTitledBorder("Conversation"));
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referenceArea, answerPane);
         split.setResizeWeight(0.25);
@@ -262,8 +272,12 @@ public final class CourseQuestionView extends JPanel {
     private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {
         result.append("\n\nSources:");
         for (var citation : citations) {
-            result.append("\n" + citation.title + "\n");
-            result.appendWithLinks(citation.url);
+            var source = new SimpleAttributeSet();
+            source.addAttribute(CITATION, citation);
+            result.append("\n");
+            result.append(citation.title, source);
+            result.append("\n");
+            result.appendWithLinks(citation.url, source);
             if (saveCitation != null) {
                 JButton save = new JButton("Save");
                 save.getAccessibleContext().setAccessibleName("Save " + citation.title);
@@ -273,6 +287,33 @@ public final class CourseQuestionView extends JPanel {
                 result.append(" ", attributes);
             }
         }
+    }
+
+    private void showCitationMenu(MouseEvent event) {
+        if (!event.isPopupTrigger()) { return; }
+        JPopupMenu menu = citationMenu(result.viewToModel2D(event.getPoint()));
+        if (menu != null) {
+            menu.show(result, event.getX(), event.getY());
+        }
+    }
+
+    /** Returns the context menu for the citation at this transcript offset, or null. */
+    JPopupMenu citationMenu(int offset) {
+        var document = result.getStyledDocument();
+        if (offset < 0 || offset >= document.getLength()) { return null; }
+        Object value = document.getCharacterElement(offset).getAttributes().getAttribute(CITATION);
+        if (!(value instanceof CourseQuestionViewModel.Citation)) { return null; }
+        var citation = (CourseQuestionViewModel.Citation) value;
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem open = new JMenuItem("Open link");
+        open.addActionListener(choice -> result.openWebLink(citation.url));
+        menu.add(open);
+        if (saveCitation != null) {
+            JMenuItem save = new JMenuItem("Save to Saved");
+            save.addActionListener(choice -> saveCitation.accept(citation.title, citation.url));
+            menu.add(save);
+        }
+        return menu;
     }
 
     private JPanel referenceGroup(String location, Map<String, JPanel> groups) {

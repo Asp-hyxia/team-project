@@ -74,6 +74,7 @@ public final class BrowseCourseView extends JPanel {
         JButton save = new JButton("Save selected resource");
         if (saveController != null) {
             save.setEnabled(false);
+            save.setToolTipText("Right-click an item to select it without opening it, then click Save.");
             actions.add(save);
             save.addActionListener(event -> {
                 var state = model.state();

@@ -66,6 +66,18 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         addTreeExpansionListener(this);
         addMouseListener(new MouseAdapter() {
             @Override
+            public void mousePressed(MouseEvent event) {
+                // Right-click selects the item for Save without opening it.
+                if (javax.swing.SwingUtilities.isRightMouseButton(event)) {
+                    TreePath path = getPathForLocation(event.getX(), event.getY());
+                    if (path != null) {
+                        setSelectionPath(path);
+                        requestFocusInWindow();
+                    }
+                }
+            }
+
+            @Override
             public void mouseClicked(MouseEvent event) {
                 if (event.getClickCount() == 1 && javax.swing.SwingUtilities.isLeftMouseButton(event)) {
                     activate(getPathForLocation(event.getX(), event.getY()), open);
