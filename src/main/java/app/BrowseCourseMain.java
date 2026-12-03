@@ -45,7 +45,18 @@ public final class BrowseCourseMain {
             String initialCourse = args.length == 0 ? null : args[0];
             SwingUtilities.invokeLater(() -> {
                 JFrame frame = new JFrame("Canvas Academic Assistant — Browse course");
-                frame.setContentPane(AppBuilder.buildMcpWorkspace(tools, worker, browse, model, initialCourse, defaults));
+                frame.setContentPane(
+                        AppBuilder.buildMcpWorkspace(
+                                tools,
+                                worker,
+                                browse,
+                                model,
+                                initialCourse,
+                                defaults,
+                                canvas,
+                                canvas
+                        )
+                );
                 frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
                 frame.addWindowListener(new WindowAdapter() {
                     @Override public void windowClosed(WindowEvent event) {
