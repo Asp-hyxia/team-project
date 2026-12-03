@@ -3,131 +3,207 @@ package view;
 import interface_adapter.saved_resources.SavedResourceViewData;
 import interface_adapter.saved_resources.SavedResourcesController;
 import interface_adapter.saved_resources.SavedResourcesViewModel;
-
-import javax.swing.*;
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
-import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import javax.swing.UIManager;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 
+/** UC4 Saved view: saved links grouped by course, with title search, notes, open, and remove. */
 public class SavedResourcesView extends JPanel implements PropertyChangeListener {
+    private static final int SEARCH_DELAY_MS = 250;
+    private static final int NOTE_PREVIEW_LENGTH = 120;
+    private static final Color ERROR = new Color(170, 0, 0);
 
     private final SavedResourcesController controller;
     private final SavedResourcesViewModel viewModel;
-    private final JPanel resourcesPanel;
-    private final JLabel messageLabel;
+    private final JTextField searchField = new JTextField(24);
+    private final JLabel messageLabel = new JLabel(" ");
+    private final JPanel resourcesPanel = new JPanel();
+    private final Timer searchTimer = new Timer(SEARCH_DELAY_MS, event -> refresh());
 
-    public SavedResourcesView(
-            SavedResourcesController controller,
-            SavedResourcesViewModel viewModel) {
-
+    public SavedResourcesView(SavedResourcesController controller, SavedResourcesViewModel viewModel) {
         this.controller = controller;
         this.viewModel = viewModel;
-
-        this.viewModel.addListener(this);
+        viewModel.addListener(this);
 
         setLayout(new BorderLayout(10, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        add(searchBar(), BorderLayout.NORTH);
 
-        messageLabel = new JLabel();
-        add(messageLabel, BorderLayout.NORTH);
-
-        resourcesPanel = new JPanel();
         resourcesPanel.setLayout(new BoxLayout(resourcesPanel, BoxLayout.Y_AXIS));
+        JScrollPane scroll = new JScrollPane(resourcesPanel);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        add(scroll, BorderLayout.CENTER);
+        render();
+    }
 
-        JScrollPane scrollPane = new JScrollPane(resourcesPanel);
-        add(scrollPane, BorderLayout.CENTER);
-
-        refreshView();
+    /** Reloads saved resources with the current search text. Call on the Event Dispatch Thread. */
+    public void refresh() {
+        controller.search(searchField.getText());
     }
 
     @Override
     public void propertyChange(PropertyChangeEvent event) {
         if (SwingUtilities.isEventDispatchThread()) {
-            refreshView();
+            render();
         }
         else {
-            SwingUtilities.invokeLater(this::refreshView);
+            SwingUtilities.invokeLater(this::render);
         }
     }
 
-    private void refreshView() {
+    private JComponent searchBar() {
+        searchTimer.setRepeats(false);
+        searchField.getAccessibleContext().setAccessibleName("Search saved titles");
+        searchField.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { searchTimer.restart(); }
+            @Override public void removeUpdate(DocumentEvent e) { searchTimer.restart(); }
+            @Override public void changedUpdate(DocumentEvent e) { searchTimer.restart(); }
+        });
+        searchField.addActionListener(event -> {
+            searchTimer.stop();
+            refresh();
+        });
+        JButton clear = new JButton("Clear");
+        clear.addActionListener(event -> searchField.setText(""));
+
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        row.add(new JLabel("Search titles:"));
+        row.add(searchField);
+        row.add(clear);
+
+        JPanel bar = new JPanel(new BorderLayout(0, 6));
+        bar.add(row, BorderLayout.NORTH);
+        bar.add(messageLabel, BorderLayout.SOUTH);
+        return bar;
+    }
+
+    private void render() {
         SavedResourcesViewModel.State state = viewModel.getState();
+        messageLabel.setText(state.message == null || state.message.isBlank() ? " " : state.message);
+        messageLabel.setForeground(state.successful ? UIManager.getColor("Label.foreground") : ERROR);
 
-        messageLabel.setText(state.message);
         resourcesPanel.removeAll();
-
-        for (SavedResourceViewData resource : state.resources) {
-            resourcesPanel.add(createResourceRow(resource));
-            resourcesPanel.add(Box.createVerticalStrut(8));
+        for (Map.Entry<String, List<SavedResourceViewData>> group : state.groups.entrySet()) {
+            resourcesPanel.add(courseHeader(group.getKey(), group.getValue().size()));
+            for (SavedResourceViewData resource : group.getValue()) {
+                resourcesPanel.add(resourceRow(resource));
+                resourcesPanel.add(Box.createVerticalStrut(6));
+            }
         }
-
         resourcesPanel.revalidate();
         resourcesPanel.repaint();
     }
 
-    private JPanel createResourceRow(SavedResourceViewData resource) {
-        JPanel row = new JPanel(new BorderLayout(10, 5));
-        row.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+    private static JLabel courseHeader(String courseName, int count) {
+        JLabel header = plainLabel(courseName + " (" + count + ")");
+        header.setFont(header.getFont().deriveFont(Font.BOLD, header.getFont().getSize2D() + 2f));
+        header.setBorder(BorderFactory.createEmptyBorder(8, 0, 4, 0));
+        header.setAlignmentX(LEFT_ALIGNMENT);
+        return header;
+    }
 
-        JPanel informationPanel = new JPanel();
-        informationPanel.setLayout(new BoxLayout(informationPanel, BoxLayout.Y_AXIS));
+    private JComponent resourceRow(SavedResourceViewData resource) {
+        JLabel title = plainLabel(resource.getTitle());
+        title.setFont(title.getFont().deriveFont(Font.BOLD));
+        JLabel note = plainLabel(notePreview(resource.getNote()));
+        if (resource.getNote().isBlank()) {
+            note.setForeground(Color.GRAY);
+        }
+        else {
+            note.setToolTipText(resource.getNote());
+        }
 
-        JLabel titleLabel = new JLabel(resource.getTitle());
-        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD));
+        JPanel information = new JPanel();
+        information.setLayout(new BoxLayout(information, BoxLayout.Y_AXIS));
+        information.setOpaque(false);
+        information.add(title);
+        information.add(note);
+        MouseAdapter doubleClickOpens = new MouseAdapter() {
+            @Override public void mouseClicked(MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 2) {
+                    LinkOpener.open(SavedResourcesView.this, resource.getSourceUrl());
+                }
+            }
+        };
+        // Labels with tooltips receive their own mouse events, so each part listens.
+        information.addMouseListener(doubleClickOpens);
+        title.addMouseListener(doubleClickOpens);
+        note.addMouseListener(doubleClickOpens);
 
-        JLabel courseLabel = new JLabel(resource.getCourseName());
-        JLabel noteLabel = new JLabel(resource.getNote());
+        JButton open = new JButton("Open in Canvas");
+        open.addActionListener(event -> LinkOpener.open(this, resource.getSourceUrl()));
+        JButton editNote = new JButton(resource.getNote().isBlank() ? "Add note" : "Edit note");
+        editNote.addActionListener(event -> editNote(resource));
+        JButton remove = new JButton("Remove");
+        remove.addActionListener(event -> controller.remove(resource.getId()));
+        open.getAccessibleContext().setAccessibleName("Open " + resource.getTitle());
+        editNote.getAccessibleContext().setAccessibleName("Edit note for " + resource.getTitle());
+        remove.getAccessibleContext().setAccessibleName("Remove " + resource.getTitle());
 
-        informationPanel.add(titleLabel);
-        informationPanel.add(courseLabel);
-        informationPanel.add(noteLabel);
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions.setOpaque(false);
+        actions.add(open);
+        actions.add(editNote);
+        actions.add(remove);
 
-        JPanel actionsPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-
-        JButton openButton = new JButton("Open in Canvas");
-        openButton.addActionListener(event -> openInCanvas(resource));
-
-        JButton removeButton = new JButton("Remove");
-        removeButton.addActionListener(event ->
-                controller.remove(resource.getId())
-        );
-
-        actionsPanel.add(openButton);
-        actionsPanel.add(removeButton);
-
-        row.add(informationPanel, BorderLayout.CENTER);
-        row.add(actionsPanel, BorderLayout.EAST);
-
+        JPanel row = new JPanel(new BorderLayout(10, 4));
+        row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY),
+                BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+        row.add(information, BorderLayout.CENTER);
+        row.add(actions, BorderLayout.EAST);
+        row.setAlignmentX(LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
     }
 
-    private void openInCanvas(SavedResourceViewData resource) {
-        if (resource.getSourceUrl() == null) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "This resource does not have a Canvas URL.",
-                    "Cannot open resource",
-                    JOptionPane.WARNING_MESSAGE
-            );
-            return;
+    private void editNote(SavedResourceViewData resource) {
+        JTextArea area = new JTextArea(resource.getNote(), 6, 40);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        int choice = JOptionPane.showConfirmDialog(this, new JScrollPane(area),
+                "Note for " + resource.getTitle(), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (choice == JOptionPane.OK_OPTION) {
+            controller.updateNote(resource.getId(), area.getText());
         }
+    }
 
-        try {
-            if (!Desktop.isDesktopSupported()
-                    || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                throw new IOException("Desktop browsing is not supported.");
-            }
+    private static String notePreview(String note) {
+        if (note.isBlank()) {
+            return "No note";
+        }
+        String oneLine = note.replaceAll("\\s+", " ").strip();
+        return oneLine.length() <= NOTE_PREVIEW_LENGTH ? oneLine
+                : oneLine.substring(0, NOTE_PREVIEW_LENGTH) + "…";
+    }
 
-            Desktop.getDesktop().browse(resource.getSourceUrl());
-        }
-        catch (IOException | UnsupportedOperationException exception) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "The Canvas page could not be opened.",
-                    "Cannot open resource",
-                    JOptionPane.ERROR_MESSAGE
-            );
-        }
+    /** Canvas titles are untrusted text, so Swing must not render them as HTML. */
+    private static JLabel plainLabel(String text) {
+        JLabel label = new JLabel(text);
+        label.putClientProperty("html.disable", Boolean.TRUE);
+        return label;
     }
 }

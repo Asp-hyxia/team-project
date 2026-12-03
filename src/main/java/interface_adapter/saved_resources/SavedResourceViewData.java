@@ -22,6 +22,10 @@ public final class SavedResourceViewData {
         this.note = note;
     }
 
+    public SavedResourceViewData withNote(String newNote) {
+        return new SavedResourceViewData(id, title, sourceUrl, courseName, newNote);
+    }
+
     public String getId() {
         return id;
     }

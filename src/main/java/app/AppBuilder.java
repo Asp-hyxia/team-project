@@ -53,6 +53,7 @@ import view.BrowseCourseView;
 import view.CourseQuestionView;
 import view.ResourcesView;
 import view.SavedResourcesView;
+import use_case.saved_resources.UpdateSavedNoteInteractor;
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -224,15 +225,17 @@ public final class AppBuilder {
             var savedPresenter = new SavedResourcesPresenter(savedModel);
             var savedController = new SavedResourcesController(
                     new ViewSavedResourcesInteractor(gateway, savedPresenter),
-                    new RemoveSavedResourceInteractor(gateway, savedPresenter), worker, savedPresenter, savedPresenter);
+                    new RemoveSavedResourceInteractor(gateway, savedPresenter),
+                    new UpdateSavedNoteInteractor(gateway, savedPresenter),
+                    worker, savedPresenter, savedPresenter, savedPresenter);
             view = new SavedResourcesView(savedController, savedModel);
             model.addListener(event -> {
                 var state = (SaveResourceViewModel.State) event.getNewValue();
-                if (state.successful) {
-                    savedController.refresh();
+                if (state.successful && !state.alreadySaved) {
+                    SwingUtilities.invokeLater(view::refresh);   // reads the search field on the EDT
                 }
             });
-            savedController.refresh();
+            view.refresh();
         }
     }
 }
