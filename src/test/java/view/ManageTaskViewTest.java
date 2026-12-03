@@ -1,0 +1,71 @@
+package view;
+
+import data_access.InMemoryTaskRepository;
+import interface_adapter.manage_task.ManageTaskController;
+import interface_adapter.manage_task.ManageTaskPresenter;
+import interface_adapter.manage_task.ManageTaskViewModel;
+import java.awt.Component;
+import java.awt.Container;
+import javax.swing.JButton;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import org.junit.jupiter.api.Test;
+import use_case.manage_task.ManageTaskInteractor;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ManageTaskViewTest {
+    @Test
+    void createCompleteReopenAndDeleteThroughSwing() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            ManageTaskViewModel model = new ManageTaskViewModel();
+            ManageTaskPresenter presenter = new ManageTaskPresenter(model);
+            ManageTaskController controller = new ManageTaskController(
+                    new ManageTaskInteractor(new InMemoryTaskRepository(), presenter),
+                    Runnable::run, presenter);
+            ManageTaskView view = new ManageTaskView(controller, model);
+            controller.refresh();
+
+            JTextField title = find(view, JTextField.class);
+            title.setText("Complete CSC207 project");
+            findButton(view, "Add task").doClick(0);
+
+            JTable table = find(view, JTable.class);
+            assertEquals(1, table.getRowCount());
+            assertEquals("Complete CSC207 project", table.getValueAt(0, 1));
+            table.setRowSelectionInterval(0, 0);
+
+            findButton(view, "Complete").doClick(0);
+            assertEquals(Boolean.TRUE, table.getValueAt(0, 0));
+            findButton(view, "Reopen").doClick(0);
+            assertEquals(Boolean.FALSE, table.getValueAt(0, 0));
+            findButton(view, "Delete").doClick(0);
+            assertEquals(0, table.getRowCount());
+        });
+    }
+
+    private static JButton findButton(Component root, String label) {
+        JButton found = find(root, JButton.class, button -> label.equals(button.getText()));
+        assertNotNull(found, "Missing button: " + label);
+        return found;
+    }
+
+    private static <T extends Component> T find(Component root, Class<T> type) {
+        return find(root, type, ignored -> true);
+    }
+
+    private static <T extends Component> T find(Component root, Class<T> type,
+            java.util.function.Predicate<T> matches) {
+        if (type.isInstance(root) && matches.test(type.cast(root))) {
+            return type.cast(root);
+        }
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                T found = find(child, type, matches);
+                if (found != null) { return found; }
+            }
+        }
+        return null;
+    }
+}
