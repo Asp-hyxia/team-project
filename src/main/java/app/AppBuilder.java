@@ -53,6 +53,12 @@ import view.BrowseCourseView;
 import view.CourseQuestionView;
 import view.ResourcesView;
 import view.SavedResourcesView;
+import data_access.JsonTaskRepository;
+import interface_adapter.manage_task.ManageTaskController;
+import interface_adapter.manage_task.ManageTaskPresenter;
+import interface_adapter.manage_task.ManageTaskViewModel;
+import use_case.manage_task.ManageTaskInteractor;
+import view.ManageTaskView;
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -70,8 +76,13 @@ public final class AppBuilder {
     public static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker,
             BrowseCourseInputBoundary browse, QuestionModelGateway questionModel, String initialCourse,
             LongFunction<List<String>> defaults) {
-        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+        JTabbedPane tabs = buildMcpWorkspace(
+                tools, worker, browse, questionModel,
+                initialCourse, defaults,
                 new LocalSavedResourceGateway());
+
+        tabs.addTab("To-Do", taskView(worker));
+        return tabs;
     }
 
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
@@ -234,5 +245,27 @@ public final class AppBuilder {
             });
             savedController.refresh();
         }
+    }
+
+    private static JComponent taskView(Executor worker) {
+        ManageTaskViewModel model =
+                new ManageTaskViewModel();
+
+        ManageTaskPresenter presenter =
+                new ManageTaskPresenter(model);
+
+        ManageTaskController controller =
+                new ManageTaskController(
+                        new ManageTaskInteractor(
+                                new JsonTaskRepository(), presenter),
+                        worker,
+                        presenter);
+
+        ManageTaskView view =
+                new ManageTaskView(controller, model);
+
+        controller.refresh();
+
+        return view;
     }
 }
