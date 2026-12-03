@@ -1,0 +1,178 @@
+
+package use_case.manage_task;
+
+import data_access.InMemoryTaskRepository;
+import entity.Task;
+import org.junit.jupiter.api.Test;
+
+import java.net.URI;
+import java.time.LocalDate;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ManageTaskInteractorTest {
+
+    private static final class Capture
+            implements ManageTaskOutputBoundary {
+
+        ManageTaskOutputData output;
+        Failure failure;
+
+        @Override
+        public void present(ManageTaskOutputData result) {
+            output = result;
+            failure = null;
+        }
+
+        @Override
+        public void presentFailure(Failure reason) {
+            failure = reason;
+            output = null;
+        }
+    }
+
+    @Test
+    void createAndListTasks() {
+        InMemoryTaskRepository repo =
+                new InMemoryTaskRepository();
+        Capture capture = new Capture();
+
+        ManageTaskInteractor interactor =
+                new ManageTaskInteractor(repo, capture);
+
+        interactor.execute(
+                ManageTaskInputData.create("Study CSC207"));
+
+        assertNull(capture.failure);
+        assertEquals(
+                ManageTaskOutputData.Outcome.CREATED,
+                capture.output.outcome);
+        assertEquals(1, capture.output.tasks.size());
+
+        Task task = capture.output.tasks.get(0);
+        assertEquals("Study CSC207", task.getTitle());
+        assertFalse(task.isCompleted());
+
+        interactor.execute(ManageTaskInputData.list());
+
+        assertEquals(
+                ManageTaskOutputData.Outcome.LISTED,
+                capture.output.outcome);
+        assertEquals(1, capture.output.tasks.size());
+    }
+
+    @Test
+    void completeReopenAndDeleteTask() {
+        InMemoryTaskRepository repo =
+                new InMemoryTaskRepository();
+        Capture capture = new Capture();
+
+        ManageTaskInteractor interactor =
+                new ManageTaskInteractor(repo, capture);
+
+        interactor.execute(
+                ManageTaskInputData.create("Finish homework"));
+
+        String id = capture.output.taskId;
+
+        interactor.execute(
+                ManageTaskInputData.complete(id));
+        assertTrue(capture.output.tasks.get(0).isCompleted());
+
+        interactor.execute(
+                ManageTaskInputData.reopen(id));
+        assertFalse(capture.output.tasks.get(0).isCompleted());
+
+        interactor.execute(
+                ManageTaskInputData.delete(id));
+
+        assertEquals(
+                ManageTaskOutputData.Outcome.DELETED,
+                capture.output.outcome);
+        assertTrue(capture.output.tasks.isEmpty());
+    }
+
+    @Test
+    void rejectBlankTaskTitle() {
+        Capture capture = new Capture();
+
+        ManageTaskInteractor interactor =
+                new ManageTaskInteractor(
+                        new InMemoryTaskRepository(), capture);
+
+        interactor.execute(
+                ManageTaskInputData.create("   "));
+
+        assertEquals(
+                ManageTaskOutputBoundary.Failure.INVALID_INPUT,
+                capture.failure);
+    }
+
+    @Test
+    void rejectMissingTask() {
+        Capture capture = new Capture();
+
+        ManageTaskInteractor interactor =
+                new ManageTaskInteractor(
+                        new InMemoryTaskRepository(), capture);
+
+        interactor.execute(
+                ManageTaskInputData.complete("missing-id"));
+
+        assertEquals(
+                ManageTaskOutputBoundary.Failure.TASK_NOT_FOUND,
+                capture.failure);
+    }
+
+    @Test
+    void importDoesNotCreateDuplicates() {
+        InMemoryTaskRepository repo =
+                new InMemoryTaskRepository();
+        Capture capture = new Capture();
+
+        ManageTaskInteractor interactor =
+                new ManageTaskInteractor(repo, capture);
+
+        URI source = URI.create(
+                "https://q.utoronto.ca/courses/1/assignments/2");
+
+        ManageTaskInputData first =
+                ManageTaskInputData.importTask(
+                        "Submit assignment",
+                        LocalDate.of(2026, 12, 4),
+                        null,
+                        source,
+                        "import-2",
+                        "deadline-2");
+
+        interactor.execute(first);
+        String originalId = capture.output.taskId;
+
+        assertEquals(
+                ManageTaskOutputData.Outcome.CREATED,
+                capture.output.outcome);
+
+        // Import exactly the same task again.
+        interactor.execute(first);
+
+        assertEquals(
+                ManageTaskOutputData.Outcome.ALREADY_EXISTS,
+                capture.output.outcome);
+        assertEquals(originalId, capture.output.taskId);
+
+        // A different import key but the same deadline.
+        interactor.execute(
+                ManageTaskInputData.importTask(
+                        "Assignment from UC6",
+                        LocalDate.of(2026, 12, 4),
+                        null,
+                        source,
+                        "another-key",
+                        "deadline-2"));
+
+        assertEquals(
+                ManageTaskOutputData.Outcome.ALREADY_EXISTS,
+                capture.output.outcome);
+        assertEquals(1, capture.output.tasks.size());
+    }
+}

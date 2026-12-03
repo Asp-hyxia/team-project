@@ -54,6 +54,20 @@ import view.CourseQuestionView;
 import view.ResourcesView;
 import view.SavedResourcesView;
 import use_case.saved_resources.UpdateSavedNoteInteractor;
+import data_access.JsonTaskRepository;
+import interface_adapter.manage_task.ManageTaskController;
+import interface_adapter.manage_task.ManageTaskPresenter;
+import interface_adapter.manage_task.ManageTaskViewModel;
+import use_case.manage_task.ManageTaskInteractor;
+import view.ManageTaskView;
+import interface_adapter.deadline_briefing.DeadlineBriefingController;
+import interface_adapter.deadline_briefing.DeadlineBriefingPresenter;
+import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
+
+import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.DeadlineBriefingInteractor;
+
+import view.DeadlineBriefingView;
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -71,9 +85,93 @@ public final class AppBuilder {
     public static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker,
             BrowseCourseInputBoundary browse, QuestionModelGateway questionModel, String initialCourse,
             LongFunction<List<String>> defaults) {
-        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+        JTabbedPane tabs = buildMcpWorkspace(
+                tools, worker, browse, questionModel,
+                initialCourse, defaults,
                 new LocalSavedResourceGateway());
+
+        tabs.addTab("To-Do", taskView(worker));
+        return tabs;
     }
+
+    public static JTabbedPane buildMcpWorkspace(
+            McpToolGateway tools,
+            Executor worker,
+            BrowseCourseInputBoundary browse,
+            QuestionModelGateway questionModel,
+            String initialCourse,
+            LongFunction<List<String>> defaults,
+            ResourceGateway resources,
+            DeadlineGateway deadlines) {
+
+        JTabbedPane tabs = buildMcpWorkspace(
+                tools,
+                worker,
+                browse,
+                questionModel,
+                initialCourse,
+                defaults
+        );
+
+        // Course list
+        ResourcesViewModel resourceModel =
+                new ResourcesViewModel();
+
+        FindResourcesPresenter resourcePresenter =
+                new FindResourcesPresenter(resourceModel);
+
+        FindResourcesInteractor resourceInteractor =
+                new FindResourcesInteractor(
+                        resources,
+                        resourcePresenter
+                );
+
+        FindResourcesController resourceController =
+                new FindResourcesController(
+                        resourceInteractor,
+                        worker,
+                        resourcePresenter
+                );
+
+        // UC6 ViewModel
+        DeadlineBriefingViewModel deadlineModel =
+                new DeadlineBriefingViewModel();
+
+        // UC6 Presenter
+        DeadlineBriefingPresenter deadlinePresenter =
+                new DeadlineBriefingPresenter(deadlineModel);
+
+        // UC6 Interactor
+        DeadlineBriefingInteractor deadlineInteractor =
+                new DeadlineBriefingInteractor(
+                        deadlines,
+                        deadlinePresenter
+                );
+
+        // UC6 Controller
+        DeadlineBriefingController deadlineController =
+                new DeadlineBriefingController(
+                        deadlineInteractor,
+                        worker,
+                        deadlinePresenter
+                );
+
+        // UC6 View
+        DeadlineBriefingView deadlineView =
+                new DeadlineBriefingView(
+                        deadlineController,
+                        deadlineModel,
+                        resourceModel
+                );
+
+        tabs.addTab("Upcoming Deadlines", deadlineView);
+
+        // Load available courses
+        resourceController.search(null, "");
+
+        return tabs;
+    }
+
 
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
             QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
@@ -237,5 +335,27 @@ public final class AppBuilder {
             });
             view.refresh();
         }
+    }
+
+    private static JComponent taskView(Executor worker) {
+        ManageTaskViewModel model =
+                new ManageTaskViewModel();
+
+        ManageTaskPresenter presenter =
+                new ManageTaskPresenter(model);
+
+        ManageTaskController controller =
+                new ManageTaskController(
+                        new ManageTaskInteractor(
+                                new JsonTaskRepository(), presenter),
+                        worker,
+                        presenter);
+
+        ManageTaskView view =
+                new ManageTaskView(controller, model);
+
+        controller.refresh();
+
+        return view;
     }
 }
