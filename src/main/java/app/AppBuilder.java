@@ -66,8 +66,10 @@ import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.DeadlineBriefingInteractor;
+import use_case.summarize_announcements.AnnouncementGateway;
 
 import view.DeadlineBriefingView;
+import view.AnnouncementsView;
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -103,6 +105,21 @@ public final class AppBuilder {
             LongFunction<List<String>> defaults,
             ResourceGateway resources,
             DeadlineGateway deadlines) {
+
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+                resources, deadlines, null);
+    }
+
+    public static JTabbedPane buildMcpWorkspace(
+            McpToolGateway tools,
+            Executor worker,
+            BrowseCourseInputBoundary browse,
+            QuestionModelGateway questionModel,
+            String initialCourse,
+            LongFunction<List<String>> defaults,
+            ResourceGateway resources,
+            DeadlineGateway deadlines,
+            AnnouncementGateway announcements) {
 
         JTabbedPane tabs = buildMcpWorkspace(
                 tools,
@@ -165,6 +182,10 @@ public final class AppBuilder {
                 );
 
         tabs.addTab("Upcoming Deadlines", deadlineView);
+
+        if (announcements != null) {
+            tabs.addTab("Announcements", new AnnouncementsView(announcements, worker, resourceModel));
+        }
 
         // Load available courses
         resourceController.search(null, "");
