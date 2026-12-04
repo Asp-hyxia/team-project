@@ -12,12 +12,10 @@ public interface AnnouncementAnalysis {
 
     final class Result {
         public final String summary;
-        public final List<Candidate> suggestedTasks;
         public final List<Candidate> deadlineCandidates;
 
-        public Result(String summary, List<Candidate> suggestedTasks, List<Candidate> deadlineCandidates) {
+        public Result(String summary, List<Candidate> deadlineCandidates) {
             this.summary = Objects.requireNonNull(summary);
-            this.suggestedTasks = List.copyOf(suggestedTasks);
             this.deadlineCandidates = List.copyOf(deadlineCandidates);
         }
     }

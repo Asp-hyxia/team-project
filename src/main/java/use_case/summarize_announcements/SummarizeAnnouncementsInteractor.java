@@ -57,18 +57,20 @@ public final class SummarizeAnnouncementsInteractor implements SummarizeAnnounce
 
         String sourceText = Jsoup.parseBodyFragment(announcement.getContent()).text()
                 .toLowerCase(Locale.ROOT);
-        List<AnnouncementAnalysis.Candidate> suggestions = supported(result.suggestedTasks, sourceText);
-        List<AnnouncementAnalysis.Candidate> deadlines = supported(result.deadlineCandidates, sourceText);
+        List<AnnouncementAnalysis.Candidate> deadlines = supportedWithExplicitDueDate(
+                result.deadlineCandidates, sourceText);
         AnnouncementAnalysis.Result verified = new AnnouncementAnalysis.Result(
-                result.summary.strip(), suggestions, deadlines);
+                result.summary.strip(), deadlines);
         presenter.present(new SummarizeAnnouncementsOutputData(announcement, verified, clock.instant()));
     }
 
-    private static List<AnnouncementAnalysis.Candidate> supported(
+    /** A task is a To-Do only when it has a parsed due date and matching source wording. */
+    private static List<AnnouncementAnalysis.Candidate> supportedWithExplicitDueDate(
             List<AnnouncementAnalysis.Candidate> candidates, String sourceText) {
         return candidates.stream()
                 .filter(candidate -> candidate != null
                         && candidate.title != null && !candidate.title.isBlank()
+                        && candidate.due != null
                         && candidate.evidence != null && !candidate.evidence.isBlank()
                         && sourceText.contains(candidate.evidence.strip().toLowerCase(Locale.ROOT)))
                 .collect(Collectors.toUnmodifiableList());

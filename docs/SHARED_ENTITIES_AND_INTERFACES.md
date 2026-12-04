@@ -66,7 +66,7 @@ Keep external calls and streaming callbacks off Swing's Event Dispatch Thread (E
 
 DeepSeek stream framing and parsing stay in the adapter. It emits visible answer text, checks the provider's finish signal, and maps HTTP errors and timeouts to `MODEL_UNAVAILABLE` and malformed or truncated responses to `INVALID_RESPONSE`. Callers handle Java results and errors through their own boundaries. The legacy `AgentGateway` on main still provides final Gemini answers.
 
-**UC5 integration.** Call `AnnouncementAnalysis.analyze(announcement, zone)` once on a worker. Its `Result` contains a summary, suggested tasks, and deadline candidates. Each candidate carries a title, supporting wording, and an optional `AcademicDueDate`. UC5 checks each candidate against the original announcement before presenting suggestions or storing deadline evidence for UC6.
+**UC5 integration.** Call `AnnouncementAnalysis.analyze(announcement, zone)` once on a worker. Its `Result` contains a summary and deadline candidates. Each candidate carries a title, supporting wording, and an optional `AcademicDueDate`. UC5 presents and imports the same verified deadline candidates; candidates without a due value or matching source wording are discarded.
 
 **UC6 integration.** Call `CalendarGeneration.generate(request)` on a worker. The request contains selected courses, an inclusive date range and time zone, and source records for announcements, Syllabus, Canvas To Do, and personal To-Do. Assignment and previously verified deadline evidence are also supported. Use distinct, prefixed source IDs across kinds, such as `announcement:42` and `personal:42`. Each record carries its title, available text, an optional explicit due value, and posting time when relevant. Use an empty string for absent text. Each returned entry contains a title, supporting source IDs, an inferred course ID when applicable, and an optional due value for review.
 
@@ -80,7 +80,7 @@ Build one `DeepSeekAcademicAnalysisGateway.fromEnvironment()` in the composition
 | --- | --- | --- |
 | `AnnouncementGateway` | `listAnnouncements(courseId, startDate, endDate)` → authorized `List<Announcement>` for an inclusive date range. | Main. UC5 port. The dashboard groups results by configured course. |
 | `AnnouncementSummarizer` | `summarize(List<Announcement>)` → summary text. | Main. Current UC5 code contract. |
-| `AnnouncementAnalysis` | `analyze(Announcement, ZoneId)` → summary, suggested tasks, and deadline candidates with supporting wording. | Chris supplies the DeepSeek adapter. Ran owns the UC5 caller and verifies evidence. |
+| `AnnouncementAnalysis` | `analyze(Announcement, ZoneId)` → summary and deadline candidates with supporting wording. | Chris supplies the DeepSeek adapter. Ran owns the UC5 caller and verifies evidence. |
 | Canvas calendar reads | Read authorized announcements, Syllabus, and the current user's Canvas To Do for the selected courses. Preserve source IDs, links, and coverage warnings. | Planned calendar input. Rosalind supplies Canvas reads through UC3. |
 | `DeadlineGateway` | Read Canvas assignment due dates for the selected course or date range. | Empty Java interface on main. Its concrete signature is planned. |
 | `DeadlineRepository` | Record sourced course deadlines from UC5 and UC6. Return evidence by course and date for the timeline and calendar. Preserve stable deadline IDs and conflicts. | Planned. UC5 and UC6 share the store. |

@@ -56,19 +56,15 @@ class DeepSeekAcademicAnalysisGatewayTest {
     }
 
     @Test
-    void analyzesOneAnnouncementWithTaskAndDeadlineEvidence() throws Exception {
+    void analyzesOneAnnouncementWithDeadlineEvidence() throws Exception {
         AnnouncementAnalysis port = gateway(200, "stop",
-                "{\"summary\":\"Join a group and submit the worksheet.\",\"suggestedTasks\":["
-                        + "{\"title\":\"Join a group\",\"due\":null,\"evidence\":\"Join a group.\"}],"
+                "{\"summary\":\"The worksheet is due December 4.\","
                         + "\"deadlineCandidates\":[{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
                         + "\"evidence\":\"The worksheet is due on December 4.\"}]}");
 
         var result = port.analyze(ANNOUNCEMENT, TORONTO);
 
-        assertEquals("Join a group and submit the worksheet.", result.summary);
-        assertEquals("Join a group", result.suggestedTasks.get(0).title);
-        assertNull(result.suggestedTasks.get(0).due);
-        assertEquals("Join a group.", result.suggestedTasks.get(0).evidence);
+        assertEquals("The worksheet is due December 4.", result.summary);
         assertEquals(AcademicDueDate.on(LocalDate.of(2026, 12, 4)), result.deadlineCandidates.get(0).due);
         assertNull(result.deadlineCandidates.get(0).due.dateTime);
 
@@ -135,9 +131,9 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @ParameterizedTest
     @ValueSource(strings = {" ", "not JSON", "{} {}", "{\"summary\":\"x\",\"summary\":\"y\"}",
-            "{\"summary\":\"x\",\"suggestedTasks\":[],\"deadlineCandidates\":{}}",
-            "{\"summary\":\"x\",\"suggestedTasks\":[{\"title\":\"x\",\"due\":\"2026-12-04T12:00\","
-                    + "\"evidence\":\"x\"}],\"deadlineCandidates\":[]}"})
+            "{\"summary\":\"x\",\"deadlineCandidates\":{}}",
+            "{\"summary\":\"x\",\"deadlineCandidates\":[{\"title\":\"x\",\"due\":\"2026-12-04T12:00\","
+                    + "\"evidence\":\"x\"}]}"})
     void rejectsMalformedAnnouncementOutput(String json) throws Exception {
         AnnouncementAnalysis port = gateway(200, "stop", json);
         assertEquals(Code.INVALID_RESPONSE,

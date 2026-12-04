@@ -34,20 +34,18 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
         List<SummarizeAnnouncementsViewModel.Row> rows = List.of(new SummarizeAnnouncementsViewModel.Row(
                 announcement.getTitle(), DATE.format(announcement.getTime().atZone(zone).toLocalDate()),
                 announcement.getSourceUrl().toString()));
-        List<SummarizeAnnouncementsViewModel.Suggestion> tasks = output.analysis.suggestedTasks.stream()
-                .map(candidate -> toSuggestion(candidate, false)).collect(Collectors.toList());
-        List<SummarizeAnnouncementsViewModel.Suggestion> deadlines = output.analysis.deadlineCandidates.stream()
-                .map(candidate -> toSuggestion(candidate, true)).collect(Collectors.toList());
+        List<SummarizeAnnouncementsViewModel.DeadlineCandidate> deadlines = output.analysis.deadlineCandidates.stream()
+                .map(this::toDeadlineCandidate).collect(Collectors.toList());
         model.setState(new SummarizeAnnouncementsViewModel.State(rows, output.analysis.summary,
                 "Announcement analyzed.", "Analyzed " + RETRIEVED.format(output.retrievedAt.atZone(zone)),
-                false, tasks, deadlines));
+                false, deadlines));
     }
 
-    private SummarizeAnnouncementsViewModel.Suggestion toSuggestion(
-            AnnouncementAnalysis.Candidate candidate, boolean showDue) {
-        String due = showDue && candidate.due != null ? candidate.due.toString()
-                : candidate.due == null ? "" : DATE.format(candidate.due.dateIn(zone));
-        return new SummarizeAnnouncementsViewModel.Suggestion(candidate.title, due, candidate.evidence);
+    private SummarizeAnnouncementsViewModel.DeadlineCandidate toDeadlineCandidate(
+            AnnouncementAnalysis.Candidate candidate) {
+        String due = candidate.due.toString();
+        return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
+                candidate.title, due, candidate.evidence, candidate.due);
     }
 
     @Override
@@ -77,6 +75,6 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
                 break;
         }
         model.setState(new SummarizeAnnouncementsViewModel.State(
-                List.of(), "", message, "", false, List.of(), List.of()));
+                List.of(), "", message, "", false, List.of()));
     }
 }

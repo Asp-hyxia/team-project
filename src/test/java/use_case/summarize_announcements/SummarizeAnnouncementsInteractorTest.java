@@ -40,10 +40,10 @@ class SummarizeAnnouncementsInteractorTest {
             assertSame(ANNOUNCEMENT, announcement);
             assertEquals(ZoneId.of("America/Toronto"), zone);
             return new AnnouncementAnalysis.Result("  Summary  ",
-                    List.of(new AnnouncementAnalysis.Candidate("Join group", null, "Join your project group"),
-                            new AnnouncementAnalysis.Candidate("Unrelated action", null, "Email the professor")),
                     List.of(new AnnouncementAnalysis.Candidate("Group deadline",
                             AcademicDueDate.on(java.time.LocalDate.of(2026, 11, 25)), "by November 25"),
+                            new AnnouncementAnalysis.Candidate("Undated candidate", null,
+                                    "Read the project brief"),
                             new AnnouncementAnalysis.Candidate("Unsupported date", null, "by December 2")));
         };
 
@@ -54,9 +54,8 @@ class SummarizeAnnouncementsInteractorTest {
         assertNotNull(output.output);
         assertSame(ANNOUNCEMENT, output.output.announcement);
         assertEquals("Summary", output.output.analysis.summary);
-        assertEquals(1, output.output.analysis.suggestedTasks.size());
-        assertEquals("Join group", output.output.analysis.suggestedTasks.get(0).title);
         assertEquals(1, output.output.analysis.deadlineCandidates.size());
+        assertEquals("Group deadline", output.output.analysis.deadlineCandidates.get(0).title);
         assertEquals(CLOCK.instant(), output.output.retrievedAt);
     }
 

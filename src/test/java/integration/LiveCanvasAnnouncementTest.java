@@ -62,10 +62,7 @@ class LiveCanvasAnnouncementTest {
                     .analyze(first, ZoneId.of("America/Toronto"));
             System.out.println("\n[UC5 analysis output]");
             System.out.println("Summary: " + output.summary);
-            System.out.println("Suggested tasks:");
-            output.suggestedTasks.forEach(candidate -> System.out.printf("- %s | due=%s | evidence=%s%n",
-                    candidate.title, candidate.due, candidate.evidence));
-            System.out.println("Deadline candidates:");
+            System.out.println("Potential To-Do / deadline candidates:");
             output.deadlineCandidates.forEach(candidate -> System.out.printf("- %s | due=%s | evidence=%s%n",
                     candidate.title, candidate.due, candidate.evidence));
         } catch (AcademicAnalysisException exception) {

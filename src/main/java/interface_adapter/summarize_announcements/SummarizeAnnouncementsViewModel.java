@@ -3,6 +3,7 @@ package interface_adapter.summarize_announcements;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.List;
+import use_case.academic_analysis.AcademicDueDate;
 
 /** Immutable presentation snapshots; listeners decide how to dispatch onto their UI thread. */
 public final class SummarizeAnnouncementsViewModel {
@@ -20,15 +21,17 @@ public final class SummarizeAnnouncementsViewModel {
     }
 
     /** A source-backed task or deadline suggestion from the selected announcement. */
-    public static final class Suggestion {
+    public static final class DeadlineCandidate {
         public final String title;
         public final String due;
         public final String evidence;
+        public final AcademicDueDate dueDate;
 
-        public Suggestion(String title, String due, String evidence) {
+        public DeadlineCandidate(String title, String due, String evidence, AcademicDueDate dueDate) {
             this.title = title;
             this.due = due;
             this.evidence = evidence;
+            this.dueDate = dueDate;
         }
     }
 
@@ -38,30 +41,27 @@ public final class SummarizeAnnouncementsViewModel {
         public final String message;
         public final String retrievalNote;
         public final boolean busy;
-        public final List<Suggestion> suggestedTasks;
-        public final List<Suggestion> deadlineCandidates;
+        public final List<DeadlineCandidate> deadlineCandidates;
 
         public State(List<Row> rows, String summary, String message, String retrievalNote, boolean busy,
-                List<Suggestion> suggestedTasks, List<Suggestion> deadlineCandidates) {
+                List<DeadlineCandidate> deadlineCandidates) {
             this.rows = List.copyOf(rows);
             this.summary = summary;
             this.message = message;
             this.retrievalNote = retrievalNote;
             this.busy = busy;
-            this.suggestedTasks = List.copyOf(suggestedTasks);
             this.deadlineCandidates = List.copyOf(deadlineCandidates);
         }
 
         /** Same snapshot with only the busy flag changed, for UI-driven enablement. */
         public State withBusy(boolean busy) {
-            return new State(rows, summary, message, retrievalNote, busy, suggestedTasks, deadlineCandidates);
+            return new State(rows, summary, message, retrievalNote, busy, deadlineCandidates);
         }
     }
 
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state =
-            new State(List.of(), "", "Select an announcement, then summarize it.", "", false,
-                    List.of(), List.of());
+            new State(List.of(), "", "Select an announcement, then summarize it.", "", false, List.of());
 
     public State getState() { return state; }
 
