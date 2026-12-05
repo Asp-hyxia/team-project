@@ -89,6 +89,7 @@ Build one `DeepSeekAcademicAnalysisGateway.fromEnvironment()` in the composition
 | UC1 create-task boundary | Receive a title, optional due value, source link, stable import key, and shared deadline ID when known → created, already existing, or failed per item. UC5 submits the selected items together as one UI action. UC6 submits a single deadline. | Planned. UC1 validates each input and owns persistence. |
 | `TaskRepository` | Save, find, list, and delete personal tasks. Look up imports by stable import key or shared deadline ID. | Planned. UC1 owns the repository. |
 | UC4 saved-source boundary and repository | Save title, canonical URL, and optional course metadata → saved state. List entries by course, filter by title, update or clear a note, and remove entries. | Planned. UC4 owns the local store and Saved view. |
+| UC4 → UC2 saved references | On the Swing event dispatch thread, pass each selected item's title, canonical URL, and optional course ID as a `CourseQuestionViewModel.SavedReference` to the active `CourseQuestionView.selectSavedReferences(...)`. Use the returned `message` for feedback and switch to Course questions when `referenceIds` is non-empty. | UC4 owns the Saved selection and handoff. UC2 matches Pages and PDFs against the open course catalog, preselects valid matches, and counts distinct IDs including defaults against the three-reference limit. An over-limit batch leaves the selection unchanged. Content is read when the student sends a question. |
 
 ## Behavior to preserve at the boundaries
 

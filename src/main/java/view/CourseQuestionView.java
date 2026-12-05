@@ -147,6 +147,23 @@ public final class CourseQuestionView extends JPanel {
         controller.loadCatalog(courseId);
     }
 
+    /** Applies saved references to this course's current question on the Swing event dispatch thread. */
+    public CourseQuestionViewModel.SavedSelection selectSavedReferences(
+            List<CourseQuestionViewModel.SavedReference> saved) {
+        if (catalogLoading || answerStart >= 0) {
+            return new CourseQuestionViewModel.SavedSelection(List.of(),
+                    "Wait for Course questions to finish loading or answering, then try again.");
+        }
+        var result = controller.selectSavedReferences(courseId, selectedReferenceIds(), saved);
+        for (String id : result.referenceIds) {
+            selections.get(id).get(0).setSelected(true);
+        }
+        if (!result.referenceIds.isEmpty()) {
+            referenceSearch.setText("");
+        }
+        return result;
+    }
+
     @Override
     public void removeNotify() {
         answerUpdates.stop();

@@ -1,6 +1,7 @@
 package use_case.question_answering;
 
 import entity.CourseResource;
+import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -121,6 +122,39 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
     @Override
     public int referenceCount(long courseId, List<String> selectedContentIds) {
         return referenceIds(courseId, selectedContentIds).size();
+    }
+
+    @Override
+    public SavedReferenceSelection selectSavedReferences(long courseId, List<String> selectedContentIds,
+            List<SavedReferenceSelection.Source> savedReferences) {
+        Catalog catalog = currentCatalog;
+        Map<URI, Set<String>> eligible = new LinkedHashMap<>();
+        if (catalog != null && catalog.courseId == courseId) {
+            for (CourseResource resource : catalog.listing.getResources()) {
+                if (supports(resource) && resource.getCourseId() == courseId) {
+                    eligible.computeIfAbsent(resource.getSourceUrl().normalize(), url -> new LinkedHashSet<>())
+                            .add(resource.getId());
+                }
+            }
+        }
+
+        Set<String> matched = new LinkedHashSet<>();
+        Map<URI, SavedReferenceSelection.Issue> rejected = new LinkedHashMap<>();
+        for (var saved : savedReferences) {
+            Set<String> ids = eligible.getOrDefault(saved.url.normalize(), Set.of());
+            if (saved.courseId != null && saved.courseId != courseId) {
+                rejected.put(saved.url, SavedReferenceSelection.Issue.DIFFERENT_COURSE);
+            } else if (ids.size() != 1) {
+                rejected.put(saved.url, SavedReferenceSelection.Issue.UNAVAILABLE);
+            } else {
+                matched.add(ids.iterator().next());
+            }
+        }
+
+        Set<String> proposed = referenceIds(courseId, selectedContentIds);
+        proposed.addAll(matched);
+        boolean overLimit = !matched.isEmpty() && proposed.size() > MAX_REFERENCES;
+        return new SavedReferenceSelection(overLimit ? List.of() : List.copyOf(matched), rejected, overLimit);
     }
 
     private Set<String> referenceIds(long courseId, List<String> selectedContentIds) {
