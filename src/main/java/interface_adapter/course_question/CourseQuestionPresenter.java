@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import use_case.question_answering.CourseQuestionException.Code;
 import use_case.question_answering.CourseQuestionOutputBoundary;
+import use_case.question_answering.SavedReferenceSelection;
 
 public final class CourseQuestionPresenter implements CourseQuestionOutputBoundary {
     private final CourseQuestionViewModel viewModel;
@@ -55,5 +56,24 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
 
     private void showResult(String result) {
         viewModel.setState(new CourseQuestionViewModel.State(viewModel.getState().pages, result));
+    }
+
+    static CourseQuestionViewModel.SavedSelection presentSavedSelection(SavedReferenceSelection selection,
+            List<CourseQuestionViewModel.SavedReference> resources) {
+        List<String> messages = new ArrayList<>();
+        if (selection.overLimit) {
+            messages.add("Use at most three references, including course defaults.");
+        } else if (!selection.referenceIds.isEmpty()) {
+            messages.add("Saved references selected in Course questions.");
+        }
+        for (var resource : resources) {
+            var issue = selection.rejected.get(resource.sourceUrl);
+            if (issue == SavedReferenceSelection.Issue.DIFFERENT_COURSE) {
+                messages.add("Open the course for “" + resource.title + "” to use it.");
+            } else if (issue == SavedReferenceSelection.Issue.UNAVAILABLE) {
+                messages.add("“" + resource.title + "” is unavailable as a reference in the open course.");
+            }
+        }
+        return new CourseQuestionViewModel.SavedSelection(selection.referenceIds, String.join(" ", messages));
     }
 }

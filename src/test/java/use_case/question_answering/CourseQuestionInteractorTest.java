@@ -10,9 +10,13 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import use_case.find_resources.ResourceListing;
 import use_case.question_answering.CourseQuestionException.Code;
+import use_case.question_answering.SavedReferenceSelection.Issue;
+import use_case.question_answering.SavedReferenceSelection.Source;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 class CourseQuestionInteractorTest {
@@ -55,6 +59,49 @@ class CourseQuestionInteractorTest {
         assertEquals(List.of("default", "selected"), content.requests);
         assertEquals(content.requests, ids(output.sources));
         assertNull(output.failure);
+    }
+
+    @Test
+    void matchesSavedLinksByCourseAndKeepsUsableItemsFromAPartialSelection() {
+        CourseResource page = resource(1, "notes", CourseResource.Type.PAGE);
+        CourseResource file = resource(1, "slides", CourseResource.Type.FILE);
+        URI stale = URI.create("https://canvas.example.edu/courses/1/pages/removed");
+        URI foreign = URI.create("https://canvas.example.edu/courses/2/pages/notes");
+        content.catalog = List.of(page, page, file);
+        var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Selecting saved references must not send a question"), course -> List.of(), output);
+        interactor.loadCatalog(1);
+
+        var selection = interactor.selectSavedReferences(1, List.of("notes"), List.of(
+                new Source(page.getSourceUrl(), null), new Source(page.getSourceUrl(), 1L),
+                new Source(file.getSourceUrl(), 1L), new Source(stale, 1L), new Source(foreign, 2L)));
+
+        assertEquals(List.of("notes"), selection.referenceIds);
+        assertEquals(Map.of(file.getSourceUrl(), Issue.UNAVAILABLE, stale, Issue.UNAVAILABLE,
+                foreign, Issue.DIFFERENT_COURSE), selection.rejected);
+        assertFalse(selection.overLimit);
+        assertTrue(content.requests.isEmpty());
+    }
+
+    @Test
+    void checksSavedReferencesAgainstDefaultsAndExistingSelectionsAsOneBatch() {
+        CourseResource extra = resource(1, "extra", CourseResource.Type.PAGE);
+        CourseResource existing = resource(1, "existing", CourseResource.Type.PAGE);
+        content.catalog = List.of(extra, existing);
+        var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Selecting saved references must not send a question"),
+                course -> List.of("default"), output);
+        interactor.loadCatalog(1);
+        var sources = List.of(new Source(extra.getSourceUrl(), 1L), new Source(existing.getSourceUrl(), 1L));
+
+        var atLimit = interactor.selectSavedReferences(1, List.of("existing"), sources);
+        assertEquals(List.of("extra", "existing"), atLimit.referenceIds);
+        assertFalse(atLimit.overLimit);
+
+        var overLimit = interactor.selectSavedReferences(1, List.of("existing", "manual"), sources);
+        assertTrue(overLimit.overLimit);
+        assertTrue(overLimit.referenceIds.isEmpty());
+        assertTrue(content.requests.isEmpty());
     }
 
     @Test

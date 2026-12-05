@@ -2,7 +2,9 @@ package interface_adapter.course_question;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.net.URI;
 import java.util.List;
+import java.util.Objects;
 
 public final class CourseQuestionViewModel {
     public static final class PageOption {
@@ -44,6 +46,29 @@ public final class CourseQuestionViewModel {
         Citation(String title, String url) {
             this.title = title;
             this.url = url;
+        }
+    }
+
+    /** The Canvas link and optional course ID of a whole saved resource. */
+    public static final class SavedReference {
+        public final String title;
+        public final URI sourceUrl;
+        public final Long courseId;
+
+        public SavedReference(String title, URI sourceUrl, Long courseId) {
+            this.title = Objects.requireNonNull(title);
+            this.sourceUrl = Objects.requireNonNull(sourceUrl);
+            this.courseId = courseId;
+        }
+    }
+
+    public static final class SavedSelection {
+        public final List<String> referenceIds;
+        public final String message;
+
+        public SavedSelection(List<String> referenceIds, String message) {
+            this.referenceIds = List.copyOf(referenceIds);
+            this.message = message;
         }
     }
 

@@ -3,10 +3,12 @@ package interface_adapter.course_question;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.stream.Collectors;
 import use_case.question_answering.CourseQuestionException;
 import use_case.question_answering.CourseQuestionInputBoundary;
 import use_case.question_answering.CourseQuestionInputData;
 import use_case.question_answering.CourseQuestionOutputBoundary;
+import use_case.question_answering.SavedReferenceSelection;
 
 public final class CourseQuestionController {
     private final CourseQuestionInputBoundary interactor;
@@ -35,6 +37,15 @@ public final class CourseQuestionController {
 
     public int referenceLimit() {
         return CourseQuestionInputBoundary.MAX_REFERENCES;
+    }
+
+    public CourseQuestionViewModel.SavedSelection selectSavedReferences(long courseId, List<String> selectedContentIds,
+            List<CourseQuestionViewModel.SavedReference> savedReferences) {
+        var sources = savedReferences.stream()
+                .map(item -> new SavedReferenceSelection.Source(item.sourceUrl, item.courseId))
+                .collect(Collectors.toList());
+        var selection = interactor.selectSavedReferences(courseId, selectedContentIds, sources);
+        return CourseQuestionPresenter.presentSavedSelection(selection, savedReferences);
     }
 
     private void submit(Runnable task) {

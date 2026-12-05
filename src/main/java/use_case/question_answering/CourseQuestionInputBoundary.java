@@ -10,4 +10,8 @@ public interface CourseQuestionInputBoundary {
 
     /** Counts the distinct defaults and selected references without reading course content. */
     int referenceCount(long courseId, List<String> selectedContentIds);
+
+    /** Matches saved links in the loaded catalog without reading content or sending a question. */
+    SavedReferenceSelection selectSavedReferences(long courseId, List<String> selectedContentIds,
+            List<SavedReferenceSelection.Source> savedReferences);
 }
