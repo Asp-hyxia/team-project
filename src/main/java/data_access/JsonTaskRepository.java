@@ -173,7 +173,8 @@ public final class JsonTaskRepository
                         item.sourceUrl == null ? null
                                 : URI.create(item.sourceUrl),
                         item.importKey,
-                        item.deadlineId);
+                        item.deadlineId,
+                        item.courseCode);
 
                 if (tasks.putIfAbsent(
                         task.getId(), task) != null) {
@@ -260,6 +261,7 @@ public final class JsonTaskRepository
         public String sourceUrl;
         public String importKey;
         public String deadlineId;
+        public String courseCode;
 
         public StoredTask() {
         }
@@ -282,6 +284,7 @@ public final class JsonTaskRepository
 
             item.importKey = task.getImportKey();
             item.deadlineId = task.getDeadlineId();
+            item.courseCode = task.getCourseCode();
 
             return item;
         }

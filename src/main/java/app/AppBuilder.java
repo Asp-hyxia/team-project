@@ -70,6 +70,7 @@ import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsPresenter;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
+import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
 
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.DeadlineBriefingInteractor;
@@ -202,8 +203,10 @@ public final class AppBuilder {
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
                     analysisInteractor, worker, analysisPresenter);
             TaskHandoffInputBoundary taskHandoff = new TaskHandoffInteractor(new JsonTaskRepository());
+            AnnouncementTaskImportController taskImportController =
+                    new AnnouncementTaskImportController(taskHandoff);
             tabs.addTab("Announcements", new AnnouncementsView(
-                    announcements, worker, resourceModel, analysisController, analysisModel, taskHandoff));
+                    announcements, worker, resourceModel, analysisController, analysisModel, taskImportController));
         }
 
         // Load available courses

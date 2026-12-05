@@ -68,7 +68,7 @@ class CanvasResourceGatewayTest {
                 status = assignmentsStatus;
             }
             else if (path.equals("/api/v1/courses/1")) {
-                body = "{\"id\":1,\"name\":\"Design\",\"default_view\":\"wiki\"}";
+                body = "{\"id\":1,\"name\":\"Design\",\"course_code\":\"STA237\",\"default_view\":\"wiki\"}";
             }
             else if (path.equals("/api/v1/courses/2")) {
                 body = "{\"id\":2,\"name\":\"Lectures\",\"default_view\":\"modules\"}";
@@ -139,6 +139,7 @@ class CanvasResourceGatewayTest {
         var result = announcements.listAnnouncements(1, date, date);
         assertEquals(1, result.size());
         assertEquals("Course update", result.get(0).getTitle());
+        assertEquals("STA237", result.get(0).getCourseCode());
         assertEquals("<p>Notes</p>", result.get(0).getContent());
         assertEquals("/courses/1/discussion_topics/71", result.get(0).getSourceUrl().getPath());
 

@@ -53,7 +53,7 @@ class Uc1TaskEndToEndTest {
 
         TaskImportRequest fromUc5 = new TaskImportRequest(
                 "Submit group project", due, null, announcement,
-                "uc5:course42:announcement7:project", "deadline-42-9");
+                "uc5:course42:announcement7:project", "deadline-42-9", "STA237");
         TaskImportRequest fromUc6 = new TaskImportRequest(
                 "Project deadline", due, null, assignment,
                 "uc6:course42:assignment9", "deadline-42-9");
@@ -71,9 +71,11 @@ class Uc1TaskEndToEndTest {
         // A fresh controller and Swing panel use the same JSON file.
         try (TaskScreen screen = new TaskScreen(file)) {
             assertEquals(1, screen.rowCount());
-            assertEquals("Submit group project", screen.tableValue(0, 1));
-            assertEquals("2026-12-12", screen.tableValue(0, 2));
-            assertEquals("Imported", screen.tableValue(0, 3));
+            assertEquals("STA237", screen.tableValue(0, 1));
+            assertEquals("Submit group project", screen.tableValue(0, 2));
+            assertEquals("2026-12-12", screen.tableValue(0, 3));
+            assertEquals("Imported", screen.tableValue(0, 4));
+            assertEquals("STA237", screen.model.getState().tasks.get(0).courseCode);
             assertEquals(announcement.toString(),
                     screen.model.getState().tasks.get(0).sourceUrl);
 
@@ -91,6 +93,7 @@ class Uc1TaskEndToEndTest {
                 reopenedHandoff.importTask(fromUc5).getStatus());
         assertEquals(1, reopenedHandoff.listPersonalTasks().size());
         assertEquals(due, reopenedHandoff.listPersonalTasks().get(0).getDueDate());
+        assertEquals("STA237", reopenedHandoff.listPersonalTasks().get(0).getCourseCode());
 
         try (TaskScreen screen = new TaskScreen(file)) {
             assertEquals(1, screen.rowCount());
@@ -114,8 +117,9 @@ class Uc1TaskEndToEndTest {
             screen.enterTask("Review lecture notes", "");
             screen.click("Add task");
             assertEquals(1, screen.rowCount());
-            assertEquals("Review lecture notes", screen.tableValue(0, 1));
-            assertEquals("Not set", screen.tableValue(0, 2));
+            assertEquals("", screen.tableValue(0, 1));
+            assertEquals("Review lecture notes", screen.tableValue(0, 2));
+            assertEquals("Not set", screen.tableValue(0, 3));
         }
 
         assertTrue(Files.exists(file));
@@ -131,7 +135,7 @@ class Uc1TaskEndToEndTest {
         try (TaskScreen reopenedScreen = new TaskScreen(file)) {
             assertEquals(1, reopenedScreen.rowCount());
             assertEquals("Review lecture notes",
-                    reopenedScreen.tableValue(0, 1));
+                    reopenedScreen.tableValue(0, 2));
         }
     }
 

@@ -5,17 +5,15 @@ import interface_adapter.announcements.AnnouncementsController;
 import interface_adapter.find_resources.ResourcesViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
+import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
 import java.util.concurrent.Executor;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.stream.Collectors;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -32,11 +30,6 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.BoxLayout;
 import org.jsoup.Jsoup;
 import use_case.summarize_announcements.AnnouncementGateway;
-import use_case.manage_task.TaskHandoffInputBoundary;
-import use_case.manage_task.ManageTaskOutputBoundary;
-import use_case.manage_task.TaskImportRequest;
-import use_case.manage_task.TaskImportResult;
-import use_case.academic_analysis.AcademicDueDate;
 
 /** Course selector and announcement list for UC5. */
 public final class AnnouncementsView extends JPanel {
@@ -47,7 +40,7 @@ public final class AnnouncementsView extends JPanel {
     private final AnnouncementsController controller;
     private final SummarizeAnnouncementsController summarizeController;
     private final SummarizeAnnouncementsViewModel summarizeModel;
-    private final TaskHandoffInputBoundary taskHandoff;
+    private final AnnouncementTaskImportController taskImportController;
     private final Executor worker;
     private final JComboBox<ResourcesViewModel.CourseOption> coursePicker = new JComboBox<>();
     private final JLabel status = new JLabel("Select a course to view announcements.");
@@ -68,12 +61,12 @@ public final class AnnouncementsView extends JPanel {
     public AnnouncementsView(AnnouncementGateway gateway, Executor worker, ResourcesViewModel courses,
             SummarizeAnnouncementsController summarizeController,
             SummarizeAnnouncementsViewModel summarizeModel,
-            TaskHandoffInputBoundary taskHandoff) {
+            AnnouncementTaskImportController taskImportController) {
         super(new BorderLayout(8, 8));
         this.courses = courses;
         this.summarizeController = summarizeController;
         this.summarizeModel = summarizeModel;
-        this.taskHandoff = taskHandoff;
+        this.taskImportController = taskImportController;
         this.worker = worker;
         this.controller = new AnnouncementsController(gateway, worker, SwingUtilities::invokeLater, this::render);
         JButton refresh = new JButton("Load announcements");
@@ -254,7 +247,7 @@ public final class AnnouncementsView extends JPanel {
 
         for (SummarizeAnnouncementsViewModel.DeadlineCandidate candidate : state.deadlineCandidates) {
             if (candidate.dueDate == null) { continue; }
-            String key = importKey(source, candidate);
+            String key = taskImportController.candidateKey(source, candidate);
             if (importCandidates.containsKey(key)) { continue; }
             String label = candidate.title + " — " + candidate.due;
             JCheckBox checkBox = new JCheckBox(label);
@@ -290,15 +283,10 @@ public final class AnnouncementsView extends JPanel {
                 int existing = 0;
                 int failed = 0;
                 for (ImportCandidate candidate : selected) {
-                    TaskImportResult result;
-                    try {
-                        result = taskHandoff.importTask(toImportRequest(candidate));
-                    } catch (RuntimeException exception) {
-                        result = TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR);
-                    }
-                    TaskImportResult outcome = result;
-                    if (outcome.getStatus() == TaskImportResult.Status.CREATED) { added++; }
-                    else if (outcome.getStatus() == TaskImportResult.Status.ALREADY_EXISTS) { existing++; }
+                    AnnouncementTaskImportController.Outcome outcome = taskImportController.importCandidate(
+                            candidate.announcement, candidate.deadlineCandidate);
+                    if (outcome == AnnouncementTaskImportController.Outcome.CREATED) { added++; }
+                    else if (outcome == AnnouncementTaskImportController.Outcome.ALREADY_EXISTS) { existing++; }
                     else { failed++; }
                     SwingUtilities.invokeLater(() -> markImportOutcome(candidate, outcome));
                 }
@@ -317,25 +305,11 @@ public final class AnnouncementsView extends JPanel {
         }
     }
 
-    private static TaskImportRequest toImportRequest(ImportCandidate candidate) {
-        AcademicDueDate due = candidate.deadlineCandidate.dueDate;
-        LocalDate dueDate = due.dateTime == null ? due.date : null;
-        Instant dueAt = due.dateTime == null ? null : due.dateTime.toInstant();
-        return new TaskImportRequest(candidate.deadlineCandidate.title, dueDate, dueAt,
-                candidate.announcement.getSourceUrl(), importKey(candidate.announcement, candidate.deadlineCandidate), null);
-    }
-
-    private static String importKey(Announcement announcement,
-            SummarizeAnnouncementsViewModel.DeadlineCandidate candidate) {
-        return "uc5:" + announcement.getCourseId() + ":" + announcement.getId() + ":"
-                + candidate.title.strip().toLowerCase(Locale.ROOT) + ":" + candidate.dueDate;
-    }
-
-    private void markImportOutcome(ImportCandidate candidate, TaskImportResult result) {
-        if (result.getStatus() == TaskImportResult.Status.CREATED) {
+    private void markImportOutcome(ImportCandidate candidate, AnnouncementTaskImportController.Outcome outcome) {
+        if (outcome == AnnouncementTaskImportController.Outcome.CREATED) {
             candidate.checkBox.setText("Added: " + candidate.checkBox.getText());
             candidate.checkBox.setEnabled(false);
-        } else if (result.getStatus() == TaskImportResult.Status.ALREADY_EXISTS) {
+        } else if (outcome == AnnouncementTaskImportController.Outcome.ALREADY_EXISTS) {
             candidate.checkBox.setText("Already in To-Do: " + candidate.checkBox.getText());
             candidate.checkBox.setEnabled(false);
         }

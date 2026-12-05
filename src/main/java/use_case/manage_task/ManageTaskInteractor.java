@@ -92,7 +92,8 @@ public final class ManageTaskInteractor
                     input.dueAt,
                     input.sourceUrl,
                     input.importKey,
-                    input.deadlineId);
+                    input.deadlineId,
+                    input.courseCode);
         }
         catch (IllegalArgumentException exception) {
             presenter.presentFailure(Failure.INVALID_INPUT);

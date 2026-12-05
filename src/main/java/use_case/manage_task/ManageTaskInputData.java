@@ -22,6 +22,7 @@ public final class ManageTaskInputData {
     public final URI sourceUrl;
     public final String importKey;
     public final String deadlineId;
+    public final String courseCode;
 
     private ManageTaskInputData(
             Action action,
@@ -31,7 +32,8 @@ public final class ManageTaskInputData {
             Instant dueAt,
             URI sourceUrl,
             String importKey,
-            String deadlineId) {
+            String deadlineId,
+            String courseCode) {
         this.action = action;
         this.taskId = taskId;
         this.title = title;
@@ -40,6 +42,7 @@ public final class ManageTaskInputData {
         this.sourceUrl = sourceUrl;
         this.importKey = importKey;
         this.deadlineId = deadlineId;
+        this.courseCode = courseCode;
     }
 
     public static ManageTaskInputData create(
@@ -51,41 +54,41 @@ public final class ManageTaskInputData {
             String title, LocalDate dueDate) {
         return new ManageTaskInputData(
                 Action.CREATE, null, title, dueDate,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     public static ManageTaskInputData createTimed(
             String title, Instant dueAt) {
         return new ManageTaskInputData(
                 Action.CREATE, null, title, null,
-                dueAt, null, null, null);
+                dueAt, null, null, null, null);
     }
 
     public static ManageTaskInputData list() {
         return new ManageTaskInputData(
                 Action.LIST, null, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     public static ManageTaskInputData complete(
             String taskId) {
         return new ManageTaskInputData(
                 Action.COMPLETE, taskId, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     public static ManageTaskInputData reopen(
             String taskId) {
         return new ManageTaskInputData(
                 Action.REOPEN, taskId, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     public static ManageTaskInputData delete(
             String taskId) {
         return new ManageTaskInputData(
                 Action.DELETE, taskId, null, null,
-                null, null, null, null);
+                null, null, null, null, null);
     }
 
     public static ManageTaskInputData importTask(
@@ -95,8 +98,19 @@ public final class ManageTaskInputData {
             URI sourceUrl,
             String importKey,
             String deadlineId) {
+        return importTask(title, dueDate, dueAt, sourceUrl, importKey, deadlineId, null);
+    }
+
+    public static ManageTaskInputData importTask(
+            String title,
+            LocalDate dueDate,
+            Instant dueAt,
+            URI sourceUrl,
+            String importKey,
+            String deadlineId,
+            String courseCode) {
         return new ManageTaskInputData(
                 Action.IMPORT, null, title, dueDate,
-                dueAt, sourceUrl, importKey, deadlineId);
+                dueAt, sourceUrl, importKey, deadlineId, courseCode);
     }
 }
