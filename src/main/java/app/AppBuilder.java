@@ -80,6 +80,8 @@ import interface_adapter.announcements.AnnouncementsPresenter;
 import interface_adapter.announcements.AnnouncementsViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.DeadlineTaskGateway;
+import data_access.DeadlineTaskAdapter;
 import use_case.deadline_briefing.CalendarSourceGateway;
 import use_case.deadline_briefing.CalendarSourceCollector;
 import use_case.academic_analysis.CalendarGeneration;
@@ -165,6 +167,9 @@ public final class AppBuilder {
 
         TaskHandoffInputBoundary taskHandoff =
                 new TaskHandoffInteractor(taskRepository);
+
+        final DeadlineTaskGateway deadlineTaskGateway =
+                new DeadlineTaskAdapter(taskHandoff);
 
         // UC1: Personal To Do
         ManageTaskViewModel taskModel =
@@ -253,7 +258,7 @@ public final class AppBuilder {
                 new DeadlineBriefingInteractor(
                         deadlines,
                         resources,
-                        taskHandoff,
+                        deadlineTaskGateway,
                         deadlinePresenter,
                         academicGateway == null ? null : sourceCollector,
                         calendarGeneration
@@ -284,7 +289,7 @@ public final class AppBuilder {
 
         DeadlineTaskImportInteractor importInteractor =
                 new DeadlineTaskImportInteractor(
-                        taskHandoff,
+                        deadlineTaskGateway,
                         importPresenter
                 );
 

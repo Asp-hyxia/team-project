@@ -4,7 +4,6 @@ package use_case.deadline_briefing;
 import entity.Task;
 import org.junit.jupiter.api.Test;
 
-import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
 import use_case.manage_task.ManageTaskOutputBoundary;
@@ -31,7 +30,7 @@ class DeadlineTaskImportInteractorTest {
 
     // Fake UC1 boundary
     private static class FakeTaskHandoff
-            implements TaskHandoffInputBoundary {
+            implements DeadlineTaskGateway {
 
         private TaskImportRequest receivedRequest;
 

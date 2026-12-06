@@ -1,18 +1,17 @@
 
 package use_case.deadline_briefing;
 
-import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
 
 public final class DeadlineTaskImportInteractor
         implements DeadlineTaskImportInputBoundary {
 
-    private final TaskHandoffInputBoundary taskHandoff;
+    private final DeadlineTaskGateway taskHandoff;
     private final DeadlineTaskImportOutputBoundary presenter;
 
     public DeadlineTaskImportInteractor(
-            TaskHandoffInputBoundary taskHandoff,
+            DeadlineTaskGateway taskHandoff,
             DeadlineTaskImportOutputBoundary presenter) {
 
         this.taskHandoff = taskHandoff;
