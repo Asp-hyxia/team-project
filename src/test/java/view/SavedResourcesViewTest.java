@@ -38,7 +38,7 @@ class SavedResourcesViewTest {
     Path temporary;
 
     @Test
-    void sendsCheckedItemsAndClearsThemWhenUsed() throws Exception {
+    void sendsCheckedItemsAndKeepsThemSelectedWhenUsed() throws Exception {
         List<List<SavedResourceViewData>> sent = new ArrayList<>();
         var model = new SavedResourcesViewModel();
         var view = edt(() -> new SavedResourcesView(controller(model), model, selected -> {
@@ -62,8 +62,12 @@ class SavedResourcesViewTest {
                     map(items, SavedResourceViewData::getSourceUrl));
             assertEquals(List.of(42L, 42L), map(items, SavedResourceViewData::getCourseId));
             assertNotNull(label(view, "Saved references selected in Course questions."));
-            assertFalse(checkbox(view, "Select Assignment").isSelected());
-            assertFalse(button(view, "Use as references").isEnabled());
+
+            // Using the selection keeps it, so the same items can be sent again.
+            assertTrue(checkbox(view, "Select Assignment").isSelected());
+            assertTrue(checkbox(view, "Select Study guide").isSelected());
+            assertTrue(button(view, "Use as references").isEnabled());
+            assertNotNull(label(view, "2 selected"));
             return null;
         });
     }
