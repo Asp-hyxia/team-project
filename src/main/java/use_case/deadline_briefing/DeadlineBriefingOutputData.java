@@ -1,12 +1,8 @@
-
 package use_case.deadline_briefing;
-
-import entity.CalendarEntry;
 
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 
 public class DeadlineBriefingOutputData {
@@ -29,22 +25,38 @@ public class DeadlineBriefingOutputData {
         public final List<String> sourceIds;
         public final List<URI> sourceUrls;
 
-        public CalendarEntryData(CalendarEntry entry) {
-            this.id = entry.getId();
-            this.title = entry.getTitle();
-            this.courseCode = entry.getCourseCode();
-            this.dueDate = entry.getDueDate();
-            this.dueAt = entry.getDueAt();
-            this.sourceUrl = entry.getSourceUrl();
-            this.source = entry.getSource().name();
-            this.completed = entry.isCompleted();
-            this.taskId = entry.getTaskId();
-            this.deadlineId = entry.getDeadlineId();
-            this.addedToTodo = entry.isAddedToTodo();
-            this.requiresReview = entry.isRequiresReview();
-            this.conflictingDates = entry.hasConflictingDates();
-            this.sourceIds = entry.getSourceIds();
-            this.sourceUrls = entry.getSourceUrls();
+        public CalendarEntryData(
+                String id,
+                String title,
+                String courseCode,
+                LocalDate dueDate,
+                Instant dueAt,
+                URI sourceUrl,
+                String source,
+                boolean completed,
+                String taskId,
+                String deadlineId,
+                boolean addedToTodo,
+                boolean requiresReview,
+                boolean conflictingDates,
+                List<String> sourceIds,
+                List<URI> sourceUrls) {
+
+            this.id = id;
+            this.title = title;
+            this.courseCode = courseCode;
+            this.dueDate = dueDate;
+            this.dueAt = dueAt;
+            this.sourceUrl = sourceUrl;
+            this.source = source;
+            this.completed = completed;
+            this.taskId = taskId;
+            this.deadlineId = deadlineId;
+            this.addedToTodo = addedToTodo;
+            this.requiresReview = requiresReview;
+            this.conflictingDates = conflictingDates;
+            this.sourceIds = sourceIds;
+            this.sourceUrls = sourceUrls;
         }
     }
 
@@ -65,17 +77,11 @@ public class DeadlineBriefingOutputData {
     private final LocalDate endDate;
 
     public DeadlineBriefingOutputData(
-            List<CalendarEntry> entries,
+            List<CalendarEntryData> entries,
             LocalDate startDate,
             LocalDate endDate) {
 
-        List<CalendarEntryData> data = new ArrayList<>();
-
-        for (CalendarEntry entry : entries) {
-            data.add(new CalendarEntryData(entry));
-        }
-
-        this.entries = List.copyOf(data);
+        this.entries = List.copyOf(entries);
         this.startDate = startDate;
         this.endDate = endDate;
     }

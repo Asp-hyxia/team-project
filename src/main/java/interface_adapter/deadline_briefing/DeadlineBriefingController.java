@@ -2,8 +2,7 @@ package interface_adapter.deadline_briefing;
 
 import use_case.deadline_briefing.DeadlineBriefingInputBoundary;
 import use_case.deadline_briefing.DeadlineBriefingInputData;
-import use_case.deadline_briefing.DeadlineBriefingOutputBoundary;
-
+import java.util.function.Consumer;
 import java.time.LocalDate;
 import java.util.concurrent.Executor;
 
@@ -11,16 +10,16 @@ public class DeadlineBriefingController {
 
     private final DeadlineBriefingInputBoundary interactor;
     private final Executor worker;
-    private final DeadlineBriefingOutputBoundary presenter;
+    private final Consumer<String> errorHandler;
 
     public DeadlineBriefingController(
             DeadlineBriefingInputBoundary interactor,
             Executor worker,
-            DeadlineBriefingOutputBoundary presenter) {
+            Consumer<String> errorHandler) {
 
         this.interactor = interactor;
         this.worker = worker;
-        this.presenter = presenter;
+        this.errorHandler = errorHandler;
     }
 
     public void execute(
@@ -54,14 +53,14 @@ public class DeadlineBriefingController {
                 try {
                     interactor.execute(inputData);
                 } catch (RuntimeException exception) {
-                    presenter.prepareFailView(
+                    errorHandler.accept(
                             "Unable to load calendar items."
                     );
                 }
             });
 
         } catch (RuntimeException exception) {
-            presenter.prepareFailView(
+            errorHandler.accept(
                     "Unable to start calendar loading."
             );
         }

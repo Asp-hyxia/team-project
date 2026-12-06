@@ -3,7 +3,7 @@ package interface_adapter.deadline_briefing;
 
 import use_case.deadline_briefing.DeadlineTaskImportInputBoundary;
 import use_case.deadline_briefing.DeadlineTaskImportInputData;
-import use_case.deadline_briefing.DeadlineTaskImportOutputBoundary;
+import java.util.function.Consumer;
 
 import java.util.concurrent.Executor;
 
@@ -11,28 +11,31 @@ public final class DeadlineTaskImportController {
 
     private final DeadlineTaskImportInputBoundary interactor;
     private final Executor worker;
-    private final DeadlineTaskImportOutputBoundary presenter;
+    private final Consumer<String> errorHandler;
+    private final Consumer<String> alreadyExistsHandler;
 
     public DeadlineTaskImportController(
             DeadlineTaskImportInputBoundary interactor,
             Executor worker,
-            DeadlineTaskImportOutputBoundary presenter) {
+            Consumer<String> errorHandler,
+            Consumer<String> alreadyExistsHandler) {
 
         this.interactor = interactor;
         this.worker = worker;
-        this.presenter = presenter;
+        this.errorHandler = errorHandler;
+        this.alreadyExistsHandler = alreadyExistsHandler;
     }
 
     public void execute(DeadlineBriefingState.Row row) {
 
         if (row == null) {
-            presenter.prepareFailView(
+            errorHandler.accept(
                     "Please select a calendar item.");
             return;
         }
 
         if (row.isAddedToTodo()) {
-            presenter.prepareAlreadyExistsView(
+            alreadyExistsHandler.accept(
                     row.getTaskId());
             return;
         }
@@ -52,12 +55,12 @@ public final class DeadlineTaskImportController {
                 try {
                     interactor.execute(inputData);
                 } catch (RuntimeException e) {
-                    presenter.prepareFailView(
+                    errorHandler.accept(
                             "Unable to import task.");
                 }
             });
         } catch (RuntimeException e) {
-            presenter.prepareFailView(
+            errorHandler.accept(
                     "Unable to start task import.");
         }
     }

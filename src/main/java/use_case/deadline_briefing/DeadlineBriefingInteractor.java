@@ -232,9 +232,34 @@ public class DeadlineBriefingInteractor
                         .thenComparing(CalendarEntry::getTitle)
         );
 
+        List<DeadlineBriefingOutputData.CalendarEntryData> outputEntries =
+                new ArrayList<>();
+
+        for (CalendarEntry entry : entries) {
+            outputEntries.add(
+                    new DeadlineBriefingOutputData.CalendarEntryData(
+                            entry.getId(),
+                            entry.getTitle(),
+                            entry.getCourseCode(),
+                            entry.getDueDate(),
+                            entry.getDueAt(),
+                            entry.getSourceUrl(),
+                            entry.getSource().name(),
+                            entry.isCompleted(),
+                            entry.getTaskId(),
+                            entry.getDeadlineId(),
+                            entry.isAddedToTodo(),
+                            entry.isRequiresReview(),
+                            entry.hasConflictingDates(),
+                            entry.getSourceIds(),
+                            entry.getSourceUrls()
+                    )
+            );
+        }
+
         presenter.prepareSuccessView(
                 new DeadlineBriefingOutputData(
-                        entries,
+                        outputEntries,
                         startDate,
                         endDate
                 ).withWarnings(inputData.isGenerateWithAi() || (startDate.equals(cachedStartDate) && endDate.equals(cachedEndDate)) ? aiWarnings : List.of())

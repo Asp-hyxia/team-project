@@ -253,7 +253,7 @@ public final class AppBuilder {
                 new DeadlineBriefingController(
                         deadlineInteractor,
                         worker,
-                        deadlinePresenter
+                        deadlinePresenter::prepareFailView
                 );
 
         // UC6 View
@@ -281,7 +281,8 @@ public final class AppBuilder {
                 new DeadlineTaskImportController(
                         importInteractor,
                         worker,
-                        importPresenter
+                        importPresenter::prepareFailView,
+                        importPresenter::prepareAlreadyExistsView
                 );
 
         deadlineView.setImportController(importController);
