@@ -5,7 +5,7 @@ import interface_adapter.deadline_briefing.DeadlineBriefingState.Row;
 import interface_adapter.deadline_briefing.DeadlineBriefingController;
 import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
 import interface_adapter.deadline_briefing.DeadlineBriefingState;
-import interface_adapter.find_resources.ResourcesViewModel;
+import interface_adapter.deadline_briefing.DeadlineTaskImportController;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -16,7 +16,6 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.awt.Color;
 import java.awt.Desktop;
-import java.awt.Dimension;
 import java.awt.Component;
 
 import java.io.IOException;
@@ -31,24 +30,32 @@ public final class DeadlineBriefingView extends JPanel {
     private static final ZoneId ZONE =
             ZoneId.of("America/Toronto");
 
+    private static final DateTimeFormatter FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
     private final DeadlineBriefingController controller;
     private final DeadlineBriefingViewModel model;
-    private final ResourcesViewModel resourceModel;
-
-    private final JComboBox<ResourcesViewModel.CourseOption> courses =
-            new JComboBox<>();
 
     private final JTextField startDate = new JTextField(10);
     private final JTextField endDate = new JTextField(10);
 
     private final JButton search =
-            new JButton("Load Deadlines");
+            new JButton("Refresh Calendar");
+
+    private final JButton generateAi =
+            new JButton("Generate with AI");
 
     private final JButton openSource =
-            new JButton("Open Canvas Source");
+            new JButton("Open Sources");
+
+    private final JButton addToTodo =
+            new JButton("Add to To Do");
+
+    private final JButton currentMonth =
+            new JButton("Current Month");
 
     private final JLabel status =
-            new JLabel("Select a course and a date range.");
+            new JLabel("Loading calendar...");
 
     private final JPanel calendar =
             new JPanel(new GridLayout(0, 7, 4, 4));
@@ -65,15 +72,24 @@ public final class DeadlineBriefingView extends JPanel {
     private LocalDate selectedEnd;
 
     private boolean busy;
-    private boolean updatingCourses;
-    private boolean pendingCourseUpdate;
+    private boolean importing;
+    private boolean pendingRefresh;
 
-    private List<Row> deadlines = List.of();
+    private DeadlineTaskImportController importController;
+
+    private List<Row> entries = List.of();
 
     private final DefaultTableModel tableModel =
             new DefaultTableModel(
-                    new String[]{"Deadline", "Due Date", "Source URL"},
-                    0
+                    new String[]{
+                            "Course",
+                            "Title",
+                            "Due Date",
+                            "Source",
+                            "Status",
+                            "Review",
+                            "To Do"
+                    }, 0
             ) {
                 @Override
                 public boolean isCellEditable(int row, int column) {
@@ -85,14 +101,12 @@ public final class DeadlineBriefingView extends JPanel {
 
     public DeadlineBriefingView(
             DeadlineBriefingController controller,
-            DeadlineBriefingViewModel model,
-            ResourcesViewModel resourceModel) {
+            DeadlineBriefingViewModel model) {
 
         super(new BorderLayout(8, 8));
 
         this.controller = controller;
         this.model = model;
-        this.resourceModel = resourceModel;
 
         setBorder(BorderFactory.createEmptyBorder(
                 12, 12, 12, 12
@@ -106,7 +120,7 @@ public final class DeadlineBriefingView extends JPanel {
 
         heading.add(title, BorderLayout.NORTH);
 
-        // Course and date selection
+        // Date selection
         JPanel controls = new JPanel(
                 new FlowLayout(FlowLayout.LEFT)
         );
@@ -114,44 +128,16 @@ public final class DeadlineBriefingView extends JPanel {
         startDate.setEditable(false);
         endDate.setEditable(false);
 
-        courses.setPreferredSize(new Dimension(300, 28));
-
-        controls.add(new JLabel("Course:"));
-        controls.add(courses);
-
+        controls.add(new JLabel("All Courses"));
         controls.add(new JLabel("Start Date:"));
         controls.add(startDate);
-
         controls.add(new JLabel("End Date:"));
         controls.add(endDate);
-
         controls.add(search);
+        controls.add(generateAi);
+        controls.add(currentMonth);
 
-        JPanel courseControls = new JPanel(
-                new FlowLayout(FlowLayout.LEFT)
-        );
-
-        courseControls.add(new JLabel("Course:"));
-        courseControls.add(courses);
-
-        JPanel dateControls = new JPanel(
-                new FlowLayout(FlowLayout.LEFT)
-        );
-
-        dateControls.add(new JLabel("Start Date:"));
-        dateControls.add(startDate);
-        dateControls.add(new JLabel("End Date:"));
-        dateControls.add(endDate);
-        dateControls.add(search);
-
-        JPanel allControls = new JPanel(
-                new GridLayout(2, 1)
-        );
-
-        allControls.add(courseControls);
-        allControls.add(dateControls);
-
-        heading.add(allControls, BorderLayout.CENTER);
+        heading.add(controls, BorderLayout.CENTER);
         add(heading, BorderLayout.NORTH);
 
         // Calendar
@@ -168,7 +154,7 @@ public final class DeadlineBriefingView extends JPanel {
         calendarPanel.add(navigation, BorderLayout.NORTH);
         calendarPanel.add(calendar, BorderLayout.CENTER);
 
-        // Deadline table
+        // Calendar entry table
         table.setSelectionMode(
                 ListSelectionModel.SINGLE_SELECTION
         );
@@ -194,23 +180,6 @@ public final class DeadlineBriefingView extends JPanel {
                 }
         );
 
-        courses.setRenderer(new DefaultListCellRenderer() {
-            @Override
-            public Component getListCellRendererComponent(
-                    JList<?> list, Object value, int index,
-                    boolean selected, boolean focused) {
-
-                JLabel label = (JLabel)
-                        super.getListCellRendererComponent(
-                                list, value, index,
-                                selected, focused
-                        );
-
-                label.putClientProperty("html", null);
-                return label;
-            }
-        });
-
         JScrollPane results = new JScrollPane(table);
 
         JSplitPane splitPane = new JSplitPane(
@@ -219,119 +188,111 @@ public final class DeadlineBriefingView extends JPanel {
                 results
         );
 
-        splitPane.setResizeWeight(0.65);
+        splitPane.setResizeWeight(0.45);
+        splitPane.setOneTouchExpandable(true);
 
         add(splitPane, BorderLayout.CENTER);
 
         // Footer
         JPanel footer = new JPanel(new BorderLayout());
 
+        JPanel actions = new JPanel(
+                new FlowLayout(FlowLayout.RIGHT)
+        );
+
+        actions.add(addToTodo);
+        actions.add(openSource);
+
         footer.add(status, BorderLayout.CENTER);
-        footer.add(openSource, BorderLayout.EAST);
+        footer.add(actions, BorderLayout.EAST);
 
         add(footer, BorderLayout.SOUTH);
 
         // Month navigation
         previousMonth.addActionListener(event -> {
             displayedMonth = displayedMonth.minusMonths(1);
-            renderCalendar();
+            selectDisplayedMonth();
+            submit();
         });
 
         nextMonth.addActionListener(event -> {
             displayedMonth = displayedMonth.plusMonths(1);
-            renderCalendar();
+            selectDisplayedMonth();
+            submit();
         });
 
-        // Load deadlines
+        currentMonth.addActionListener(event -> {
+            displayedMonth = YearMonth.now(ZONE);
+            selectDisplayedMonth();
+            submit();
+        });
+
         search.addActionListener(event -> submit());
 
-        // Course selection
-        courses.addActionListener(event -> {
-            if (!busy && !updatingCourses) {
-                clearResults();
-                status.setText(
-                        "Select a date range and load deadlines."
-                );
-                updateControls();
+        generateAi.addActionListener(event -> {
+            int choice = JOptionPane.showConfirmDialog(
+                    this,
+                    "Generate a calendar using DeepSeek?\n"
+                            + "Course materials, announcements and dated "
+                            + "To Do items may be sent to the AI service.\n"
+                            + "AI-generated dates must be reviewed.",
+                    "Generate with AI",
+                    JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            if (choice == JOptionPane.OK_OPTION) {
+                submit(true);
             }
         });
 
-        // Open original Canvas source
         openSource.addActionListener(
                 event -> openSelectedSource()
+        );
+
+        addToTodo.addActionListener(
+                event -> addSelectedToTodo()
         );
 
         table.getSelectionModel().addListSelectionListener(
                 event -> updateControls()
         );
 
-        // Listen for course list updates
-        resourceModel.addListener(event ->
-                SwingUtilities.invokeLater(() ->
-                        updateCourses(resourceModel.getState())
-                )
-        );
-
-        // Listen for deadline results
+        // Listen for calendar results
         model.addListener(event ->
                 SwingUtilities.invokeLater(() ->
                         renderResults(model.getState())
                 )
         );
 
-        updateCourses(resourceModel.getState());
+        // Default date range
+        selectDisplayedMonth();
         renderCalendar();
         updateControls();
+
+        // Load the current month
+        SwingUtilities.invokeLater(this::submit);
     }
 
-    private void updateCourses(ResourcesViewModel.State state) {
+    private void selectDisplayedMonth() {
 
-        if (busy) {
-            pendingCourseUpdate = true;
-            return;
-        }
+        selectedStart = displayedMonth.atDay(1);
+        selectedEnd = displayedMonth.atEndOfMonth();
 
-        pendingCourseUpdate = false;
+        updateDateFields();
+    }
 
-        ResourcesViewModel.CourseOption previous =
-                (ResourcesViewModel.CourseOption)
-                        courses.getSelectedItem();
+    private void updateDateFields() {
 
-        updatingCourses = true;
+        startDate.setText(
+                selectedStart == null
+                        ? "" : selectedStart.toString()
+        );
 
-        try {
-            courses.removeAllItems();
-
-            for (ResourcesViewModel.CourseOption course : state.courses) {
-                courses.addItem(course);
-
-                if (previous != null && course.id == previous.id) {
-                    courses.setSelectedItem(course);
-                }
-            }
-        } finally {
-            updatingCourses = false;
-        }
-
-        ResourcesViewModel.CourseOption current =
-                (ResourcesViewModel.CourseOption)
-                        courses.getSelectedItem();
-
-        if (previous == null || current == null
-                || previous.id != current.id) {
-
-            clearResults();
-
-            status.setText(
-                    "Select a date range and load deadlines."
-            );
-        }
-
-        if (courses.getItemCount() == 0) {
-            status.setText("Courses unavailable: " + state.message);
-        }
-
-        updateControls();
+        endDate.setText(
+                selectedEnd == null
+                        ? "" : selectedEnd.toString()
+        );
     }
 
     private void renderCalendar() {
@@ -365,14 +326,14 @@ public final class DeadlineBriefingView extends JPanel {
 
             LocalDate date = displayedMonth.atDay(day);
 
-            long count = countDeadlines(date);
+            long count = countEntries(date);
 
             String label = String.valueOf(day);
 
             if (count > 0) {
                 label = "<html><center>" + day
                         + "<br>" + count
-                        + " due</center></html>";
+                        + " item(s)</center></html>";
             }
 
             JButton dayButton = new JButton(label);
@@ -391,11 +352,11 @@ public final class DeadlineBriefingView extends JPanel {
 
             if (count > 0) {
                 dayButton.setToolTipText(
-                        count + " deadline(s)"
+                        count + " calendar item(s)"
                 );
             }
 
-            dayButton.setEnabled(!busy);
+            dayButton.setEnabled(!busy && !importing);
 
             dayButton.addActionListener(
                     event -> selectDate(date)
@@ -417,7 +378,7 @@ public final class DeadlineBriefingView extends JPanel {
 
     private void selectDate(LocalDate date) {
 
-        if (busy) {
+        if (busy || importing) {
             return;
         }
 
@@ -436,16 +397,11 @@ public final class DeadlineBriefingView extends JPanel {
             selectedEnd = date;
         }
 
-        startDate.setText(selectedStart.toString());
+        updateDateFields();
 
         if (selectedEnd == null) {
-
-            endDate.setText("");
             status.setText("Select an end date.");
-
         } else {
-
-            endDate.setText(selectedEnd.toString());
             status.setText("Date range selected.");
         }
 
@@ -463,17 +419,13 @@ public final class DeadlineBriefingView extends JPanel {
                 && !date.isAfter(selectedEnd);
     }
 
-    private long countDeadlines(LocalDate date) {
+    private long countEntries(LocalDate date) {
 
         long count = 0;
 
-        for (Row deadline : deadlines) {
+        for (Row entry : entries) {
 
-            LocalDate dueDate = deadline.getDueAt()
-                    .atZone(ZONE)
-                    .toLocalDate();
-
-            if (date.equals(dueDate)) {
+            if (date.equals(entry.getCalendarDate(ZONE))) {
                 count++;
             }
         }
@@ -482,54 +434,97 @@ public final class DeadlineBriefingView extends JPanel {
     }
 
     private void submit() {
+        submit(false);
+    }
 
-        ResourcesViewModel.CourseOption course =
-                (ResourcesViewModel.CourseOption)
-                        courses.getSelectedItem();
+    private void submit(boolean useAi) {
 
-        if (busy || course == null
+        if (busy || importing
                 || selectedStart == null
                 || selectedEnd == null) {
 
             return;
         }
 
+        pendingRefresh = false;
         busy = true;
 
-        clearResults();
+        if (useAi) {
+            renderCalendar();
+        } else {
+            clearResults();
+        }
 
-        status.setText("Loading deadlines...");
+        status.setText(useAi
+                ? "Generating calendar with AI. Please wait..."
+                : "Loading calendar items...");
+
+        status.setToolTipText(null);
 
         updateControls();
 
-        controller.execute(
-                course.id,
-                selectedStart,
-                selectedEnd
-        );
+        if (useAi) {
+            controller.generateWithAi(
+                    selectedStart, selectedEnd);
+        } else {
+            controller.execute(
+                    selectedStart, selectedEnd);
+        }
     }
 
     private void renderResults(DeadlineBriefingState state) {
 
         busy = false;
 
-        deadlines = state.getDeadlines();
+        entries = state.getRows();
 
         tableModel.setRowCount(0);
 
-        DateTimeFormatter formatter =
-                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        for (Row entry : entries) {
 
-        for (Row deadline : deadlines) {
+            String course = entry.getCourseCode() == null
+                    ? "Personal"
+                    : entry.getCourseCode();
 
-            String dueDate = deadline.getDueAt()
-                    .atZone(ZONE)
-                    .format(formatter);
+            String source;
+
+            switch (entry.getSource()) {
+                case "CANVAS_ASSIGNMENT":
+                    source = "Canvas Assignment";
+                    break;
+                case "CANVAS_TODO":
+                    source = "Canvas To Do";
+                    break;
+                case "AI_GENERATED":
+                    source = "AI Generated";
+                    break;
+                default:
+                    source = "To Do";
+            }
+
+            String reviewStatus =
+                    entry.hasConflictingDates()
+                            ? "Conflict"
+                            : entry.isRequiresReview()
+                            ? "Review"
+                            : "";
+
+            String taskStatus = entry.isCompleted()
+                    ? "Completed"
+                    : "Pending";
+
+            String todoStatus = entry.isAddedToTodo()
+                    ? "Added"
+                    : "Not Added";
 
             tableModel.addRow(new Object[]{
-                    deadline.getTitle(),
-                    dueDate,
-                    deadline.getSourceUrl().toString()
+                    course,
+                    entry.getTitle(),
+                    formatDueDate(entry),
+                    source,
+                    taskStatus,
+                    reviewStatus,
+                    todoStatus
             });
         }
 
@@ -541,59 +536,129 @@ public final class DeadlineBriefingView extends JPanel {
         } else {
 
             status.setText(
-                    deadlines.size() + " deadline(s) found."
+                    entries.size() + " calendar item(s) found."
             );
         }
 
-        if (pendingCourseUpdate) {
-            updateCourses(resourceModel.getState());
+        if (!state.getWarnings().isEmpty()) {
+            String warning = String.join(
+                    "\n", state.getWarnings());
+
+            status.setText(entries.size()
+                    + " item(s). AI/source warnings available.");
+
+            status.setToolTipText(
+                    String.join(" | ", state.getWarnings()));
+
+            JTextArea warningArea = new JTextArea(warning);
+            warningArea.setEditable(false);
+            warningArea.setLineWrap(true);
+            warningArea.setWrapStyleWord(true);
+            warningArea.setRows(6);
+            warningArea.setColumns(45);
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    new JScrollPane(warningArea),
+                    "Calendar Warnings",
+                    JOptionPane.WARNING_MESSAGE
+            );
+        } else {
+            status.setToolTipText(null);
         }
 
         renderCalendar();
         updateControls();
+        runPendingRefresh();
+    }
+
+    private String formatDueDate(Row entry) {
+
+        if (entry.getDueAt() != null) {
+
+            return entry.getDueAt()
+                    .atZone(ZONE)
+                    .format(FORMATTER);
+        }
+
+        return entry.getDueDate().toString();
     }
 
     private void clearResults() {
 
-        deadlines = List.of();
+        entries = List.of();
 
         tableModel.setRowCount(0);
 
         renderCalendar();
     }
 
+    private Row getSelectedEntry() {
+
+        int selected = table.getSelectedRow();
+
+        if (selected < 0) {
+            return null;
+        }
+
+        int index = table.convertRowIndexToModel(selected);
+
+        if (index >= entries.size()) {
+            return null;
+        }
+
+        return entries.get(index);
+    }
+
     private void updateControls() {
 
-        courses.setEnabled(!busy);
+        boolean available = !busy && !importing;
 
         search.setEnabled(
-                !busy
-                        && courses.getSelectedItem() != null
+                available
                         && selectedStart != null
                         && selectedEnd != null
         );
 
-        previousMonth.setEnabled(!busy);
-        nextMonth.setEnabled(!busy);
+        generateAi.setEnabled(
+                available
+                        && selectedStart != null
+                        && selectedEnd != null
+        );
 
-        table.setEnabled(!busy);
+        previousMonth.setEnabled(available);
+        nextMonth.setEnabled(available);
+        currentMonth.setEnabled(available);
+
+        table.setEnabled(available);
+
+        Row selected = getSelectedEntry();
 
         openSource.setEnabled(
-                !busy && table.getSelectedRow() >= 0
+                available
+                        && selected != null
+                        && (selected.getSourceUrl() != null
+                        || !selected.getSourceUrls().isEmpty())
+        );
+
+        addToTodo.setEnabled(
+                available
+                        && importController != null
+                        && selected != null
+                        && !selected.isAddedToTodo()
+                        && selected.getDeadlineId() != null
         );
     }
 
     private void openSelectedSource() {
 
-        int selected = table.getSelectedRow();
+        Row selected = getSelectedEntry();
 
-        if (selected < 0 || busy) {
-            return;
-        }
+        if (busy || importing
+                || selected == null
+                || (selected.getSourceUrl() == null
+                        && selected.getSourceUrls().isEmpty())) {
 
-        int index = table.convertRowIndexToModel(selected);
-
-        if (index >= deadlines.size()) {
             return;
         }
 
@@ -603,20 +668,135 @@ public final class DeadlineBriefingView extends JPanel {
                     || !Desktop.getDesktop().isSupported(
                     Desktop.Action.BROWSE)) {
 
-                status.setText(
-                        "Copy the source URL into your browser."
-                );
-
+                status.setText("Browser unavailable.");
                 return;
             }
 
-            Desktop.getDesktop().browse(
-                    deadlines.get(index).getSourceUrl()
-            );
+            List<java.net.URI> urls = selected.getSourceUrls();
+
+            if (urls.isEmpty()) {
+                urls = List.of(selected.getSourceUrl());
+            }
+
+            java.net.URI chosen = urls.get(0);
+
+            if (urls.size() > 1) {
+                Object result = JOptionPane.showInputDialog(
+                        this,
+                        "Choose an original source:",
+                        "Calendar Sources",
+                        JOptionPane.PLAIN_MESSAGE,
+                        null,
+                        urls.toArray(),
+                        chosen
+                );
+
+                if (result == null) {
+                    return;
+                }
+
+                chosen = (java.net.URI) result;
+            }
+
+            if (!"https".equalsIgnoreCase(chosen.getScheme())
+                    || chosen.getHost() == null
+                    || chosen.getUserInfo() != null) {
+                status.setText("Invalid source URL.");
+                return;
+            }
+
+            Desktop.getDesktop().browse(chosen);
 
         } catch (IOException | RuntimeException exception) {
 
-            status.setText("Unable to open Canvas source.");
+            status.setText("Unable to open source.");
+        }
+    }
+
+    private void addSelectedToTodo() {
+
+        Row selected = getSelectedEntry();
+
+        if (busy || importing
+                || importController == null
+                || selected == null
+                || selected.isAddedToTodo()
+                || selected.getDeadlineId() == null) {
+
+            return;
+        }
+
+        if (selected.isRequiresReview()) {
+
+            int choice = JOptionPane.showConfirmDialog(
+                    this,
+                    "This item requires review.\n"
+                            + "Check its original source and due date "
+                            + "before adding it to To Do.\n"
+                            + "Add this item anyway?",
+                    "Review Calendar Item",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            if (choice != JOptionPane.YES_OPTION) {
+                return;
+            }
+        }
+
+        importing = true;
+
+        status.setText("Adding task to To Do...");
+
+        renderCalendar();
+        updateControls();
+
+        importController.execute(selected);
+    }
+
+    public void setImportController(
+            DeadlineTaskImportController importController) {
+
+        this.importController = importController;
+
+        updateControls();
+    }
+
+    public void handleImportMessage(String message) {
+
+        SwingUtilities.invokeLater(() -> {
+
+            importing = false;
+
+            status.setText(message);
+
+            renderCalendar();
+            updateControls();
+            runPendingRefresh();
+        });
+    }
+
+    public void refreshCalendar() {
+
+        SwingUtilities.invokeLater(() -> {
+
+            pendingRefresh = true;
+
+            runPendingRefresh();
+        });
+    }
+
+    private void runPendingRefresh() {
+
+        if (pendingRefresh
+                && !busy
+                && !importing
+                && selectedStart != null
+                && selectedEnd != null) {
+
+            pendingRefresh = false;
+
+            submit();
         }
     }
 }

@@ -1,37 +1,51 @@
-
 package interface_adapter.deadline_briefing;
 
 import use_case.deadline_briefing.DeadlineBriefingInputBoundary;
 import use_case.deadline_briefing.DeadlineBriefingInputData;
-import use_case.deadline_briefing.DeadlineBriefingOutputBoundary;
-
+import java.util.function.Consumer;
 import java.time.LocalDate;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 
-public final class DeadlineBriefingController {
+public class DeadlineBriefingController {
 
     private final DeadlineBriefingInputBoundary interactor;
     private final Executor worker;
-    private final DeadlineBriefingOutputBoundary output;
+    private final Consumer<String> errorHandler;
 
     public DeadlineBriefingController(
             DeadlineBriefingInputBoundary interactor,
             Executor worker,
-            DeadlineBriefingOutputBoundary output) {
+            Consumer<String> errorHandler) {
 
         this.interactor = interactor;
         this.worker = worker;
-        this.output = output;
+        this.errorHandler = errorHandler;
     }
 
-    public void execute(long courseId,
-                        LocalDate startDate,
-                        LocalDate endDate) {
+    public void execute(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        execute(startDate, endDate, false);
+    }
+
+    public void generateWithAi(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        execute(startDate, endDate, true);
+    }
+
+    private void execute(
+            LocalDate startDate,
+            LocalDate endDate,
+            boolean generateWithAi) {
 
         DeadlineBriefingInputData inputData =
                 new DeadlineBriefingInputData(
-                        courseId, startDate, endDate
+                        startDate,
+                        endDate,
+                        generateWithAi
                 );
 
         try {
@@ -39,14 +53,15 @@ public final class DeadlineBriefingController {
                 try {
                     interactor.execute(inputData);
                 } catch (RuntimeException exception) {
-                    output.prepareFailView(
-                            "Unable to load deadlines."
+                    errorHandler.accept(
+                            "Unable to load calendar items."
                     );
                 }
             });
-        } catch (RejectedExecutionException exception) {
-            output.prepareFailView(
-                    "Unable to schedule deadline request."
+
+        } catch (RuntimeException exception) {
+            errorHandler.accept(
+                    "Unable to start calendar loading."
             );
         }
     }
