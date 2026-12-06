@@ -208,16 +208,16 @@ class CanvasResourceGatewayTest {
         String link = origin.resolve("/courses/2").toString();
         browser.open(link + "?extra=ignored");
         assertEquals(List.of(link), browser.recentCourses());
-        assertEquals(2, browser.open(browser.recentCourses().get(0)).course().getId());
+        assertEquals(2, browser.open(browser.recentCourses().get(0)).courseId);
     }
 
     @Test void opensWikiHomeAndOnlyFollowsSameCourseCanvasPages() throws Exception {
         URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         var browser = new use_case.browse_course.BrowseCourseInteractor(gateway, origin);
         var home = browser.open(origin.resolve("/courses/1").toString());
-        assertEquals("Design", home.course().getName());
-        assertEquals("Timeline", home.frontPage().title);
-        assertEquals(home.frontPage().text, browser.follow(1, origin.resolve("/courses/1/pages/timeline")).text);
+        assertEquals("Design", home.courseName);
+        assertEquals("Timeline", home.frontPage.title);
+        assertEquals(home.frontPage.text, browser.follow(1, origin.resolve("/courses/1/pages/timeline")).text);
         assertThrows(DiscoveryException.class, () -> browser.follow(1, origin.resolve("/courses/2/pages/timeline")));
         assertThrows(DiscoveryException.class, () -> browser.open("https://other.invalid/courses/1"));
         assertEquals(4, calls.get());
