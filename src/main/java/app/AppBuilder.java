@@ -26,8 +26,11 @@ import interface_adapter.saved_resources.SavedResourcesController;
 import interface_adapter.saved_resources.SavedResourcesPresenter;
 import interface_adapter.saved_resources.SavedResourcesViewModel;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.event.HierarchyEvent;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
@@ -62,6 +65,8 @@ import data_access.JsonTaskRepository;
 import interface_adapter.manage_task.ManageTaskController;
 import interface_adapter.manage_task.ManageTaskPresenter;
 import interface_adapter.manage_task.ManageTaskViewModel;
+import interface_adapter.saved_resources.SavedReferenceHandoff;
+import interface_adapter.saved_resources.SavedResourceViewData;
 import use_case.manage_task.ManageTaskInteractor;
 import use_case.manage_task.TaskHandoffInteractor;
 import use_case.manage_task.TaskHandoffInputBoundary;
@@ -92,6 +97,10 @@ import use_case.academic_analysis.AnnouncementAnalysis;
 
 import view.DeadlineBriefingView;
 import view.AnnouncementsView;
+
+
+
+
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -247,22 +256,55 @@ public final class AppBuilder {
 
 
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
-            QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
-            SavedResourceGateway gateway) {
-        var saved = new SavedWorkspace(worker, gateway);
+                                         QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
+                                         SavedResourceGateway gateway) {
+        JTabbedPane tabs = new JTabbedPane();
         JPanel course = new JPanel(new BorderLayout());
-        course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
-                initialCourse, saved.controller, defaults), BorderLayout.CENTER);
         JLabel saveStatus = new JLabel(" ");
         saveStatus.getAccessibleContext().setAccessibleName("Save status");
+
+        var saved = new SavedWorkspace(worker, gateway,
+                selected -> useSavedReferences(selected, course, tabs, saveStatus));
+        course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
+                initialCourse, saved.controller, defaults), BorderLayout.CENTER);
         saved.model.addListener(event -> SwingUtilities.invokeLater(
                 () -> saveStatus.setText(saved.model.getState().message)));
         course.add(saveStatus, BorderLayout.SOUTH);
 
-        JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Browse course", course);
         tabs.addTab("Saved", saved.view);
         return tabs;
+    }
+
+    /** Applies checked saved items to the open course's question panel and shows it when any are used. */
+    static SavedReferenceHandoff.Outcome useSavedReferences(List<SavedResourceViewData> selected,
+                                                            JComponent course, JTabbedPane tabs, JLabel status) {
+        CourseQuestionView questions = find(course, CourseQuestionView.class);
+        if (questions == null) {
+            return new SavedReferenceHandoff.Outcome(false, "Open a course in Browse course first.");
+        }
+        List<CourseQuestionViewModel.SavedReference> references = new ArrayList<>();
+        for (SavedResourceViewData item : selected) {
+            references.add(new CourseQuestionViewModel.SavedReference(
+                    item.getTitle(), item.getSourceUrl(), item.getCourseId()));
+        }
+        var selection = questions.selectSavedReferences(references);
+        boolean used = !selection.referenceIds.isEmpty();
+        if (used) {
+            status.setText(selection.message);   // visible after switching tabs
+        }
+        return new SavedReferenceHandoff.Outcome(used, selection.message);
+    }
+
+    private static <T> T find(Component root, Class<T> type) {
+        if (type.isInstance(root)) { return type.cast(root); }
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                T found = find(child, type);
+                if (found != null) { return found; }
+            }
+        }
+        return null;
     }
 
     public static JTabbedPane build(ResourceGateway resources, PageGateway pages, AgentGateway agent, Executor worker) {
@@ -389,6 +431,10 @@ public final class AppBuilder {
         final SavedResourcesView view;
 
         SavedWorkspace(Executor worker, SavedResourceGateway gateway) {
+            this(worker, gateway, null);
+        }
+
+        SavedWorkspace(Executor worker, SavedResourceGateway gateway, SavedReferenceHandoff handoff){
             var savePresenter = new SaveResourcePresenter(model);
             controller = new SaveResourceController(new SaveResourceInteractor(gateway, savePresenter),
                     worker, savePresenter);
@@ -399,7 +445,7 @@ public final class AppBuilder {
                     new RemoveSavedResourceInteractor(gateway, savedPresenter),
                     new UpdateSavedNoteInteractor(gateway, savedPresenter),
                     worker, savedPresenter, savedPresenter, savedPresenter);
-            view = new SavedResourcesView(savedController, savedModel);
+            view = new SavedResourcesView(savedController, savedModel, handoff);
             model.addListener(event -> {
                 var state = (SaveResourceViewModel.State) event.getNewValue();
                 if (state.successful && !state.alreadySaved) {
