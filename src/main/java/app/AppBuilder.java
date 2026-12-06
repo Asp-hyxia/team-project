@@ -4,6 +4,8 @@ import data_access.DemoCourseContentGateway;
 import data_access.DemoQuestionModelGateway;
 import data_access.deepseek.DeepSeekAcademicAnalysisGateway;
 import data_access.local.LocalSavedResourceGateway;
+import data_access.InMemoryAnnouncementCatalog;
+import data_access.JsoupAnnouncementTextExtractor;
 import data_access.mcp.McpCourseContentGateway;
 import interface_adapter.ask_page.AskPageController;
 import interface_adapter.ask_page.AskPagePresenter;
@@ -71,13 +73,22 @@ import interface_adapter.summarize_announcements.SummarizeAnnouncementsControlle
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsPresenter;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
 import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
+import interface_adapter.summarize_announcements.ImportTasksPresenter;
+import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.announcements.AnnouncementsController;
+import interface_adapter.announcements.AnnouncementsPresenter;
+import interface_adapter.announcements.AnnouncementsViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.CalendarSourceGateway;
 import use_case.deadline_briefing.CalendarSourceCollector;
 import use_case.academic_analysis.CalendarGeneration;
 import use_case.deadline_briefing.DeadlineBriefingInteractor;
-import use_case.summarize_announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementCatalog;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementTextExtractor;
+import use_case.announcements.AnnouncementsInteractor;
+import use_case.import_tasks.ImportTasksInteractor;
 import use_case.summarize_announcements.SummarizeAnnouncementsInteractor;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AnnouncementAnalysis;
@@ -290,17 +301,37 @@ public final class AppBuilder {
         tabs.addTab("Upcoming Deadlines", deadlineView);
 
         if (announcements != null) {
+            ZoneId zone = ZoneId.of("America/Toronto");
+            AnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+            AnnouncementTextExtractor textExtractor = new JsoupAnnouncementTextExtractor();
+
+            AnnouncementsViewModel announcementsModel = new AnnouncementsViewModel();
+            AnnouncementsPresenter announcementsPresenter =
+                    new AnnouncementsPresenter(announcementsModel, zone);
+            AnnouncementsInteractor announcementsInteractor = new AnnouncementsInteractor(
+                    announcements, catalog, textExtractor, announcementsPresenter, zone);
+            AnnouncementsController announcementsController = new AnnouncementsController(
+                    announcementsInteractor, worker, announcementsPresenter::presentFailure);
+
             SummarizeAnnouncementsViewModel analysisModel = new SummarizeAnnouncementsViewModel();
             SummarizeAnnouncementsPresenter analysisPresenter =
                     new SummarizeAnnouncementsPresenter(analysisModel);
             SummarizeAnnouncementsInteractor analysisInteractor = new SummarizeAnnouncementsInteractor(
-                    announcementAnalysis(academicGateway), analysisPresenter, ZoneId.of("America/Toronto"));
+                    announcementAnalysis(academicGateway), catalog, textExtractor, analysisPresenter, zone);
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
                     analysisInteractor, worker, analysisPresenter);
+
+            ImportTasksViewModel importModel = new ImportTasksViewModel();
+            ImportTasksPresenter announcementImportPresenter = new ImportTasksPresenter(importModel);
+            ImportTasksInteractor announcementImportInteractor =
+                    new ImportTasksInteractor(catalog, taskHandoff, announcementImportPresenter);
             AnnouncementTaskImportController taskImportController =
-                    new AnnouncementTaskImportController(taskHandoff);
+                    new AnnouncementTaskImportController(
+                            announcementImportInteractor, worker, announcementImportPresenter::presentFailure);
+
             tabs.addTab("Announcements", new AnnouncementsView(
-                    announcements, worker, resourceModel, analysisController, analysisModel, taskImportController));
+                    announcementsController, announcementsModel, importModel, resourceModel,
+                    analysisController, analysisModel, taskImportController));
         }
 
         // Refresh tasks when switching between tabs

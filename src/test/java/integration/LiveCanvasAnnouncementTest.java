@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.jsoup.Jsoup;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AnnouncementAnalysis;
-import use_case.summarize_announcements.SummarizeAnnouncementsException;
+import use_case.announcements.AnnouncementsException;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** Optional authenticated smoke test; configure the Canvas environment variables to run it live. */
 class LiveCanvasAnnouncementTest {
     @Test
-    void readsAtLeastOneRealAnnouncementFromCanvas() throws SummarizeAnnouncementsException {
+    void readsAtLeastOneRealAnnouncementFromCanvas() throws AnnouncementsException {
         String origin = System.getenv("CANVAS_ORIGIN");
         String token = System.getenv("CANVAS_TOKEN");
         String courseIdText = System.getenv("CANVAS_COURSE_ID");

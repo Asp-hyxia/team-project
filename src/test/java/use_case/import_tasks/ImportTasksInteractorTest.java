@@ -1,0 +1,158 @@
+package use_case.import_tasks;
+
+import data_access.InMemoryAnnouncementCatalog;
+import entity.Announcement;
+import entity.Task;
+import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import use_case.manage_task.ManageTaskOutputBoundary;
+import use_case.manage_task.TaskHandoffInputBoundary;
+import use_case.manage_task.TaskImportRequest;
+import use_case.manage_task.TaskImportResult;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ImportTasksInteractorTest {
+    private static final Announcement ANNOUNCEMENT = new Announcement(
+            "announcement-7", 42, "STA237 All Sections", "STA237 All Sections",
+            Instant.parse("2026-12-01T15:00:00Z"), "Project update",
+            "Submit the project by December 15.",
+            URI.create("https://canvas.example.edu/courses/42/discussion_topics/7"));
+
+    private static final class Handoff implements TaskHandoffInputBoundary {
+        private final TaskImportResult result;
+        private final RuntimeException error;
+        private TaskImportRequest request;
+
+        private Handoff(TaskImportResult result) {
+            this(result, null);
+        }
+
+        private Handoff(TaskImportResult result, RuntimeException error) {
+            this.result = result;
+            this.error = error;
+        }
+
+        @Override
+        public TaskImportResult importTask(TaskImportRequest request) {
+            this.request = request;
+            if (error != null) { throw error; }
+            return result;
+        }
+
+        @Override
+        public List<Task> listPersonalTasks() {
+            return List.of();
+        }
+    }
+
+    private static final class Capture implements ImportTasksOutputBoundary {
+        private ImportTasksOutputData output;
+        private Failure failure;
+
+        @Override
+        public void present(ImportTasksOutputData output) { this.output = output; }
+
+        @Override
+        public void presentFailure(Failure failure) { this.failure = failure; }
+    }
+
+    private static InMemoryAnnouncementCatalog catalogWith(Announcement... announcements) {
+        InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+        catalog.replaceAll(List.of(announcements));
+        return catalog;
+    }
+
+    private static ImportTasksInputData.Candidate datedCandidate() {
+        return new ImportTasksInputData.Candidate(ANNOUNCEMENT.getSourceUrl().toString(),
+                "Submit project", "2026-12-15", LocalDate.of(2026, 12, 15), null);
+    }
+
+    @Test
+    void selectedCandidateIsMappedToUc1RequestWithStableImportKey() {
+        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        Capture output = new Capture();
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+                .execute(new ImportTasksInputData(List.of(datedCandidate())));
+
+        assertNull(output.failure);
+        assertEquals(1, output.output.outcomes.size());
+        assertEquals(ImportTasksOutputData.Status.CREATED, output.output.outcomes.get(0).status);
+
+        assertEquals("Submit project", handoff.request.title);
+        assertEquals(LocalDate.of(2026, 12, 15), handoff.request.dueDate);
+        assertNull(handoff.request.dueAt);
+        assertEquals(ANNOUNCEMENT.getSourceUrl(), handoff.request.sourceUrl);
+        assertEquals("uc5:42:announcement-7:submit project:2026-12-15", handoff.request.importKey);
+        assertNull(handoff.request.deadlineId);
+        assertEquals("STA237 All Sections", handoff.request.courseCode);
+    }
+
+    @Test
+    void alreadyExistingTaskIsReportedAsAlreadyExists() {
+        Handoff handoff = new Handoff(TaskImportResult.alreadyExists("task-1"));
+        Capture output = new Capture();
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+                .execute(new ImportTasksInputData(List.of(datedCandidate())));
+
+        assertEquals(ImportTasksOutputData.Status.ALREADY_EXISTS, output.output.outcomes.get(0).status);
+    }
+
+    @Test
+    void missingAnnouncementAndUndatedCandidateBothFailWithoutTouchingUc1() {
+        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        Capture output = new Capture();
+        ImportTasksInputData.Candidate missing = new ImportTasksInputData.Candidate(
+                "https://canvas.example.edu/courses/42/discussion_topics/99",
+                "Unknown", "2026-12-15", LocalDate.of(2026, 12, 15), null);
+        ImportTasksInputData.Candidate undated = new ImportTasksInputData.Candidate(
+                ANNOUNCEMENT.getSourceUrl().toString(), "Soon", "", null, null);
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+                .execute(new ImportTasksInputData(List.of(missing, undated)));
+
+        assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
+        assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(1).status);
+        assertNull(handoff.request);
+    }
+
+    @Test
+    void emptySelectionIsPresentedAsInvalidInput() {
+        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        Capture output = new Capture();
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+                .execute(new ImportTasksInputData(List.of()));
+
+        assertEquals(ImportTasksOutputBoundary.Failure.INVALID_INPUT, output.failure);
+        assertNull(output.output);
+        assertNull(handoff.request);
+    }
+
+    @Test
+    void unexpectedUc1FailureBecomesAFailedOutcome() {
+        Handoff handoff = new Handoff(null, new RuntimeException("storage exploded"));
+        Capture output = new Capture();
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+                .execute(new ImportTasksInputData(List.of(datedCandidate())));
+
+        assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
+    }
+
+    @Test
+    void uc1StorageFailureIsReportedAsFailedOutcome() {
+        Handoff handoff = new Handoff(TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR));
+        Capture output = new Capture();
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+                .execute(new ImportTasksInputData(List.of(datedCandidate())));
+
+        assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
+    }
+}

@@ -7,8 +7,8 @@ import entity.Task;
 
 import use_case.academic_analysis.AcademicDueDate;
 import use_case.academic_analysis.CalendarGeneration;
-import use_case.summarize_announcements.AnnouncementGateway;
-import use_case.summarize_announcements.SummarizeAnnouncementsException;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementsException;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -103,7 +103,7 @@ public final class CalendarSourceCollector {
                                 ));
                     }
 
-                } catch (SummarizeAnnouncementsException exception) {
+                } catch (AnnouncementsException exception) {
                     warnings.add(
                             "Announcements unavailable: "
                                     + course.getCode()

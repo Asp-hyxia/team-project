@@ -1,7 +1,7 @@
 package interface_adapter.summarize_announcements;
 
-import entity.Announcement;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -10,7 +10,7 @@ import use_case.summarize_announcements.SummarizeAnnouncementsInputBoundary;
 import use_case.summarize_announcements.SummarizeAnnouncementsInputData;
 import use_case.summarize_announcements.SummarizeAnnouncementsOutputBoundary;
 
-/** Runs UC5 off the Event Dispatch Thread; never touches Swing or a concrete gateway. */
+/** Runs UC5 analysis off the Event Dispatch Thread; never touches Swing or a concrete gateway. */
 public final class SummarizeAnnouncementsController {
     private final SummarizeAnnouncementsInputBoundary interactor;
     private final Executor worker;
@@ -19,34 +19,32 @@ public final class SummarizeAnnouncementsController {
 
     public SummarizeAnnouncementsController(SummarizeAnnouncementsInputBoundary interactor, Executor worker,
             SummarizeAnnouncementsOutputBoundary output) {
-        this.interactor = interactor;
-        this.worker = worker;
-        this.output = output;
+        this.interactor = Objects.requireNonNull(interactor);
+        this.worker = Objects.requireNonNull(worker);
+        this.output = Objects.requireNonNull(output);
     }
 
-    /** Silently ignores a second request while one is in flight; the ViewModel keeps the UI disabled. */
-    public void summarize(Announcement announcement) {
-        summarizeAll(List.of(announcement));
+    /** Silently ignores a second request while one is in flight. */
+    public void summarize(String announcementUrl) {
+        summarizeAll(List.of(announcementUrl));
     }
 
     /** Analyzes the requested announcements sequentially on one worker task. */
-    public void summarizeAll(List<Announcement> announcements) {
+    public void summarizeAll(List<String> announcementUrls) {
         if (!running.compareAndSet(false, true)) { return; }
         try {
             worker.execute(() -> {
                 try {
-                    for (Announcement announcement : announcements) {
+                    for (String announcementUrl : announcementUrls) {
                         try {
-                            interactor.execute(new SummarizeAnnouncementsInputData(announcement));
+                            interactor.execute(new SummarizeAnnouncementsInputData(announcementUrl));
                         } catch (RuntimeException exception) {
                             output.presentFailure(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
                         }
                     }
-                }
-                finally { running.set(false); }
+                } finally { running.set(false); }
             });
-        }
-        catch (RejectedExecutionException exception) {
+        } catch (RejectedExecutionException exception) {
             running.set(false);
             output.presentFailure(SummarizeAnnouncementsException.Code.SERVICE_BUSY);
         }
