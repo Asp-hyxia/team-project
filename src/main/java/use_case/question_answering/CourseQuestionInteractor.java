@@ -98,15 +98,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
             List<CourseResource> candidates = candidates(input.courseId, question, ids);
             List<String> referenceText = new ArrayList<>();
             List<Reference> sources = new ArrayList<>();
-            for (String id : ids) {
-                readReference(input.courseId, id, referenceText, sources);
-            }
-            int readCount = ids.size();
-            while (sources.isEmpty() && !candidates.isEmpty() && readCount < MAX_REFERENCES) {
-                readCount++;
-                tryCandidate(input.courseId, candidates.remove(0), referenceText, sources);
-            }
-            if (sources.isEmpty()) { throw new CourseQuestionException(Code.NO_REFERENCES); }
+            final int readCount = readInitialReferences(input.courseId, ids, candidates, referenceText, sources);
             String completedAnswer = answer(input.courseId, question, candidates, referenceText, sources, readCount);
             output.presentAnswer(completedAnswer, List.copyOf(sources));
             history.addLast(new AnswerPrompt.Turn(question, completedAnswer));
@@ -117,6 +109,22 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
         catch (CourseQuestionException failure) {
             output.presentFailure(failure.getCode());
         }
+    }
+
+    private int readInitialReferences(long courseId, Set<String> referenceIds, List<CourseResource> candidates,
+            List<String> referenceText, List<Reference> sources) throws CourseQuestionException {
+        for (String id : referenceIds) {
+            readReference(courseId, id, referenceText, sources);
+        }
+        int readCount = referenceIds.size();
+        while (sources.isEmpty() && !candidates.isEmpty() && readCount < MAX_REFERENCES) {
+            readCount++;
+            tryCandidate(courseId, candidates.remove(0), referenceText, sources);
+        }
+        if (sources.isEmpty()) {
+            throw new CourseQuestionException(Code.NO_REFERENCES);
+        }
+        return readCount;
     }
 
     @Override
