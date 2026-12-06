@@ -30,7 +30,8 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
                 request.dueAt,
                 request.sourceUrl,
                 request.importKey,
-                request.deadlineId);
+                request.deadlineId,
+                request.courseCode);
 
         // Reuse UC1's single implementation of validation and deduplication.
         try {

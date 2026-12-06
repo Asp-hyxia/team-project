@@ -3,6 +3,7 @@ package interface_adapter.summarize_announcements;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import use_case.summarize_announcements.SummarizeAnnouncementsException;
 import use_case.summarize_announcements.SummarizeAnnouncementsOutputBoundary;
@@ -22,24 +23,28 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
 
     /** Zone injection keeps date formatting deterministic in tests. */
     SummarizeAnnouncementsPresenter(SummarizeAnnouncementsViewModel model, ZoneId zone) {
-        this.model = model;
-        this.zone = zone;
+        this.model = Objects.requireNonNull(model);
+        this.zone = Objects.requireNonNull(zone);
     }
 
     @Override
     public void present(SummarizeAnnouncementsOutputData output) {
-        List<SummarizeAnnouncementsViewModel.Row> rows = output.announcements.stream()
-                .sorted((left, right) -> right.getTime().compareTo(left.getTime()))
-                .map(announcement -> new SummarizeAnnouncementsViewModel.Row(
-                        announcement.getTitle(),
-                        DATE.format(announcement.getTime().atZone(zone).toLocalDate()),
-                        announcement.getSourceUrl().toString()))
+        List<SummarizeAnnouncementsViewModel.Row> rows = List.of(new SummarizeAnnouncementsViewModel.Row(
+                output.announcementTitle,
+                DATE.format(output.postedAt.atZone(zone).toLocalDate()),
+                output.announcementUrl));
+        List<SummarizeAnnouncementsViewModel.DeadlineCandidate> candidates = output.candidates.stream()
+                .map(candidate -> new SummarizeAnnouncementsViewModel.DeadlineCandidate(
+                        candidate.title,
+                        candidate.due,
+                        candidate.evidence,
+                        candidate.dueDate,
+                        candidate.dueAt,
+                        output.announcementUrl))
                 .collect(Collectors.toList());
-        String message = output.isEmpty()
-                ? "No announcements were posted in the selected date range."
-                : rows.size() + " announcement(s) found, newest first.";
-        model.setState(new SummarizeAnnouncementsViewModel.State(rows, output.summary, message,
-                "Retrieved " + RETRIEVED.format(output.retrievedAt.atZone(zone)), false));
+        model.setState(new SummarizeAnnouncementsViewModel.State(rows, output.summary,
+                "Announcement analyzed.", "Analyzed " + RETRIEVED.format(output.retrievedAt.atZone(zone)),
+                candidates));
     }
 
     @Override
@@ -47,7 +52,10 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
         String message;
         switch (code) {
             case INVALID_INPUT:
-                message = "Select a course and a date range that is not in the future.";
+                message = "Select an announcement to summarize.";
+                break;
+            case ANNOUNCEMENT_NOT_LOADED:
+                message = "That announcement is no longer loaded. Reload the course.";
                 break;
             case PERMISSION_DENIED:
                 message = "Canvas denied access to these announcements. Check your current course access.";
@@ -68,6 +76,7 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
                 message = "The service returned an invalid response. Please try again.";
                 break;
         }
-        model.setState(new SummarizeAnnouncementsViewModel.State(List.of(), "", message, "", false));
+        model.setState(new SummarizeAnnouncementsViewModel.State(
+                List.of(), "", message, "", List.of()));
     }
 }

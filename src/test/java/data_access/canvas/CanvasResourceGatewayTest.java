@@ -22,8 +22,8 @@ import support.BrowseCanvasFixture;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
-import use_case.summarize_announcements.AnnouncementGateway;
-import use_case.summarize_announcements.SummarizeAnnouncementsException;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementsException;
 
 class CanvasResourceGatewayTest {
     private HttpServer server;
@@ -68,7 +68,7 @@ class CanvasResourceGatewayTest {
                 status = assignmentsStatus;
             }
             else if (path.equals("/api/v1/courses/1")) {
-                body = "{\"id\":1,\"name\":\"Design\",\"default_view\":\"wiki\"}";
+                body = "{\"id\":1,\"name\":\"Design\",\"course_code\":\"STA237\",\"default_view\":\"wiki\"}";
             }
             else if (path.equals("/api/v1/courses/2")) {
                 body = "{\"id\":2,\"name\":\"Lectures\",\"default_view\":\"modules\"}";
@@ -139,16 +139,17 @@ class CanvasResourceGatewayTest {
         var result = announcements.listAnnouncements(1, date, date);
         assertEquals(1, result.size());
         assertEquals("Course update", result.get(0).getTitle());
+        assertEquals("STA237", result.get(0).getCourseCode());
         assertEquals("<p>Notes</p>", result.get(0).getContent());
         assertEquals("/courses/1/discussion_topics/71", result.get(0).getSourceUrl().getPath());
 
         announcementContext = "course_2";
-        assertEquals(SummarizeAnnouncementsException.Code.INVALID_RESPONSE,
-                assertThrows(SummarizeAnnouncementsException.class,
+        assertEquals(AnnouncementsException.Code.INVALID_RESPONSE,
+                assertThrows(AnnouncementsException.class,
                         () -> announcements.listAnnouncements(1, date, date)).getCode());
         announcementsStatus = 403;
-        assertEquals(SummarizeAnnouncementsException.Code.PERMISSION_DENIED,
-                assertThrows(SummarizeAnnouncementsException.class,
+        assertEquals(AnnouncementsException.Code.PERMISSION_DENIED,
+                assertThrows(AnnouncementsException.class,
                         () -> announcements.listAnnouncements(1, date, date)).getCode());
     }
 
@@ -208,16 +209,16 @@ class CanvasResourceGatewayTest {
         String link = origin.resolve("/courses/2").toString();
         browser.open(link + "?extra=ignored");
         assertEquals(List.of(link), browser.recentCourses());
-        assertEquals(2, browser.open(browser.recentCourses().get(0)).course().getId());
+        assertEquals(2, browser.open(browser.recentCourses().get(0)).courseId);
     }
 
     @Test void opensWikiHomeAndOnlyFollowsSameCourseCanvasPages() throws Exception {
         URI origin = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
         var browser = new use_case.browse_course.BrowseCourseInteractor(gateway, origin);
         var home = browser.open(origin.resolve("/courses/1").toString());
-        assertEquals("Design", home.course().getName());
-        assertEquals("Timeline", home.frontPage().title);
-        assertEquals(home.frontPage().text, browser.follow(1, origin.resolve("/courses/1/pages/timeline")).text);
+        assertEquals("Design", home.courseName);
+        assertEquals("Timeline", home.frontPage.title);
+        assertEquals(home.frontPage.text, browser.follow(1, origin.resolve("/courses/1/pages/timeline")).text);
         assertThrows(DiscoveryException.class, () -> browser.follow(1, origin.resolve("/courses/2/pages/timeline")));
         assertThrows(DiscoveryException.class, () -> browser.open("https://other.invalid/courses/1"));
         assertEquals(4, calls.get());

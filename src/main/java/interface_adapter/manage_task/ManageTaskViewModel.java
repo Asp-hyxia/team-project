@@ -10,14 +10,16 @@ public final class ManageTaskViewModel {
 
     public static final class Row {
         public final String id;
+        public final String courseCode;
         public final String title;
         public final boolean completed;
         public final String due;
         public final String sourceUrl;
 
-        public Row(String id, String title, boolean completed,
+        public Row(String id, String courseCode, String title, boolean completed,
                    String due, String sourceUrl) {
             this.id = Objects.requireNonNull(id);
+            this.courseCode = courseCode;
             this.title = Objects.requireNonNull(title);
             this.completed = completed;
             this.due = Objects.requireNonNull(due);

@@ -1,21 +1,22 @@
 package use_case.question_answering;
 
-import entity.CourseResource;
 import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.LongFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+
+import entity.CourseResource;
 import use_case.find_resources.ResourceListing;
 import use_case.question_answering.CourseQuestionException.Code;
 import use_case.question_answering.CourseQuestionOutputBoundary.Reference;
@@ -98,15 +99,7 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
             List<CourseResource> candidates = candidates(input.courseId, question, ids);
             List<String> referenceText = new ArrayList<>();
             List<Reference> sources = new ArrayList<>();
-            for (String id : ids) {
-                readReference(input.courseId, id, referenceText, sources);
-            }
-            int readCount = ids.size();
-            while (sources.isEmpty() && !candidates.isEmpty() && readCount < MAX_REFERENCES) {
-                readCount++;
-                tryCandidate(input.courseId, candidates.remove(0), referenceText, sources);
-            }
-            if (sources.isEmpty()) { throw new CourseQuestionException(Code.NO_REFERENCES); }
+            final int readCount = readInitialReferences(input.courseId, ids, candidates, referenceText, sources);
             String completedAnswer = answer(input.courseId, question, candidates, referenceText, sources, readCount);
             output.presentAnswer(completedAnswer, List.copyOf(sources));
             history.addLast(new AnswerPrompt.Turn(question, completedAnswer));
@@ -117,6 +110,22 @@ public final class CourseQuestionInteractor implements CourseQuestionInputBounda
         catch (CourseQuestionException failure) {
             output.presentFailure(failure.getCode());
         }
+    }
+
+    private int readInitialReferences(long courseId, Set<String> referenceIds, List<CourseResource> candidates,
+            List<String> referenceText, List<Reference> sources) throws CourseQuestionException {
+        for (String id : referenceIds) {
+            readReference(courseId, id, referenceText, sources);
+        }
+        int readCount = referenceIds.size();
+        while (sources.isEmpty() && !candidates.isEmpty() && readCount < MAX_REFERENCES) {
+            readCount++;
+            tryCandidate(courseId, candidates.remove(0), referenceText, sources);
+        }
+        if (sources.isEmpty()) {
+            throw new CourseQuestionException(Code.NO_REFERENCES);
+        }
+        return readCount;
     }
 
     @Override

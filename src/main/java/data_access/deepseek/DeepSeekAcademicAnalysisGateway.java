@@ -43,12 +43,11 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             + "Use an ISO offset date-time for a stated time, using the supplied zone when the source omits a zone. "
             + "Use null when the due date cannot be resolved. Do not invent dates or times.";
     private static final String ANNOUNCEMENT_PROMPT = DATA_POLICY + " Summarize the announcement in its language. "
-            + "Suggest only actions for the student and independently extract course deadline candidates. "
-            + "Quote the supporting source wording in each evidence field. Include both arrays even when empty. "
+            + "Extract only course deadlines that are explicitly supported by the announcement. "
+            + "Do not invent action items or deadlines. Quote the supporting source wording in each candidate. "
+            + "Include the deadlineCandidates array even when empty. "
             + DATE_POLICY + " Example JSON: "
             + "{\"summary\":\"A worksheet is due Friday.\","
-            + "\"suggestedTasks\":[{\"title\":\"Submit worksheet\",\"due\":\"2026-12-04\","
-            + "\"evidence\":\"The worksheet is due Friday, December 4.\"}],"
             + "\"deadlineCandidates\":[{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
             + "\"evidence\":\"The worksheet is due Friday, December 4.\"}]}";
     private static final String CALENDAR_PROMPT = DATA_POLICY + " Propose entries in the inclusive date range. "
@@ -92,8 +91,7 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
         input.put("zone", zone.getId());
         input.put("text", text);
         JsonNode answer = complete(ANNOUNCEMENT_PROMPT, input, 2048);
-        return new Result(text(answer, "summary"), candidates(answer, "suggestedTasks"),
-                candidates(answer, "deadlineCandidates"));
+        return new Result(text(answer, "summary"), candidates(answer, "deadlineCandidates"));
     }
 
     @Override
