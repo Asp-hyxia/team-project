@@ -4,22 +4,36 @@ import java.time.LocalDate;
 
 public class DeadlineBriefingInputData {
 
-
-    private final long courseId;
     private final LocalDate startDate;
     private final LocalDate endDate;
-    public DeadlineBriefingInputData(long courseId, LocalDate startDate, LocalDate endDate) {
-        this.courseId = courseId;
+    private final boolean generateWithAi;
+
+    public DeadlineBriefingInputData(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        this(startDate, endDate, false);
+    }
+
+    public DeadlineBriefingInputData(
+            LocalDate startDate,
+            LocalDate endDate,
+            boolean generateWithAi) {
+
         this.startDate = startDate;
         this.endDate = endDate;
+        this.generateWithAi = generateWithAi;
     }
-    public long getCourseId() {
-        return courseId;
-    }
+
     public LocalDate getStartDate() {
         return startDate;
     }
+
     public LocalDate getEndDate() {
         return endDate;
+    }
+
+    public boolean isGenerateWithAi() {
+        return generateWithAi;
     }
 }

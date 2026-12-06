@@ -85,6 +85,11 @@ import interface_adapter.announcements.AnnouncementsPresenter;
 import interface_adapter.announcements.AnnouncementsViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.DeadlineTaskGateway;
+import data_access.DeadlineTaskAdapter;
+import use_case.deadline_briefing.CalendarSourceGateway;
+import use_case.deadline_briefing.CalendarSourceCollector;
+import use_case.academic_analysis.CalendarGeneration;
 import use_case.deadline_briefing.DeadlineBriefingInteractor;
 import use_case.announcements.AnnouncementCatalog;
 import use_case.announcements.AnnouncementGateway;
@@ -94,6 +99,10 @@ import use_case.import_tasks.ImportTasksInteractor;
 import use_case.summarize_announcements.SummarizeAnnouncementsInteractor;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AnnouncementAnalysis;
+import interface_adapter.deadline_briefing.DeadlineTaskImportController;
+import interface_adapter.deadline_briefing.DeadlineTaskImportPresenter;
+import use_case.deadline_briefing.DeadlineTaskImportInteractor;
+import use_case.manage_task.TaskRepository;
 
 import view.DeadlineBriefingView;
 import view.AnnouncementsView;
@@ -158,8 +167,46 @@ public final class AppBuilder {
                 browse,
                 questionModel,
                 initialCourse,
-                defaults
+                defaults,
+                new LocalSavedResourceGateway()
         );
+
+        // Shared task repository for UC1, UC5 and UC6
+        TaskRepository taskRepository = new JsonTaskRepository();
+
+        TaskHandoffInputBoundary taskHandoff =
+                new TaskHandoffInteractor(taskRepository);
+
+        final DeadlineTaskGateway deadlineTaskGateway =
+                new DeadlineTaskAdapter(taskHandoff);
+
+        // UC1: Personal To Do
+        ManageTaskViewModel taskModel =
+                new ManageTaskViewModel();
+
+        ManageTaskPresenter taskPresenter =
+                new ManageTaskPresenter(taskModel);
+
+        ManageTaskInteractor taskInteractor =
+                new ManageTaskInteractor(
+                        taskRepository,
+                        taskPresenter
+                );
+
+        ManageTaskController taskController =
+                new ManageTaskController(
+                        taskInteractor,
+                        worker,
+                        taskPresenter
+                );
+
+        ManageTaskView taskView =
+                new ManageTaskView(
+                        taskController,
+                        taskModel
+                );
+
+        tabs.addTab("To-Do", taskView);
 
         // Course list
         ResourcesViewModel resourceModel =
@@ -189,11 +236,41 @@ public final class AppBuilder {
         DeadlineBriefingPresenter deadlinePresenter =
                 new DeadlineBriefingPresenter(deadlineModel);
 
+        // Shared academic analysis gateway for UC5 and UC6.
+        DeepSeekAcademicAnalysisGateway academicGateway =
+                sharedAcademicGateway();
+
+        CalendarGeneration calendarGeneration =
+                academicGateway != null
+                        ? academicGateway
+                        : request -> {
+                            throw new AcademicAnalysisException(
+                                    AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+                        };
+
+        CalendarSourceGateway calendarSources = null;
+
+        if (deadlines instanceof CalendarSourceGateway) {
+            calendarSources = (CalendarSourceGateway) deadlines;
+        } else if (resources instanceof CalendarSourceGateway) {
+            calendarSources = (CalendarSourceGateway) resources;
+        }
+
+        CalendarSourceCollector sourceCollector =
+                new CalendarSourceCollector(
+                        announcements,
+                        calendarSources
+                );
+
         // UC6 Interactor
         DeadlineBriefingInteractor deadlineInteractor =
                 new DeadlineBriefingInteractor(
                         deadlines,
-                        deadlinePresenter
+                        resources,
+                        deadlineTaskGateway,
+                        deadlinePresenter,
+                        academicGateway == null ? null : sourceCollector,
+                        calendarGeneration
                 );
 
         // UC6 Controller
@@ -201,16 +278,39 @@ public final class AppBuilder {
                 new DeadlineBriefingController(
                         deadlineInteractor,
                         worker,
-                        deadlinePresenter
+                        deadlinePresenter::prepareFailView
                 );
 
         // UC6 View
         DeadlineBriefingView deadlineView =
                 new DeadlineBriefingView(
                         deadlineController,
-                        deadlineModel,
-                        resourceModel
+                        deadlineModel
                 );
+
+        // UC6: Add to To Do
+        DeadlineTaskImportPresenter importPresenter =
+                new DeadlineTaskImportPresenter(
+                        deadlineView::handleImportMessage,
+                        deadlineView::refreshCalendar,
+                        taskController::refresh
+                );
+
+        DeadlineTaskImportInteractor importInteractor =
+                new DeadlineTaskImportInteractor(
+                        deadlineTaskGateway,
+                        importPresenter
+                );
+
+        DeadlineTaskImportController importController =
+                new DeadlineTaskImportController(
+                        importInteractor,
+                        worker,
+                        importPresenter::prepareFailView,
+                        importPresenter::prepareAlreadyExistsView
+                );
+
+        deadlineView.setImportController(importController);
 
         tabs.addTab("Upcoming Deadlines", deadlineView);
 
@@ -231,25 +331,35 @@ public final class AppBuilder {
             SummarizeAnnouncementsPresenter analysisPresenter =
                     new SummarizeAnnouncementsPresenter(analysisModel);
             SummarizeAnnouncementsInteractor analysisInteractor = new SummarizeAnnouncementsInteractor(
-                    announcementAnalysis(), catalog, textExtractor, analysisPresenter, zone);
+                    announcementAnalysis(academicGateway), catalog, textExtractor, analysisPresenter, zone);
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
                     analysisInteractor, worker, analysisPresenter);
 
-            TaskHandoffInputBoundary taskHandoff = new TaskHandoffInteractor(new JsonTaskRepository());
             ImportTasksViewModel importModel = new ImportTasksViewModel();
-            ImportTasksPresenter importPresenter = new ImportTasksPresenter(importModel);
-            ImportTasksInteractor importInteractor =
-                    new ImportTasksInteractor(catalog, taskHandoff, importPresenter);
+            ImportTasksPresenter announcementImportPresenter = new ImportTasksPresenter(importModel);
+            ImportTasksInteractor announcementImportInteractor =
+                    new ImportTasksInteractor(catalog, taskHandoff, announcementImportPresenter);
             AnnouncementTaskImportController taskImportController =
-                    new AnnouncementTaskImportController(importInteractor, worker, importPresenter::presentFailure);
+                    new AnnouncementTaskImportController(
+                            announcementImportInteractor, worker, announcementImportPresenter::presentFailure);
 
             tabs.addTab("Announcements", new AnnouncementsView(
                     announcementsController, announcementsModel, importModel, resourceModel,
                     analysisController, analysisModel, taskImportController));
         }
 
+        // Refresh tasks when switching between tabs
+        tabs.addChangeListener(event -> {
+            if (tabs.getSelectedComponent() == taskView) {
+                taskController.refresh();
+            } else if (tabs.getSelectedComponent() == deadlineView) {
+                deadlineView.refreshCalendar();
+            }
+        });
+
         // Load available courses
         resourceController.search(null, "");
+        taskController.refresh();
 
         return tabs;
     }
@@ -478,13 +588,24 @@ public final class AppBuilder {
         return view;
     }
 
-    private static AnnouncementAnalysis announcementAnalysis() {
+    private static DeepSeekAcademicAnalysisGateway sharedAcademicGateway() {
         try {
             return DeepSeekAcademicAnalysisGateway.fromEnvironment();
         } catch (AcademicAnalysisException exception) {
-            return (announcement, zone) -> {
-                throw new AcademicAnalysisException(AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
-            };
+            return null;
         }
+    }
+
+    private static AnnouncementAnalysis announcementAnalysis(
+            DeepSeekAcademicAnalysisGateway gateway) {
+
+        if (gateway != null) {
+            return gateway;
+        }
+
+        return (announcement, zone) -> {
+            throw new AcademicAnalysisException(
+                    AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+        };
     }
 }
