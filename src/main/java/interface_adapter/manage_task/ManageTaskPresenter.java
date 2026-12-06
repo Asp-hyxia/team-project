@@ -25,7 +25,7 @@ public final class ManageTaskPresenter implements ManageTaskOutputBoundary {
                         due = task.getDueAt().toString() + " (UTC)";
                     }
                     return new ManageTaskViewModel.Row(
-                            task.getId(), task.getTitle(), task.isCompleted(), due,
+                            task.getId(), task.getCourseCode(), task.getTitle(), task.isCompleted(), due,
                             task.getSourceUrl() == null ? null : task.getSourceUrl().toString());
                 })
                 .collect(Collectors.toList());

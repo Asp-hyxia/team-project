@@ -1,6 +1,7 @@
 package interface_adapter.summarize_announcements;
 
-import java.time.LocalDate;
+import entity.Announcement;
+import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,14 +25,23 @@ public final class SummarizeAnnouncementsController {
     }
 
     /** Silently ignores a second request while one is in flight; the ViewModel keeps the UI disabled. */
-    public void summarize(long courseId, LocalDate startDate, LocalDate endDate) {
+    public void summarize(Announcement announcement) {
+        summarizeAll(List.of(announcement));
+    }
+
+    /** Analyzes the requested announcements sequentially on one worker task. */
+    public void summarizeAll(List<Announcement> announcements) {
         if (!running.compareAndSet(false, true)) { return; }
-        SummarizeAnnouncementsInputData input = new SummarizeAnnouncementsInputData(courseId, startDate, endDate);
         try {
             worker.execute(() -> {
-                try { interactor.execute(input); }
-                catch (RuntimeException exception) {
-                    output.presentFailure(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
+                try {
+                    for (Announcement announcement : announcements) {
+                        try {
+                            interactor.execute(new SummarizeAnnouncementsInputData(announcement));
+                        } catch (RuntimeException exception) {
+                            output.presentFailure(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
+                        }
+                    }
                 }
                 finally { running.set(false); }
             });

@@ -3,6 +3,7 @@ package interface_adapter.summarize_announcements;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
 import java.util.List;
+import use_case.academic_analysis.AcademicDueDate;
 
 /** Immutable presentation snapshots; listeners decide how to dispatch onto their UI thread. */
 public final class SummarizeAnnouncementsViewModel {
@@ -19,30 +20,48 @@ public final class SummarizeAnnouncementsViewModel {
         }
     }
 
+    /** A source-backed task or deadline suggestion from the selected announcement. */
+    public static final class DeadlineCandidate {
+        public final String title;
+        public final String due;
+        public final String evidence;
+        public final AcademicDueDate dueDate;
+
+        public DeadlineCandidate(String title, String due, String evidence, AcademicDueDate dueDate) {
+            this.title = title;
+            this.due = due;
+            this.evidence = evidence;
+            this.dueDate = dueDate;
+        }
+    }
+
     public static final class State {
         public final List<Row> rows;
         public final String summary;
         public final String message;
         public final String retrievalNote;
         public final boolean busy;
+        public final List<DeadlineCandidate> deadlineCandidates;
 
-        public State(List<Row> rows, String summary, String message, String retrievalNote, boolean busy) {
+        public State(List<Row> rows, String summary, String message, String retrievalNote, boolean busy,
+                List<DeadlineCandidate> deadlineCandidates) {
             this.rows = List.copyOf(rows);
             this.summary = summary;
             this.message = message;
             this.retrievalNote = retrievalNote;
             this.busy = busy;
+            this.deadlineCandidates = List.copyOf(deadlineCandidates);
         }
 
         /** Same snapshot with only the busy flag changed, for UI-driven enablement. */
         public State withBusy(boolean busy) {
-            return new State(rows, summary, message, retrievalNote, busy);
+            return new State(rows, summary, message, retrievalNote, busy, deadlineCandidates);
         }
     }
 
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state =
-            new State(List.of(), "", "Select a course and a date range, then summarize.", "", false);
+            new State(List.of(), "", "Select an announcement, then summarize it.", "", false, List.of());
 
     public State getState() { return state; }
 

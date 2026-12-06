@@ -345,7 +345,9 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_INPUT);
         }
         try {
-            String name = required(courseMetadata(courseId), "name");
+            JsonNode course = courseMetadata(courseId);
+            String name = required(course, "name");
+            String courseCode = course.path("course_code").asText("");
             String context = "course_" + courseId;
             String path = "/api/v1/announcements?context_codes%5B%5D=" + context
                     + "&active_only=true&start_date=" + start + "&end_date=" + end + "&per_page=100";
@@ -357,7 +359,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
                 if (posted.isBefore(start) || !posted.isBefore(end)) { continue; }
                 long id = positiveId(item, "id");
                 if (seen.add(id)) {
-                    announcements.add(new Announcement(Long.toString(id), courseId, name, posted,
+                    announcements.add(new Announcement(Long.toString(id), courseId, name, courseCode, posted,
                             required(item, "title"), required(item, "message"),
                             source("/courses/" + courseId + "/discussion_topics/" + id)));
                 }

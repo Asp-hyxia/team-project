@@ -1,16 +1,12 @@
 package use_case.summarize_announcements;
 
-import java.time.LocalDate;
+import entity.Announcement;
 
-/** Course and inclusive date range selected by the student. */
+/** The single announcement selected by the student for UC5 analysis. */
 public final class SummarizeAnnouncementsInputData {
-    public final long courseId;
-    public final LocalDate startDate;
-    public final LocalDate endDate;
+    public final Announcement announcement;
 
-    public SummarizeAnnouncementsInputData(long courseId, LocalDate startDate, LocalDate endDate) {
-        this.courseId = courseId;
-        this.startDate = startDate;
-        this.endDate = endDate;
+    public SummarizeAnnouncementsInputData(Announcement announcement) {
+        this.announcement = announcement;
     }
 }

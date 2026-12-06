@@ -9,6 +9,7 @@ public final class Announcement {
     private final String id;
     private final long courseId;
     private final String courseName;
+    private final String courseCode;
     private final Instant time;
     private final String title;
     private final String content;
@@ -18,6 +19,18 @@ public final class Announcement {
             String id,
             long courseId,
             String courseName,
+            Instant time,
+            String title,
+            String content,
+            URI sourceUrl) {
+        this(id, courseId, courseName, null, time, title, content, sourceUrl);
+    }
+
+    public Announcement(
+            String id,
+            long courseId,
+            String courseName,
+            String courseCode,
             Instant time,
             String title,
             String content,
@@ -38,6 +51,7 @@ public final class Announcement {
         this.id = id;
         this.courseId = courseId;
         this.courseName = courseName;
+        this.courseCode = courseCode == null || courseCode.isBlank() ? null : courseCode.strip();
         this.title = title;
         this.content = content;
     }
@@ -45,6 +59,7 @@ public final class Announcement {
     public String getId() { return id; }
     public long getCourseId() { return courseId; }
     public String getCourseName() { return courseName; }
+    public String getCourseCode() { return courseCode; }
     public Instant getTime() { return time; }
     public String getTitle() { return title; }
     public String getContent() { return content; }

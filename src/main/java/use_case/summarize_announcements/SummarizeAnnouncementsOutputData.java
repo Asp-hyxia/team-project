@@ -2,21 +2,19 @@ package use_case.summarize_announcements;
 
 import entity.Announcement;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
+import use_case.academic_analysis.AnnouncementAnalysis;
 
-/** Summary, the announcements that produced it, and when Canvas was actually read. */
+/** Analysis of the selected announcement and when it was produced. */
 public final class SummarizeAnnouncementsOutputData {
-    public final String summary;
-    public final List<Announcement> announcements;
+    public final Announcement announcement;
+    public final AnnouncementAnalysis.Result analysis;
     public final Instant retrievedAt;
 
-    public SummarizeAnnouncementsOutputData(String summary, List<Announcement> announcements, Instant retrievedAt) {
-        this.summary = summary;
-        this.announcements = List.copyOf(announcements);
+    public SummarizeAnnouncementsOutputData(Announcement announcement,
+            AnnouncementAnalysis.Result analysis, Instant retrievedAt) {
+        this.announcement = Objects.requireNonNull(announcement);
+        this.analysis = Objects.requireNonNull(analysis);
         this.retrievedAt = Objects.requireNonNull(retrievedAt);
     }
-
-    /** True when the window contained no announcement, so no summary was generated. */
-    public boolean isEmpty() { return announcements.isEmpty(); }
 }

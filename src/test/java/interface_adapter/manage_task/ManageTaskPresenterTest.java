@@ -15,7 +15,7 @@ class ManageTaskPresenterTest {
         ManageTaskViewModel model = new ManageTaskViewModel();
         ManageTaskPresenter presenter = new ManageTaskPresenter(model);
         Task task = new Task("1", "Submit report", true,
-                LocalDate.of(2026, 12, 4), null, null, null, null);
+                LocalDate.of(2026, 12, 4), null, null, null, null, "STA237");
 
         presenter.present(new ManageTaskOutputData(
                 ManageTaskOutputData.Outcome.LISTED, null, List.of(task)));
@@ -23,6 +23,7 @@ class ManageTaskPresenterTest {
         assertEquals("Tasks loaded.", model.getState().message);
         assertEquals(1, model.getState().tasks.size());
         assertEquals("Submit report", model.getState().tasks.get(0).title);
+        assertEquals("STA237", model.getState().tasks.get(0).courseCode);
         assertTrue(model.getState().tasks.get(0).completed);
         assertEquals("2026-12-04", model.getState().tasks.get(0).due);
     }

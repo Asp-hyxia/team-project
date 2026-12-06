@@ -1,93 +1,78 @@
 package use_case.summarize_announcements;
 
 import entity.Announcement;
-
 import java.time.Clock;
-import java.time.Instant;
-import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.stream.Collectors;
+import org.jsoup.Jsoup;
+import use_case.academic_analysis.AcademicAnalysisException;
+import use_case.academic_analysis.AnnouncementAnalysis;
 
-/** Coordinates announcement retrieval, summarization and presentation. */
+/** Analyzes one selected announcement and presents only source-supported candidates. */
 public final class SummarizeAnnouncementsInteractor implements SummarizeAnnouncementsInputBoundary {
-    private final AnnouncementGateway announcementGateway;
-    private final AnnouncementSummarizer announcementSummarizer;
+    private final AnnouncementAnalysis analysis;
     private final SummarizeAnnouncementsOutputBoundary presenter;
+    private final ZoneId zone;
     private final Clock clock;
 
-    public SummarizeAnnouncementsInteractor(
-            AnnouncementGateway announcementGateway,
-            AnnouncementSummarizer announcementSummarizer,
-            SummarizeAnnouncementsOutputBoundary presenter) {
-        this(announcementGateway, announcementSummarizer, presenter, Clock.systemDefaultZone());
+    public SummarizeAnnouncementsInteractor(AnnouncementAnalysis analysis,
+            SummarizeAnnouncementsOutputBoundary presenter, ZoneId zone) {
+        this(analysis, presenter, zone, Clock.system(zone));
     }
 
-    /** The clock is injected so date windows are deterministic in tests. */
-    public SummarizeAnnouncementsInteractor(
-            AnnouncementGateway announcementGateway,
-            AnnouncementSummarizer announcementSummarizer,
-            SummarizeAnnouncementsOutputBoundary presenter,
-            Clock clock) {
-        this.announcementGateway = announcementGateway;
-        this.announcementSummarizer = announcementSummarizer;
-        this.presenter = presenter;
+    /** Clock injection keeps retrieval timestamps deterministic in tests. */
+    public SummarizeAnnouncementsInteractor(AnnouncementAnalysis analysis,
+            SummarizeAnnouncementsOutputBoundary presenter, ZoneId zone, Clock clock) {
+        this.analysis = Objects.requireNonNull(analysis);
+        this.presenter = Objects.requireNonNull(presenter);
+        this.zone = Objects.requireNonNull(zone);
         this.clock = Objects.requireNonNull(clock);
     }
 
     @Override
     public void execute(SummarizeAnnouncementsInputData input) {
-        if (input == null || input.startDate == null || input.endDate == null
-                || input.courseId <= 0 || input.endDate.isBefore(input.startDate)
-                || input.startDate.isAfter(LocalDate.now(clock))) {
+        if (input == null || input.announcement == null) {
             presenter.presentFailure(SummarizeAnnouncementsException.Code.INVALID_INPUT);
             return;
         }
 
-        List<Announcement> announcements;
+        Announcement announcement = input.announcement;
+        AnnouncementAnalysis.Result result;
         try {
-            announcements = announcementGateway.listAnnouncements(input.courseId, input.startDate, input.endDate);
-        }
-        catch (SummarizeAnnouncementsException exception) {
-            presenter.presentFailure(exception.getCode());
+            result = analysis.analyze(announcement, zone);
+        } catch (AcademicAnalysisException exception) {
+            presenter.presentFailure(exception.getCode() == AcademicAnalysisException.Code.MODEL_UNAVAILABLE
+                    ? SummarizeAnnouncementsException.Code.SUMMARIZER_UNAVAILABLE
+                    : SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
             return;
         }
 
-        if (announcements == null) {
+        if (result == null || result.summary == null || result.summary.isBlank()) {
             presenter.presentFailure(SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
             return;
         }
-        Instant retrievedAt = clock.instant();
-        for (Announcement announcement : announcements) {
-            if (announcement == null || announcement.getCourseId() != input.courseId
-                    || isOutsideWindow(announcement.getTime(), input.startDate, input.endDate)) {
-                presenter.presentFailure(SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
-                return;
-            }
-        }
 
-        if (announcements.isEmpty()) {
-            presenter.present(new SummarizeAnnouncementsOutputData("", announcements, retrievedAt));
-            return;
-        }
-
-        String summary;
-        try {
-            summary = announcementSummarizer.summarize(announcements);
-        }
-        catch (SummarizeAnnouncementsException exception) {
-            presenter.presentFailure(exception.getCode());
-            return;
-        }
-        if (summary == null || summary.isBlank()) {
-            presenter.presentFailure(SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
-            return;
-        }
-        presenter.present(new SummarizeAnnouncementsOutputData(summary.strip(), announcements, retrievedAt));
+        String sourceText = Jsoup.parseBodyFragment(announcement.getContent()).text()
+                .toLowerCase(Locale.ROOT);
+        List<AnnouncementAnalysis.Candidate> deadlines = supportedWithExplicitDueDate(
+                result.deadlineCandidates, sourceText);
+        AnnouncementAnalysis.Result verified = new AnnouncementAnalysis.Result(
+                result.summary.strip(), deadlines);
+        presenter.present(new SummarizeAnnouncementsOutputData(announcement, verified, clock.instant()));
     }
 
-    /** Compares in the clock's zone so a window and a Canvas timestamp agree on "which day". */
-    private boolean isOutsideWindow(Instant time, LocalDate start, LocalDate end) {
-        LocalDate date = time.atZone(clock.getZone()).toLocalDate();
-        return date.isBefore(start) || date.isAfter(end);
+    /** A task is a To-Do only when it has a parsed due date and matching source wording. */
+    private static List<AnnouncementAnalysis.Candidate> supportedWithExplicitDueDate(
+            List<AnnouncementAnalysis.Candidate> candidates, String sourceText) {
+        return candidates.stream()
+                .filter(candidate -> candidate != null
+                        && candidate.title != null && !candidate.title.isBlank()
+                        && candidate.due != null
+                        && candidate.evidence != null && !candidate.evidence.isBlank()
+                        && sourceText.contains(candidate.evidence.strip().toLowerCase(Locale.ROOT)))
+                .collect(Collectors.toUnmodifiableList());
     }
 }
