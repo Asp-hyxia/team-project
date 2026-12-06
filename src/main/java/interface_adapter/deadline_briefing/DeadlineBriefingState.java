@@ -22,6 +22,44 @@ public class DeadlineBriefingState {
         private final String taskId;
         private final String deadlineId;
         private final boolean addedToTodo;
+        private boolean requiresReview;
+        private boolean conflictingDates;
+        private List<String> sourceIds = List.of();
+        private List<URI> sourceUrls = List.of();
+
+        public Row withReviewInformation(
+                boolean requiresReview,
+                boolean conflictingDates,
+                List<String> sourceIds,
+                List<URI> sourceUrls) {
+            Row row = new Row(
+                    id, title, courseCode,
+                    dueDate, dueAt, sourceUrl,
+                    source, completed, taskId,
+                    deadlineId, addedToTodo
+            );
+            row.requiresReview = requiresReview;
+            row.conflictingDates = conflictingDates;
+            row.sourceIds = List.copyOf(sourceIds);
+            row.sourceUrls = List.copyOf(sourceUrls);
+            return row;
+        }
+
+        public boolean isRequiresReview() {
+            return requiresReview;
+        }
+
+        public boolean hasConflictingDates() {
+            return conflictingDates;
+        }
+
+        public List<String> getSourceIds() {
+            return sourceIds;
+        }
+
+        public List<URI> getSourceUrls() {
+            return sourceUrls;
+        }
 
         public Row(
                 String id,
@@ -105,6 +143,17 @@ public class DeadlineBriefingState {
     private final LocalDate startDate;
     private final LocalDate endDate;
     private final String errorMessage;
+    private List<String> warnings = List.of();
+
+    public List<String> getWarnings() {
+        return warnings;
+    }
+
+    public DeadlineBriefingState withWarnings(
+            List<String> warnings) {
+        this.warnings = List.copyOf(warnings);
+        return this;
+    }
 
     public DeadlineBriefingState(
             List<Row> rows,

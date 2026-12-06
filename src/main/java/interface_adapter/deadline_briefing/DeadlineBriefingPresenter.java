@@ -40,7 +40,7 @@ public class DeadlineBriefingPresenter
                     entry.taskId,
                     entry.deadlineId,
                     entry.addedToTodo
-            ));
+            ).withReviewInformation(entry.requiresReview, entry.conflictingDates, entry.sourceIds, entry.sourceUrls));
         }
 
         DeadlineBriefingState state =
@@ -49,7 +49,7 @@ public class DeadlineBriefingPresenter
                         outputData.getStartDate(),
                         outputData.getEndDate(),
                         null
-                );
+                ).withWarnings(outputData.getWarnings());
 
         viewModel.setState(state);
     }

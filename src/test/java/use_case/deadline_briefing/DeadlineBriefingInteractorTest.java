@@ -2,6 +2,9 @@
 package use_case.deadline_briefing;
 
 import entity.AcademicDeadline;
+import use_case.academic_analysis.CalendarGeneration;
+import use_case.academic_analysis.AcademicDueDate;
+import use_case.academic_analysis.AcademicAnalysisException;
 import entity.Course;
 import entity.Task;
 
@@ -731,5 +734,449 @@ class DeadlineBriefingInteractorTest {
                     actualDeadline.source
             );
         }
+    }
+
+    // ==========================================
+    // UC6 AI Calendar Tests
+    // ==========================================
+
+    private static final String SYLLABUS_ID =
+            "canvas:syllabus:123";
+
+    private static final URI SYLLABUS_URL =
+            URI.create(
+                    "https://q.utoronto.ca/courses/123/assignments/syllabus"
+            );
+
+    private CalendarSourceGateway createCalendarSourceGateway() {
+
+        return new CalendarSourceGateway() {
+
+            @Override
+            public List<SourceRecord> listSyllabusSources(
+                    long courseId) {
+
+                CalendarGeneration.Source source =
+                        new CalendarGeneration.Source(
+                                SYLLABUS_ID,
+                                CalendarGeneration.SourceKind.SYLLABUS,
+                                courseId,
+                                "Course Syllabus",
+                                "Final Exam: December 8, 2026. "
+                                        + "Assignment 1: December 7, 2026.",
+                                null,
+                                null
+                        );
+
+                return List.of(
+                        new SourceRecord(source, SYLLABUS_URL)
+                );
+            }
+
+            @Override
+            public List<SourceRecord> listCanvasTodoSources(
+                    long courseId) {
+
+                return List.of();
+            }
+        };
+    }
+
+    private CalendarGeneration.Entry createAiEntry(
+            String title,
+            LocalDate date,
+            String sourceId) {
+
+        return new CalendarGeneration.Entry(
+                title,
+                COURSE_ID,
+                AcademicDueDate.on(date),
+                List.of(sourceId)
+        );
+    }
+
+    private DeadlineBriefingInteractor createAiInteractor(
+            DeadlineGateway gateway,
+            CalendarGeneration ai,
+            TestPresenter presenter,
+            List<Task> tasks) {
+
+        CalendarSourceCollector collector =
+                new CalendarSourceCollector(
+                        null,
+                        createCalendarSourceGateway()
+                );
+
+        return new DeadlineBriefingInteractor(
+                gateway,
+                createResourceGateway(defaultCourses()),
+                createTaskHandoff(tasks),
+                presenter,
+                collector,
+                ai
+        );
+    }
+
+    private TestPresenter executeAi(
+            DeadlineGateway gateway,
+            CalendarGeneration ai,
+            List<Task> tasks) {
+
+        TestPresenter presenter = new TestPresenter();
+
+        DeadlineBriefingInteractor interactor =
+                createAiInteractor(
+                        gateway,
+                        ai,
+                        presenter,
+                        tasks
+                );
+
+        interactor.execute(
+                new DeadlineBriefingInputData(
+                        START,
+                        END,
+                        true
+                )
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        return presenter;
+    }
+
+    @Test
+    void testAiSyllabusEventIncluded() {
+
+        CalendarGeneration ai = request -> {
+
+            assertTrue(request.sources.stream().anyMatch(
+                    source -> SYLLABUS_ID.equals(source.id)
+            ));
+
+            return List.of(
+                    createAiEntry(
+                            "Final Exam",
+                            LocalDate.of(2026, 12, 8),
+                            SYLLABUS_ID
+                    )
+            );
+        };
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(),
+                ai,
+                List.of()
+        );
+
+        assertEquals(
+                1,
+                presenter.outputData.getEntries().size()
+        );
+
+        var entry = presenter.outputData.getEntries().get(0);
+
+        assertEquals("Final Exam", entry.title);
+        assertEquals("CSC207", entry.courseCode);
+        assertEquals("AI_GENERATED", entry.source);
+
+        assertEquals(
+                LocalDate.of(2026, 12, 8),
+                entry.dueDate
+        );
+
+        assertTrue(entry.requiresReview);
+        assertFalse(entry.conflictingDates);
+    }
+
+    @Test
+    void testAiSourceLinkPreserved() {
+
+        CalendarGeneration ai = request -> List.of(
+                createAiEntry(
+                        "Final Exam",
+                        START.plusDays(7),
+                        SYLLABUS_ID
+                )
+        );
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(),
+                ai,
+                List.of()
+        );
+
+        var entry = presenter.outputData.getEntries().get(0);
+
+        assertEquals(SYLLABUS_URL, entry.sourceUrl);
+        assertTrue(entry.sourceUrls.contains(SYLLABUS_URL));
+        assertTrue(entry.sourceIds.contains(SYLLABUS_ID));
+    }
+
+    @Test
+    void testAiUnknownSourceRejected() {
+
+        CalendarGeneration ai = request -> List.of(
+                createAiEntry(
+                        "Unknown Event",
+                        START,
+                        "fake:source:999"
+                )
+        );
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(),
+                ai,
+                List.of()
+        );
+
+        assertTrue(
+                presenter.outputData.getEntries().isEmpty()
+        );
+    }
+
+    @Test
+    void testAiOutsideDateRangeRejected() {
+
+        CalendarGeneration ai = request -> List.of(
+                createAiEntry(
+                        "Final Exam",
+                        END.plusDays(1),
+                        SYLLABUS_ID
+                )
+        );
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(),
+                ai,
+                List.of()
+        );
+
+        assertTrue(
+                presenter.outputData.getEntries().isEmpty()
+        );
+    }
+
+    @Test
+    void testAiDuplicateEntriesRemoved() {
+
+        CalendarGeneration.Entry event = createAiEntry(
+                "Final Exam",
+                START.plusDays(7),
+                SYLLABUS_ID
+        );
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(),
+                request -> List.of(event, event),
+                List.of()
+        );
+
+        assertEquals(
+                1,
+                presenter.outputData.getEntries().size()
+        );
+    }
+
+    @Test
+    void testAiConflictingDatesMarked() {
+
+        AcademicDeadline deadline = createDeadline(
+                1,
+                "2026-12-05T15:00:00Z"
+        );
+
+        CalendarGeneration ai = request -> List.of(
+                createAiEntry(
+                        "Assignment 1",
+                        LocalDate.of(2026, 12, 7),
+                        SYLLABUS_ID
+                )
+        );
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(deadline),
+                ai,
+                List.of()
+        );
+
+        var entries = presenter.outputData.getEntries();
+
+        assertEquals(2, entries.size());
+
+        assertTrue(entries.get(0).conflictingDates);
+        assertTrue(entries.get(1).conflictingDates);
+
+        assertTrue(entries.get(0).requiresReview);
+        assertTrue(entries.get(1).requiresReview);
+
+        assertEquals(
+                deadline.getDueAt(),
+                entries.get(0).dueAt
+        );
+    }
+
+    @Test
+    void testAiFailurePreservesExistingItems() {
+
+        AcademicDeadline deadline = createDeadline(
+                1,
+                "2026-12-05T15:00:00Z"
+        );
+
+        Task task = createPersonalTask(
+                "task-1",
+                "Review Java",
+                START,
+                false
+        );
+
+        CalendarGeneration ai = request -> {
+            throw new AcademicAnalysisException(
+                    AcademicAnalysisException.Code.MODEL_UNAVAILABLE
+            );
+        };
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(deadline),
+                ai,
+                List.of(task)
+        );
+
+        var entries = presenter.outputData.getEntries();
+
+        assertEquals(2, entries.size());
+
+        assertTrue(entries.stream().anyMatch(
+                entry -> "CANVAS_ASSIGNMENT".equals(entry.source)
+        ));
+
+        assertTrue(entries.stream().anyMatch(
+                entry -> "PERSONAL_TASK".equals(entry.source)
+        ));
+
+        assertTrue(
+                presenter.outputData.getWarnings()
+                        .stream()
+                        .anyMatch(warning ->
+                                warning.contains("AI generation failed"))
+        );
+    }
+
+    @Test
+    void testNormalRefreshDoesNotCallAi() {
+
+        TestPresenter presenter = new TestPresenter();
+
+        CalendarGeneration ai = request -> {
+            fail("Normal refresh must not call AI.");
+            return List.of();
+        };
+
+        DeadlineBriefingInteractor interactor =
+                createAiInteractor(
+                        courseId -> List.of(),
+                        ai,
+                        presenter,
+                        List.of()
+                );
+
+        interactor.execute(
+                new DeadlineBriefingInputData(
+                        START,
+                        END,
+                        false
+                )
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+    }
+
+    @Test
+    void testAiResultsRetainedAfterRefresh() {
+
+        TestPresenter presenter = new TestPresenter();
+
+        java.util.concurrent.atomic.AtomicInteger calls =
+                new java.util.concurrent.atomic.AtomicInteger();
+
+        CalendarGeneration ai = request -> {
+
+            calls.incrementAndGet();
+
+            return List.of(
+                    createAiEntry(
+                            "Final Exam",
+                            START.plusDays(7),
+                            SYLLABUS_ID
+                    )
+            );
+        };
+
+        DeadlineBriefingInteractor interactor =
+                createAiInteractor(
+                        courseId -> List.of(),
+                        ai,
+                        presenter,
+                        List.of()
+                );
+
+        interactor.execute(
+                new DeadlineBriefingInputData(
+                        START,
+                        END,
+                        true
+                )
+        );
+
+        assertEquals(
+                1,
+                presenter.outputData.getEntries().size()
+        );
+
+        interactor.execute(
+                new DeadlineBriefingInputData(
+                        START,
+                        END,
+                        false
+                )
+        );
+
+        assertEquals(1, calls.get());
+
+        assertEquals(
+                1,
+                presenter.outputData.getEntries().size()
+        );
+
+        assertEquals(
+                "Final Exam",
+                presenter.outputData.getEntries().get(0).title
+        );
+    }
+
+    @Test
+    void testAiWrongCourseRejected() {
+
+        CalendarGeneration ai = request -> List.of(
+                new CalendarGeneration.Entry(
+                        "Final Exam",
+                        SECOND_COURSE_ID,
+                        AcademicDueDate.on(START),
+                        List.of(SYLLABUS_ID)
+                )
+        );
+
+        TestPresenter presenter = executeAi(
+                courseId -> List.of(),
+                ai,
+                List.of()
+        );
+
+        assertTrue(
+                presenter.outputData.getEntries().isEmpty()
+        );
     }
 }

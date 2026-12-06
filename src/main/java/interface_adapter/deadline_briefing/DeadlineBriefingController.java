@@ -1,4 +1,3 @@
-
 package interface_adapter.deadline_briefing;
 
 import use_case.deadline_briefing.DeadlineBriefingInputBoundary;
@@ -28,24 +27,43 @@ public class DeadlineBriefingController {
             LocalDate startDate,
             LocalDate endDate) {
 
+        execute(startDate, endDate, false);
+    }
+
+    public void generateWithAi(
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        execute(startDate, endDate, true);
+    }
+
+    private void execute(
+            LocalDate startDate,
+            LocalDate endDate,
+            boolean generateWithAi) {
+
         DeadlineBriefingInputData inputData =
                 new DeadlineBriefingInputData(
                         startDate,
-                        endDate
+                        endDate,
+                        generateWithAi
                 );
 
         try {
             worker.execute(() -> {
                 try {
                     interactor.execute(inputData);
-                } catch (RuntimeException e) {
+                } catch (RuntimeException exception) {
                     presenter.prepareFailView(
-                            "Unable to load calendar items.");
+                            "Unable to load calendar items."
+                    );
                 }
             });
-        } catch (RuntimeException e) {
+
+        } catch (RuntimeException exception) {
             presenter.prepareFailView(
-                    "Unable to start calendar loading.");
+                    "Unable to start calendar loading."
+            );
         }
     }
 }

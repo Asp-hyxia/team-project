@@ -42,8 +42,11 @@ public final class DeadlineBriefingView extends JPanel {
     private final JButton search =
             new JButton("Refresh Calendar");
 
+    private final JButton generateAi =
+            new JButton("Generate with AI");
+
     private final JButton openSource =
-            new JButton("Open Source");
+            new JButton("Open Sources");
 
     private final JButton addToTodo =
             new JButton("Add to To Do");
@@ -84,6 +87,7 @@ public final class DeadlineBriefingView extends JPanel {
                             "Due Date",
                             "Source",
                             "Status",
+                            "Review",
                             "To Do"
                     }, 0
             ) {
@@ -130,6 +134,7 @@ public final class DeadlineBriefingView extends JPanel {
         controls.add(new JLabel("End Date:"));
         controls.add(endDate);
         controls.add(search);
+        controls.add(generateAi);
         controls.add(currentMonth);
 
         heading.add(controls, BorderLayout.CENTER);
@@ -183,7 +188,8 @@ public final class DeadlineBriefingView extends JPanel {
                 results
         );
 
-        splitPane.setResizeWeight(0.65);
+        splitPane.setResizeWeight(0.45);
+        splitPane.setOneTouchExpandable(true);
 
         add(splitPane, BorderLayout.CENTER);
 
@@ -222,6 +228,23 @@ public final class DeadlineBriefingView extends JPanel {
         });
 
         search.addActionListener(event -> submit());
+
+        generateAi.addActionListener(event -> {
+            int choice = JOptionPane.showConfirmDialog(
+                    this,
+                    "Generate a calendar using DeepSeek?\n"
+                            + "Course materials, announcements and dated "
+                            + "To Do items may be sent to the AI service.\n"
+                            + "AI-generated dates must be reviewed.",
+                    "Generate with AI",
+                    JOptionPane.OK_CANCEL_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            if (choice == JOptionPane.OK_OPTION) {
+                submit(true);
+            }
+        });
 
         openSource.addActionListener(
                 event -> openSelectedSource()
@@ -411,6 +434,10 @@ public final class DeadlineBriefingView extends JPanel {
     }
 
     private void submit() {
+        submit(false);
+    }
+
+    private void submit(boolean useAi) {
 
         if (busy || importing
                 || selectedStart == null
@@ -422,16 +449,27 @@ public final class DeadlineBriefingView extends JPanel {
         pendingRefresh = false;
         busy = true;
 
-        clearResults();
+        if (useAi) {
+            renderCalendar();
+        } else {
+            clearResults();
+        }
 
-        status.setText("Loading calendar items...");
+        status.setText(useAi
+                ? "Generating calendar with AI. Please wait..."
+                : "Loading calendar items...");
+
+        status.setToolTipText(null);
 
         updateControls();
 
-        controller.execute(
-                selectedStart,
-                selectedEnd
-        );
+        if (useAi) {
+            controller.generateWithAi(
+                    selectedStart, selectedEnd);
+        } else {
+            controller.execute(
+                    selectedStart, selectedEnd);
+        }
     }
 
     private void renderResults(DeadlineBriefingState state) {
@@ -448,10 +486,28 @@ public final class DeadlineBriefingView extends JPanel {
                     ? "Personal"
                     : entry.getCourseCode();
 
-            String source =
-                    "CANVAS_ASSIGNMENT".equals(entry.getSource())
-                            ? "Canvas"
-                            : "To Do";
+            String source;
+
+            switch (entry.getSource()) {
+                case "CANVAS_ASSIGNMENT":
+                    source = "Canvas Assignment";
+                    break;
+                case "CANVAS_TODO":
+                    source = "Canvas To Do";
+                    break;
+                case "AI_GENERATED":
+                    source = "AI Generated";
+                    break;
+                default:
+                    source = "To Do";
+            }
+
+            String reviewStatus =
+                    entry.hasConflictingDates()
+                            ? "Conflict"
+                            : entry.isRequiresReview()
+                            ? "Review"
+                            : "";
 
             String taskStatus = entry.isCompleted()
                     ? "Completed"
@@ -467,6 +523,7 @@ public final class DeadlineBriefingView extends JPanel {
                     formatDueDate(entry),
                     source,
                     taskStatus,
+                    reviewStatus,
                     todoStatus
             });
         }
@@ -481,6 +538,33 @@ public final class DeadlineBriefingView extends JPanel {
             status.setText(
                     entries.size() + " calendar item(s) found."
             );
+        }
+
+        if (!state.getWarnings().isEmpty()) {
+            String warning = String.join(
+                    "\n", state.getWarnings());
+
+            status.setText(entries.size()
+                    + " item(s). AI/source warnings available.");
+
+            status.setToolTipText(
+                    String.join(" | ", state.getWarnings()));
+
+            JTextArea warningArea = new JTextArea(warning);
+            warningArea.setEditable(false);
+            warningArea.setLineWrap(true);
+            warningArea.setWrapStyleWord(true);
+            warningArea.setRows(6);
+            warningArea.setColumns(45);
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    new JScrollPane(warningArea),
+                    "Calendar Warnings",
+                    JOptionPane.WARNING_MESSAGE
+            );
+        } else {
+            status.setToolTipText(null);
         }
 
         renderCalendar();
@@ -536,6 +620,12 @@ public final class DeadlineBriefingView extends JPanel {
                         && selectedEnd != null
         );
 
+        generateAi.setEnabled(
+                available
+                        && selectedStart != null
+                        && selectedEnd != null
+        );
+
         previousMonth.setEnabled(available);
         nextMonth.setEnabled(available);
         currentMonth.setEnabled(available);
@@ -547,7 +637,8 @@ public final class DeadlineBriefingView extends JPanel {
         openSource.setEnabled(
                 available
                         && selected != null
-                        && selected.getSourceUrl() != null
+                        && (selected.getSourceUrl() != null
+                        || !selected.getSourceUrls().isEmpty())
         );
 
         addToTodo.setEnabled(
@@ -565,7 +656,8 @@ public final class DeadlineBriefingView extends JPanel {
 
         if (busy || importing
                 || selected == null
-                || selected.getSourceUrl() == null) {
+                || (selected.getSourceUrl() == null
+                        && selected.getSourceUrls().isEmpty())) {
 
             return;
         }
@@ -580,9 +672,40 @@ public final class DeadlineBriefingView extends JPanel {
                 return;
             }
 
-            Desktop.getDesktop().browse(
-                    selected.getSourceUrl()
-            );
+            List<java.net.URI> urls = selected.getSourceUrls();
+
+            if (urls.isEmpty()) {
+                urls = List.of(selected.getSourceUrl());
+            }
+
+            java.net.URI chosen = urls.get(0);
+
+            if (urls.size() > 1) {
+                Object result = JOptionPane.showInputDialog(
+                        this,
+                        "Choose an original source:",
+                        "Calendar Sources",
+                        JOptionPane.PLAIN_MESSAGE,
+                        null,
+                        urls.toArray(),
+                        chosen
+                );
+
+                if (result == null) {
+                    return;
+                }
+
+                chosen = (java.net.URI) result;
+            }
+
+            if (!"https".equalsIgnoreCase(chosen.getScheme())
+                    || chosen.getHost() == null
+                    || chosen.getUserInfo() != null) {
+                status.setText("Invalid source URL.");
+                return;
+            }
+
+            Desktop.getDesktop().browse(chosen);
 
         } catch (IOException | RuntimeException exception) {
 
@@ -601,6 +724,24 @@ public final class DeadlineBriefingView extends JPanel {
                 || selected.getDeadlineId() == null) {
 
             return;
+        }
+
+        if (selected.isRequiresReview()) {
+
+            int choice = JOptionPane.showConfirmDialog(
+                    this,
+                    "This item requires review.\n"
+                            + "Check its original source and due date "
+                            + "before adding it to To Do.\n"
+                            + "Add this item anyway?",
+                    "Review Calendar Item",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            if (choice != JOptionPane.YES_OPTION) {
+                return;
+            }
         }
 
         importing = true;

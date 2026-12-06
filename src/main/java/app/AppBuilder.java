@@ -73,6 +73,9 @@ import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel
 import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
 
 import use_case.deadline_briefing.DeadlineGateway;
+import use_case.deadline_briefing.CalendarSourceGateway;
+import use_case.deadline_briefing.CalendarSourceCollector;
+import use_case.academic_analysis.CalendarGeneration;
 import use_case.deadline_briefing.DeadlineBriefingInteractor;
 import use_case.summarize_announcements.AnnouncementGateway;
 import use_case.summarize_announcements.SummarizeAnnouncementsInteractor;
@@ -208,13 +211,41 @@ public final class AppBuilder {
         DeadlineBriefingPresenter deadlinePresenter =
                 new DeadlineBriefingPresenter(deadlineModel);
 
+        // Shared academic analysis gateway for UC5 and UC6.
+        DeepSeekAcademicAnalysisGateway academicGateway =
+                sharedAcademicGateway();
+
+        CalendarGeneration calendarGeneration =
+                academicGateway != null
+                        ? academicGateway
+                        : request -> {
+                            throw new AcademicAnalysisException(
+                                    AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+                        };
+
+        CalendarSourceGateway calendarSources = null;
+
+        if (deadlines instanceof CalendarSourceGateway) {
+            calendarSources = (CalendarSourceGateway) deadlines;
+        } else if (resources instanceof CalendarSourceGateway) {
+            calendarSources = (CalendarSourceGateway) resources;
+        }
+
+        CalendarSourceCollector sourceCollector =
+                new CalendarSourceCollector(
+                        announcements,
+                        calendarSources
+                );
+
         // UC6 Interactor
         DeadlineBriefingInteractor deadlineInteractor =
                 new DeadlineBriefingInteractor(
                         deadlines,
                         resources,
                         taskHandoff,
-                        deadlinePresenter
+                        deadlinePresenter,
+                        academicGateway == null ? null : sourceCollector,
+                        calendarGeneration
                 );
 
         // UC6 Controller
@@ -262,7 +293,7 @@ public final class AppBuilder {
             SummarizeAnnouncementsPresenter analysisPresenter =
                     new SummarizeAnnouncementsPresenter(analysisModel);
             SummarizeAnnouncementsInteractor analysisInteractor = new SummarizeAnnouncementsInteractor(
-                    announcementAnalysis(), analysisPresenter, ZoneId.of("America/Toronto"));
+                    announcementAnalysis(academicGateway), analysisPresenter, ZoneId.of("America/Toronto"));
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
                     analysisInteractor, worker, analysisPresenter);
             AnnouncementTaskImportController taskImportController =
@@ -474,13 +505,24 @@ public final class AppBuilder {
         return view;
     }
 
-    private static AnnouncementAnalysis announcementAnalysis() {
+    private static DeepSeekAcademicAnalysisGateway sharedAcademicGateway() {
         try {
             return DeepSeekAcademicAnalysisGateway.fromEnvironment();
         } catch (AcademicAnalysisException exception) {
-            return (announcement, zone) -> {
-                throw new AcademicAnalysisException(AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
-            };
+            return null;
         }
+    }
+
+    private static AnnouncementAnalysis announcementAnalysis(
+            DeepSeekAcademicAnalysisGateway gateway) {
+
+        if (gateway != null) {
+            return gateway;
+        }
+
+        return (announcement, zone) -> {
+            throw new AcademicAnalysisException(
+                    AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+        };
     }
 }

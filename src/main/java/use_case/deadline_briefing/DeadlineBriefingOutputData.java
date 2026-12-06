@@ -24,6 +24,10 @@ public class DeadlineBriefingOutputData {
         public final String taskId;
         public final String deadlineId;
         public final boolean addedToTodo;
+        public final boolean requiresReview;
+        public final boolean conflictingDates;
+        public final List<String> sourceIds;
+        public final List<URI> sourceUrls;
 
         public CalendarEntryData(CalendarEntry entry) {
             this.id = entry.getId();
@@ -37,10 +41,26 @@ public class DeadlineBriefingOutputData {
             this.taskId = entry.getTaskId();
             this.deadlineId = entry.getDeadlineId();
             this.addedToTodo = entry.isAddedToTodo();
+            this.requiresReview = entry.isRequiresReview();
+            this.conflictingDates = entry.hasConflictingDates();
+            this.sourceIds = entry.getSourceIds();
+            this.sourceUrls = entry.getSourceUrls();
         }
     }
 
     private final List<CalendarEntryData> entries;
+    private List<String> warnings = List.of();
+
+    public List<String> getWarnings() {
+        return warnings;
+    }
+
+    public DeadlineBriefingOutputData withWarnings(
+            List<String> warnings) {
+        this.warnings = List.copyOf(warnings);
+        return this;
+    }
+
     private final LocalDate startDate;
     private final LocalDate endDate;
 

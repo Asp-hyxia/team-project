@@ -48,10 +48,14 @@ import java.util.concurrent.TimeoutException;
 import java.nio.ByteBuffer;
 import java.util.Map;
 import static use_case.find_resources.DiscoveryException.Code.*;
+import use_case.deadline_briefing.CalendarSourceGateway;
+import use_case.academic_analysis.CalendarGeneration;
+import use_case.academic_analysis.AcademicDueDate;
+import org.jsoup.Jsoup;
 
 /** Canvas GET-only adapter. Tokens never leave the configured origin or enter output DTOs. */
 public final class CanvasResourceGateway implements ResourceGateway, PageGateway, CourseBrowseGateway,
-        AnnouncementGateway, DeadlineGateway {
+        AnnouncementGateway, DeadlineGateway, CalendarSourceGateway {
     private static final Pattern NEXT = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
     private static final int MAX_PAGES = 20;
     private static final int MAX_PDF_BYTES = 4 * 1024 * 1024;
@@ -649,4 +653,210 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         }
         return item.path(key).asText();
     }
+
+
+    @Override
+    public List<CalendarSourceGateway.SourceRecord> listSyllabusSources(
+            long courseId) throws DeadlineReadException {
+
+        if (courseId <= 0) {
+            throw new DeadlineReadException(
+                    DeadlineReadException.Code.INVALID_INPUT);
+        }
+
+        try {
+            verifyCourseAccess(courseId);
+
+            JsonNode course = getObjectWithQuery(
+                    "/api/v1/courses/" + courseId
+                            + "?include%5B%5D=syllabus_body");
+
+            if (positiveId(course, "id") != courseId) {
+                throw new DiscoveryException(INVALID_RESPONSE);
+            }
+
+            String body = course.path("syllabus_body").asText("");
+            String text = Jsoup.parseBodyFragment(body).text();
+
+            if (text.isBlank()) {
+                return List.of();
+            }
+
+            CalendarGeneration.Source calendarSource =
+                    new CalendarGeneration.Source(
+                            "canvas:syllabus:" + courseId,
+                            CalendarGeneration.SourceKind.SYLLABUS,
+                            courseId,
+                            "Course Syllabus",
+                            text,
+                            null,
+                            null
+                    );
+
+            return List.of(
+                    new CalendarSourceGateway.SourceRecord(
+                            calendarSource,
+                            source("/courses/" + courseId
+                                    + "/assignments/syllabus")
+                    )
+            );
+
+        } catch (DiscoveryException exception) {
+            throw calendarSourceFailure(exception);
+        }
+    }
+
+    @Override
+    public List<CalendarSourceGateway.SourceRecord> listCanvasTodoSources(
+            long courseId) throws DeadlineReadException {
+
+        if (courseId <= 0) {
+            throw new DeadlineReadException(
+                    DeadlineReadException.Code.INVALID_INPUT);
+        }
+
+        try {
+            verifyCourseAccess(courseId);
+
+            List<CalendarSourceGateway.SourceRecord> results =
+                    new ArrayList<>();
+
+            Set<Long> seen = new HashSet<>();
+
+            String path = "/api/v1/courses/" + courseId
+                    + "/todo?per_page=100";
+
+            for (JsonNode item : completeAcademicList(path)) {
+
+                JsonNode assignment = item.path("assignment");
+
+                if (!assignment.isObject()) {
+                    continue;
+                }
+
+                if (positiveId(assignment, "course_id") != courseId) {
+                    throw new DiscoveryException(INVALID_RESPONSE);
+                }
+
+                long id = positiveId(assignment, "id");
+
+                if (!seen.add(id)) {
+                    continue;
+                }
+
+                String title = required(assignment, "name");
+
+                String text = Jsoup.parseBodyFragment(
+                        assignment.path("description").asText("")
+                ).text();
+
+                AcademicDueDate due = null;
+
+                if (assignment.hasNonNull("due_at")) {
+                    due = AcademicDueDate.at(
+                            timestamp(assignment, "due_at")
+                                    .atOffset(java.time.ZoneOffset.UTC)
+                    );
+                }
+
+                CalendarGeneration.Source calendarSource =
+                        new CalendarGeneration.Source(
+                                "canvas:todo:" + courseId + ":" + id,
+                                CalendarGeneration.SourceKind.CANVAS_TODO,
+                                courseId,
+                                title,
+                                text,
+                                due,
+                                null
+                        );
+
+                results.add(
+                        new CalendarSourceGateway.SourceRecord(
+                                calendarSource,
+                                source("/courses/" + courseId
+                                        + "/assignments/" + id)
+                        )
+                );
+            }
+
+            return List.copyOf(results);
+
+        } catch (DiscoveryException exception) {
+            throw calendarSourceFailure(exception);
+        }
+    }
+
+    private static DeadlineReadException calendarSourceFailure(
+            DiscoveryException exception) {
+
+        switch (exception.getCode()) {
+            case PERMISSION_DENIED:
+                return new DeadlineReadException(
+                        DeadlineReadException.Code.PERMISSION_DENIED);
+
+            case INVALID_RESPONSE:
+                return new DeadlineReadException(
+                        DeadlineReadException.Code.INVALID_RESPONSE);
+
+            default:
+                return new DeadlineReadException(
+                        DeadlineReadException.Code.ASSIGNMENTS_UNAVAILABLE);
+        }
+    }
+
+    private JsonNode getObjectWithQuery(String path)
+            throws DiscoveryException {
+
+        URI endpoint = origin.resolve(path);
+
+        if (!origin.getScheme().equals(endpoint.getScheme())
+                || !origin.getAuthority().equals(endpoint.getAuthority())
+                || endpoint.getUserInfo() != null
+                || endpoint.getFragment() != null) {
+
+            throw new DiscoveryException(INVALID_RESPONSE);
+        }
+
+        try {
+            HttpRequest request = HttpRequest.newBuilder(endpoint)
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Authorization", "Bearer " + token)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+
+            HttpResponse<String> response = client.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofString()
+            );
+
+            if (response.statusCode() == 401
+                    || response.statusCode() == 403) {
+                throw new DiscoveryException(PERMISSION_DENIED);
+            }
+
+            if (response.statusCode() != 200) {
+                throw new DiscoveryException(UNAVAILABLE);
+            }
+
+            JsonNode result = json.readTree(response.body());
+
+            if (result == null || !result.isObject()) {
+                throw new DiscoveryException(INVALID_RESPONSE);
+            }
+
+            return result;
+
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new DiscoveryException(DISCONNECTED);
+
+        } catch (com.fasterxml.jackson.core.JsonProcessingException exception) {
+            throw new DiscoveryException(INVALID_RESPONSE);
+
+        } catch (IOException exception) {
+            throw new DiscoveryException(DISCONNECTED);
+        }
+    }
+
 }
