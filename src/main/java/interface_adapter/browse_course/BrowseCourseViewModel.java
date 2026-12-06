@@ -1,50 +1,15 @@
 package interface_adapter.browse_course;
 
-import java.net.URI;
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.net.URI;
 import java.util.List;
 
+import interface_adapter.browse_course.BrowseCourseDirectory.Tab;
+
+/** Stores the current course, preview and directory state for the browsing UI. */
 public final class BrowseCourseViewModel {
-    public enum Section { MODULES, PAGES, FILES }
-
-    public static final class Tab {
-        public final String title;
-        public final Section section;
-        public final URI source;
-
-        Tab(String title, Section section, URI source) {
-            this.title = title;
-            this.section = section;
-            this.source = source;
-        }
-    }
-
-    public static final class Row {
-        public final String title;
-        public final long moduleId;
-        public final int indent;
-        public final URI source;
-
-        Row(String title, long moduleId, int indent, URI source) {
-            this.title = title;
-            this.moduleId = moduleId;
-            this.indent = indent;
-            this.source = source;
-        }
-    }
-
-    public static final class Directory {
-        public final List<Row> rows;
-        public final List<String> warnings;
-        public final String error;
-
-        Directory(List<Row> rows, List<String> warnings, String error) {
-            this.rows = rows;
-            this.warnings = warnings;
-            this.error = error;
-        }
-    }
+    /** Holds the currently displayed course and Page preview. */
     public static final class State {
         public final long courseId;
         public final String courseName;
@@ -54,7 +19,14 @@ public final class BrowseCourseViewModel {
         public final String status;
         public final boolean loading;
 
-        State(long courseId, String courseName, URI source, String html, URI pageSource, String status, boolean loading) {
+        State(
+                long courseId,
+                String courseName,
+                URI source,
+                String html,
+                URI pageSource,
+                String status,
+                boolean loading) {
             this.courseId = courseId;
             this.courseName = courseName;
             this.html = html;
@@ -72,11 +44,50 @@ public final class BrowseCourseViewModel {
     private String navigationWarning = "";
     private long courseRevision;
 
-    public State state() { return state; }
-    public boolean modulesHome() { return modulesHome; }
-    public List<Tab> tabs() { return tabs; }
-    public String navigationWarning() { return navigationWarning; }
-    public long courseRevision() { return courseRevision; }
+    /**
+     * Returns the current browsing state.
+     *
+     * @return the current workspace state
+     */
+    public State state() {
+        return state;
+    }
+
+    /**
+     * Returns whether the course uses Modules as its home.
+     *
+     * @return whether Modules is the course homepage
+     */
+    public boolean modulesHome() {
+        return modulesHome;
+    }
+
+    /**
+     * Returns the current course navigation tabs.
+     *
+     * @return navigation tabs
+     */
+    public List<Tab> tabs() {
+        return tabs;
+    }
+
+    /**
+     * Returns the warning from loading course navigation.
+     *
+     * @return the navigation warning, or an empty string
+     */
+    public String navigationWarning() {
+        return navigationWarning;
+    }
+
+    /**
+     * Returns the revision that changes on each successful course open.
+     *
+     * @return the current course revision
+     */
+    public long courseRevision() {
+        return courseRevision;
+    }
 
     void courseOpened(boolean modulesHome, List<Tab> tabs, String navigationWarning) {
         this.modulesHome = modulesHome;
@@ -85,7 +96,11 @@ public final class BrowseCourseViewModel {
         courseRevision++;
     }
 
-
+    /**
+     * Registers an observer for browsing state changes.
+     *
+     * @param listener observer for workspace state changes
+     */
     public void addListener(PropertyChangeListener listener) {
         changes.addPropertyChangeListener(listener);
     }
@@ -95,7 +110,7 @@ public final class BrowseCourseViewModel {
     }
 
     void publish(State next) {
-        State previous = state;
+        final State previous = state;
         state = next;
         changes.firePropertyChange("state", previous, next);
     }

@@ -89,7 +89,7 @@ class BrowseCourseIntegrationTest {
                     () -> denied.open(origin.resolve("/courses/43").toString())).getCode());
 
             var browse = new BrowseCourseInteractor(new CanvasResourceGateway(origin, "uc3-fixture"), origin);
-            assertEquals("modules", browse.open(origin.resolve("/courses/43").toString()).defaultView());
+            assertEquals("modules", browse.open(origin.resolve("/courses/43").toString()).defaultView);
             assertEquals(DiscoveryException.Code.PERMISSION_DENIED, assertThrows(DiscoveryException.class,
                     () -> browse.listSection(43, Section.FILES)).getCode());
             assertTrue(browse.listSection(43, Section.PAGES).entries.isEmpty());

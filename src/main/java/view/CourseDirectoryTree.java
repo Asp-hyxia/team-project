@@ -1,10 +1,10 @@
 package view;
 
 import interface_adapter.browse_course.BrowseCourseController;
-import interface_adapter.browse_course.BrowseCourseViewModel.Directory;
-import interface_adapter.browse_course.BrowseCourseViewModel.Row;
-import interface_adapter.browse_course.BrowseCourseViewModel.Section;
-import interface_adapter.browse_course.BrowseCourseViewModel.Tab;
+import interface_adapter.browse_course.BrowseCourseDirectory.Directory;
+import interface_adapter.browse_course.BrowseCourseDirectory.Row;
+import interface_adapter.browse_course.BrowseCourseDirectory.Section;
+import interface_adapter.browse_course.BrowseCourseDirectory.Tab;
 import java.awt.Component;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
