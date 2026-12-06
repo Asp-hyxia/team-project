@@ -1,17 +1,5 @@
 package use_case.deadline_briefing;
 
-import entity.AcademicDeadline;
-import entity.CalendarEntry;
-import entity.Course;
-import entity.Task;
-
-import use_case.academic_analysis.AcademicAnalysisException;
-import use_case.academic_analysis.CalendarGeneration;
-import use_case.find_resources.DiscoveryException;
-import use_case.find_resources.ResourceGateway;
-import use_case.manage_task.TaskHandoffInputBoundary;
-import use_case.manage_task.TaskStorageException;
-
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -29,12 +17,25 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
+import entity.AcademicDeadline;
+import entity.CalendarEntry;
+import entity.Course;
+import entity.Task;
+import use_case.academic_analysis.AcademicAnalysisException;
+import use_case.academic_analysis.CalendarGeneration;
+import use_case.find_resources.DiscoveryException;
+import use_case.find_resources.ResourceGateway;
+import use_case.manage_task.TaskStorageException;
+
 public class DeadlineBriefingInteractor
         implements DeadlineBriefingInputBoundary {
 
+    private static final ZoneId ZONE =
+            ZoneId.of("America/Toronto");
+
     private final DeadlineGateway gateway;
     private final ResourceGateway resourceGateway;
-    private final TaskHandoffInputBoundary taskHandoff;
+    private final DeadlineTaskGateway taskHandoff;
     private final DeadlineBriefingOutputBoundary presenter;
 
     private final CalendarSourceCollector collector;
@@ -42,9 +43,6 @@ public class DeadlineBriefingInteractor
 
     private final CalendarReconciler reconciler =
             new CalendarReconciler();
-
-    private static final ZoneId ZONE =
-            ZoneId.of("America/Toronto");
 
     private List<CalendarEntry> cachedAiEntries = List.of();
 
@@ -57,7 +55,7 @@ public class DeadlineBriefingInteractor
     public DeadlineBriefingInteractor(
             DeadlineGateway gateway,
             ResourceGateway resourceGateway,
-            TaskHandoffInputBoundary taskHandoff,
+            DeadlineTaskGateway taskHandoff,
             DeadlineBriefingOutputBoundary presenter) {
 
         this(gateway, resourceGateway, taskHandoff,
@@ -68,7 +66,7 @@ public class DeadlineBriefingInteractor
     public DeadlineBriefingInteractor(
             DeadlineGateway gateway,
             ResourceGateway resourceGateway,
-            TaskHandoffInputBoundary taskHandoff,
+            DeadlineTaskGateway taskHandoff,
             DeadlineBriefingOutputBoundary presenter,
             CalendarSourceCollector collector,
             CalendarGeneration calendarGeneration) {
@@ -85,8 +83,8 @@ public class DeadlineBriefingInteractor
     public synchronized void execute(
             DeadlineBriefingInputData inputData) {
 
-        LocalDate startDate = inputData.getStartDate();
-        LocalDate endDate = inputData.getEndDate();
+        final LocalDate startDate = inputData.getStartDate();
+        final LocalDate endDate = inputData.getEndDate();
 
         if (startDate == null || endDate == null) {
             presenter.prepareFailView(
@@ -99,16 +97,17 @@ public class DeadlineBriefingInteractor
             return;
         }
 
-        List<CalendarEntry> entries = new ArrayList<>();
+        final List<CalendarEntry> entries = new ArrayList<>();
+        final List<String> loadWarnings = new ArrayList<>();
 
-        Map<Long, List<AcademicDeadline>> assignments =
+        final Map<Long, List<AcademicDeadline>> assignments =
                 new LinkedHashMap<>();
 
-        Map<String, Task> importedTasks = new HashMap<>();
-        Set<String> matchedTaskIds = new HashSet<>();
+        final Map<String, Task> importedTasks = new HashMap<>();
+        final Set<String> matchedTaskIds = new HashSet<>();
 
-        List<Course> courses;
-        List<Task> tasks;
+        final List<Course> courses;
+        final List<Task> tasks;
 
         try {
             tasks = taskHandoff.listPersonalTasks();
@@ -124,22 +123,31 @@ public class DeadlineBriefingInteractor
 
             for (Course course : courses) {
 
-                List<AcademicDeadline> deadlines =
-                        gateway.listAssignmentDeadlines(
-                                course.getId());
+                final List<AcademicDeadline> deadlines;
+
+                try {
+                    deadlines = gateway.listAssignmentDeadlines(
+                            course.getId());
+                }
+                catch (DeadlineReadException exception) {
+                    loadWarnings.add(
+                            "Assignments unavailable: "
+                                    + course.getCode());
+                    continue;
+                }
 
                 assignments.put(course.getId(), deadlines);
 
                 for (AcademicDeadline deadline : deadlines) {
 
-                    String deadlineId =
+                    final String deadlineId =
                             "canvas:assignment:"
                                     + deadline.getId();
 
-                    Task importedTask =
+                    final Task importedTask =
                             importedTasks.get(deadlineId);
 
-                    CalendarEntry entry =
+                    final CalendarEntry entry =
                             CalendarEntryMapper.fromDeadline(
                                     deadline,
                                     course.getCode(),
@@ -159,8 +167,8 @@ public class DeadlineBriefingInteractor
                 }
             }
 
-        } catch (DiscoveryException
-                 | DeadlineReadException
+        }
+        catch (DiscoveryException
                  | TaskStorageException exception) {
 
             presenter.prepareFailView(
@@ -186,14 +194,14 @@ public class DeadlineBriefingInteractor
 
             for (CalendarEntry cached : cachedAiEntries) {
 
-                Task imported =
+                final Task imported =
                         importedTasks.get(
                                 cached.getDeadlineId());
 
-                CalendarEntry entry =
+                final CalendarEntry entry =
                         updateTaskStatus(cached, imported);
 
-                CalendarEntry accepted =
+                final CalendarEntry accepted =
                         mergeEntry(entries, entry);
 
                 if (imported != null && accepted != null) {
@@ -209,7 +217,7 @@ public class DeadlineBriefingInteractor
                 continue;
             }
 
-            CalendarEntry entry =
+            final CalendarEntry entry =
                     CalendarEntryMapper.fromTask(task);
 
             if (entry != null
@@ -223,8 +231,9 @@ public class DeadlineBriefingInteractor
         entries.sort(
                 Comparator
                         .comparing(
-                                (CalendarEntry entry) ->
-                                        entry.getCalendarDate(ZONE))
+                                (CalendarEntry entry) -> {
+                                    return entry.getCalendarDate(ZONE);
+                                })
                         .thenComparing(
                                 CalendarEntry::getDueAt,
                                 Comparator.nullsFirst(
@@ -232,7 +241,7 @@ public class DeadlineBriefingInteractor
                         .thenComparing(CalendarEntry::getTitle)
         );
 
-        List<DeadlineBriefingOutputData.CalendarEntryData> outputEntries =
+        final List<DeadlineBriefingOutputData.CalendarEntryData> outputEntries =
                 new ArrayList<>();
 
         for (CalendarEntry entry : entries) {
@@ -257,12 +266,18 @@ public class DeadlineBriefingInteractor
             );
         }
 
+        if (inputData.isGenerateWithAi()
+                || (startDate.equals(cachedStartDate)
+                && endDate.equals(cachedEndDate))) {
+            loadWarnings.addAll(aiWarnings);
+        }
+
         presenter.prepareSuccessView(
                 new DeadlineBriefingOutputData(
                         outputEntries,
                         startDate,
                         endDate
-                ).withWarnings(inputData.isGenerateWithAi() || (startDate.equals(cachedStartDate) && endDate.equals(cachedEndDate)) ? aiWarnings : List.of())
+                ).withWarnings(loadWarnings)
         );
     }
 
@@ -279,7 +294,7 @@ public class DeadlineBriefingInteractor
         }
 
         try {
-            CalendarSourceCollector.Result collected =
+            final CalendarSourceCollector.Result collected =
                     collector.collect(
                             courses,
                             assignments,
@@ -291,13 +306,60 @@ public class DeadlineBriefingInteractor
 
             aiWarnings = collected.getWarnings();
 
-            List<Long> courseIds = new ArrayList<>();
+            final List<CalendarEntry> knownEntries = new ArrayList<>();
+
+            for (CalendarSourceGateway.SourceRecord sourceRecord
+                    : collected.getRecords()) {
+
+                final CalendarGeneration.Source source = sourceRecord.getSource();
+
+                if (source.kind != CalendarGeneration.SourceKind.CANVAS_TODO
+                        || source.due == null) {
+                    continue;
+                }
+
+                final LocalDate date = source.due.dateIn(ZONE);
+
+                if (date.isBefore(startDate) || date.isAfter(endDate)) {
+                    continue;
+                }
+
+                final CalendarGeneration.Entry knownEntry =
+                        new CalendarGeneration.Entry(
+                                source.title,
+                                source.courseId,
+                                source.due,
+                                List.of(source.id));
+
+                final CalendarEntry converted = convertAiEntry(
+                        knownEntry, collected.getRecords(), courses);
+
+                if (converted != null) {
+                    mergeEntry(knownEntries, converted);
+                }
+            }
+
+            if (startDate.equals(cachedStartDate)
+                    && endDate.equals(cachedEndDate)) {
+                for (CalendarEntry cached : cachedAiEntries) {
+                    if (cached.getSource()
+                            == CalendarEntry.Source.AI_GENERATED) {
+                        mergeEntry(knownEntries, cached);
+                    }
+                }
+            }
+
+            cachedAiEntries = List.copyOf(knownEntries);
+            cachedStartDate = startDate;
+            cachedEndDate = endDate;
+
+            final List<Long> courseIds = new ArrayList<>();
 
             for (Course course : courses) {
                 courseIds.add(course.getId());
             }
 
-            CalendarGeneration.Request request =
+            final CalendarGeneration.Request request =
                     new CalendarGeneration.Request(
                             courseIds,
                             startDate,
@@ -306,10 +368,10 @@ public class DeadlineBriefingInteractor
                             collected.getSources()
                     );
 
-            List<CalendarGeneration.Entry> generated =
+            final List<CalendarGeneration.Entry> generated =
                     calendarGeneration.generate(request);
 
-            List<CalendarGeneration.Entry> accepted =
+            final List<CalendarGeneration.Entry> accepted =
                     reconciler.reconcile(
                             generated,
                             collected.getRecords(),
@@ -318,12 +380,17 @@ public class DeadlineBriefingInteractor
                             ZONE
                     );
 
-            List<CalendarEntry> newEntries =
-                    new ArrayList<>();
+            final List<CalendarEntry> newEntries = new ArrayList<>();
+
+            for (CalendarEntry entry : knownEntries) {
+                if (entry.getSource() == CalendarEntry.Source.CANVAS_TODO) {
+                    newEntries.add(entry);
+                }
+            }
 
             for (CalendarGeneration.Entry entry : accepted) {
 
-                CalendarEntry converted =
+                final CalendarEntry converted =
                         convertAiEntry(
                                 entry,
                                 collected.getRecords(),
@@ -339,11 +406,12 @@ public class DeadlineBriefingInteractor
             cachedStartDate = startDate;
             cachedEndDate = endDate;
 
-        } catch (AcademicAnalysisException
+        }
+        catch (AcademicAnalysisException
                  | RuntimeException exception) {
 
             // Keep existing calendar data and previous AI results.
-            List<String> warnings = new ArrayList<>(aiWarnings);
+            final List<String> warnings = new ArrayList<>(aiWarnings);
             warnings.add("AI generation failed. Existing calendar items were retained.");
             aiWarnings = List.copyOf(warnings);
         }
@@ -354,23 +422,23 @@ public class DeadlineBriefingInteractor
             List<CalendarSourceGateway.SourceRecord> records,
             List<Course> courses) {
 
-        List<URI> urls = new ArrayList<>();
+        final List<URI> urls = new ArrayList<>();
 
         boolean inferred = false;
         boolean canvasTodo = false;
 
         String canvasTodoId = null;
 
-        for (CalendarSourceGateway.SourceRecord record : records) {
+        for (CalendarSourceGateway.SourceRecord sourceRecord : records) {
 
-            CalendarGeneration.Source source =
-                    record.getSource();
+            final CalendarGeneration.Source source =
+                    sourceRecord.getSource();
 
             if (!entry.sourceIds.contains(source.id)) {
                 continue;
             }
 
-            URI url = record.getSourceUrl();
+            final URI url = sourceRecord.getSourceUrl();
 
             if (url != null && !urls.contains(url)) {
                 urls.add(url);
@@ -415,25 +483,27 @@ public class DeadlineBriefingInteractor
 
         if (entry.due.dateTime != null) {
             dueAt = entry.due.dateTime.toInstant();
-        } else {
+        }
+        else {
             dueDate = entry.due.date;
         }
 
-        CalendarEntry.Source sourceType =
+        final CalendarEntry.Source sourceType =
                 inferred
                         ? CalendarEntry.Source.AI_GENERATED
                         : CalendarEntry.Source.CANVAS_TODO;
 
-        String id;
+        final String id;
 
         if (canvasTodo && !inferred
                 && canvasTodoId != null) {
 
             id = canvasTodoId;
 
-        } else {
+        }
+        else {
 
-            String identity =
+            final String identity =
                     entry.courseId + "|"
                             + normalize(entry.title) + "|"
                             + (dueAt == null ? dueDate : dueAt);
@@ -468,14 +538,18 @@ public class DeadlineBriefingInteractor
 
         for (int i = 0; i < entries.size(); i++) {
 
-            CalendarEntry existing = entries.get(i);
+            final CalendarEntry existing = entries.get(i);
 
-            boolean sameCourse =
+            if (Objects.equals(existing.getId(), candidate.getId())) {
+                return null;
+            }
+
+            final boolean sameCourse =
                     Objects.equals(
                             existing.getCourseCode(),
                             candidate.getCourseCode());
 
-            boolean sameTitle =
+            final boolean sameTitle =
                     normalize(existing.getTitle()).equals(
                             normalize(candidate.getTitle()));
 
@@ -483,7 +557,7 @@ public class DeadlineBriefingInteractor
                 continue;
             }
 
-            boolean sameDue =
+            final boolean sameDue =
                     Objects.equals(
                             existing.getDueDate(),
                             candidate.getDueDate())
@@ -499,7 +573,7 @@ public class DeadlineBriefingInteractor
             conflict = true;
         }
 
-        CalendarEntry result =
+        final CalendarEntry result =
                 conflict
                         ? candidate.withConflict()
                         : candidate;
@@ -536,7 +610,7 @@ public class DeadlineBriefingInteractor
             LocalDate startDate,
             LocalDate endDate) {
 
-        LocalDate date = entry.getCalendarDate(ZONE);
+        final LocalDate date = entry.getCalendarDate(ZONE);
 
         return !date.isBefore(startDate)
                 && !date.isAfter(endDate);

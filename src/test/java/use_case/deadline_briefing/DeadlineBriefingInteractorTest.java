@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 
 import use_case.find_resources.ResourceGateway;
 import use_case.find_resources.ResourceListing;
-import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
 
@@ -74,10 +73,10 @@ class DeadlineBriefingInteractorTest {
     }
 
     // Fake UC1 Task Handoff
-    private TaskHandoffInputBoundary createTaskHandoff(
+    private DeadlineTaskGateway createTaskHandoff(
             List<Task> tasks) {
 
-        return new TaskHandoffInputBoundary() {
+        return new DeadlineTaskGateway() {
 
             @Override
             public TaskImportResult importTask(
@@ -346,12 +345,11 @@ class DeadlineBriefingInteractorTest {
                 END
         );
 
-        assertNull(presenter.outputData);
-
-        assertEquals(
-                "Unable to load calendar items.",
-                presenter.errorMessage
-        );
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+        assertTrue(presenter.outputData.getEntries().isEmpty());
+        assertTrue(presenter.outputData.getWarnings().contains(
+                "Assignments unavailable: CSC207"));
     }
 
     // Multiple courses
@@ -1178,5 +1176,131 @@ class DeadlineBriefingInteractorTest {
         assertTrue(
                 presenter.outputData.getEntries().isEmpty()
         );
+    }
+
+    @Test
+    void testOneCourseFailurePreservesOtherCourses() {
+        Course firstCourse = new Course(
+                COURSE_ID, "Software Design", "CSC207");
+
+        Course secondCourse = new Course(
+                SECOND_COURSE_ID, "Computer Science", "CSC148");
+
+        AcademicDeadline deadline = createDeadline(
+                2, SECOND_COURSE_ID, "2026-12-05T15:00:00Z");
+
+        DeadlineGateway gateway = courseId -> {
+            if (courseId == COURSE_ID) {
+                throw new DeadlineReadException(
+                        DeadlineReadException.Code.ASSIGNMENTS_UNAVAILABLE);
+            }
+            return List.of(deadline);
+        };
+
+        TestPresenter presenter = execute(
+                gateway,
+                List.of(firstCourse, secondCourse),
+                List.of(),
+                START,
+                END);
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        assertDeadlines(
+                List.of(deadline),
+                presenter.outputData.getEntries());
+
+        assertTrue(presenter.outputData.getWarnings().contains(
+                "Assignments unavailable: CSC207"));
+    }
+
+    private TestPresenter executeWithCanvasTodo(CalendarGeneration ai) {
+        CalendarSourceGateway sourceGateway =
+                new CalendarSourceGateway() {
+                    @Override
+                    public List<SourceRecord> listSyllabusSources(
+                            long courseId) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public List<SourceRecord> listCanvasTodoSources(
+                            long courseId) {
+
+                        CalendarGeneration.Source source =
+                                new CalendarGeneration.Source(
+                                        "canvas:todo:123",
+                                        CalendarGeneration.SourceKind.CANVAS_TODO,
+                                        courseId,
+                                        "Review Lecture",
+                                        "",
+                                        AcademicDueDate.on(START.plusDays(2)),
+                                        null);
+
+                        return List.of(new SourceRecord(
+                                source,
+                                URI.create("https://q.utoronto.ca/courses/123")));
+                    }
+                };
+
+        TestPresenter presenter = new TestPresenter();
+
+        DeadlineBriefingInteractor interactor =
+                new DeadlineBriefingInteractor(
+                        courseId -> List.of(),
+                        createResourceGateway(defaultCourses()),
+                        createTaskHandoff(List.of()),
+                        presenter,
+                        new CalendarSourceCollector(null, sourceGateway),
+                        ai);
+
+        interactor.execute(
+                new DeadlineBriefingInputData(START, END, true));
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        return presenter;
+    }
+
+    @Test
+    void testAiFailurePreservesKnownCanvasTodo() {
+        CalendarGeneration ai = request -> {
+            throw new AcademicAnalysisException(
+                    AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+        };
+
+        TestPresenter presenter = executeWithCanvasTodo(ai);
+
+        var entries = presenter.outputData.getEntries();
+
+        assertEquals(1, entries.size());
+        assertEquals("Review Lecture", entries.get(0).title);
+        assertEquals("CANVAS_TODO", entries.get(0).source);
+        assertEquals(START.plusDays(2), entries.get(0).dueDate);
+        assertFalse(entries.get(0).requiresReview);
+
+        assertTrue(presenter.outputData.getWarnings().stream()
+                .anyMatch(warning ->
+                        warning.contains("AI generation failed")));
+    }
+
+    @Test
+    void testKnownCanvasTodoNotDuplicatedByAi() {
+        CalendarGeneration ai = request -> List.of(
+                new CalendarGeneration.Entry(
+                        "Review Lecture Notes",
+                        COURSE_ID,
+                        AcademicDueDate.on(START.plusDays(2)),
+                        List.of("canvas:todo:123")));
+
+        TestPresenter presenter = executeWithCanvasTodo(ai);
+
+        var entries = presenter.outputData.getEntries();
+
+        assertEquals(1, entries.size());
+        assertEquals("canvas:todo:123", entries.get(0).id);
+        assertEquals("CANVAS_TODO", entries.get(0).source);
     }
 }
