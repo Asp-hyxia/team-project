@@ -7,9 +7,11 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -203,47 +205,72 @@ public final class CourseQuestionView extends JPanel {
         answerUpdates.stop();
         model.drainAnswerDelta();
         if (!displayedPages.equals(state.pages)) {
-            references.removeAll();
-            var previous = new LinkedHashMap<>(selections);
-            Map<String, JPanel> groups = new LinkedHashMap<>();
-            Map<Integer, String> orderedModules = new java.util.TreeMap<>();
-            for (var page : state.pages) {
-                for (String location : page.locations) {
-                    var match = MODULE_POSITION.matcher(location);
-                    if (match.matches()) {
-                        orderedModules.putIfAbsent(Integer.parseInt(match.group(2)),
-                                "Modules / " + match.group(1) + " @" + match.group(2));
-                    }
-                }
-            }
-            selections.clear();
-            for (CourseQuestionViewModel.PageOption page : state.pages) {
-                List<JCheckBox> boxes = new ArrayList<>();
-                List<JCheckBox> old = previous.get(page.id);
-                boolean selected = old != null && old.get(0).isSelected();
-                List<String> locations = page.locations.isEmpty() ? List.of("") : page.locations;
-                for (String location : new java.util.LinkedHashSet<>(locations)) {
-                    JCheckBox box = new JCheckBox(page.title, selected);
-                    box.putClientProperty("html.disable", Boolean.TRUE);
-                    box.setToolTipText(page.locations.isEmpty() ? null
-                            : String.join(" | ", page.locations).replaceAll(" #[0-9]+(?: @[0-9]+)?", ""));
-                    if (location.startsWith("Modules / ") && !groups.containsKey(" / Modules")) {
-                        orderedModules.values().forEach(module -> referenceGroup(module, groups));
-                    }
-                    referenceGroup(location, groups).add(box);
-                    boxes.add(box);
-                    box.addItemListener(event -> {
-                        boxes.forEach(peer -> {
-                            if (peer.isSelected() != box.isSelected()) { peer.setSelected(box.isSelected()); }
-                        });
-                        updateReferenceUsage();
-                    });
-                }
-                selections.put(page.id, boxes);
-            }
-            displayedPages = state.pages;
-            filterReferences();
+            rebuildReferences(state.pages);
         }
+        renderConversation(state);
+        setInputsEnabled(!state.pages.isEmpty());
+        if (catalogQueued) {
+            catalogQueued = false;
+            refreshCatalog();
+        }
+    }
+
+    private void rebuildReferences(List<CourseQuestionViewModel.PageOption> pages) {
+        references.removeAll();
+        final var previous = new LinkedHashMap<>(selections);
+        final Map<String, JPanel> groups = new LinkedHashMap<>();
+        final Map<Integer, String> orderedModules = orderedModuleLocations(pages);
+        selections.clear();
+        for (CourseQuestionViewModel.PageOption page : pages) {
+            final List<JCheckBox> old = previous.get(page.id);
+            final boolean selected = old != null && old.get(0).isSelected();
+            selections.put(page.id, addReferenceOptions(page, selected, groups, orderedModules));
+        }
+        displayedPages = pages;
+        filterReferences();
+    }
+
+    private static Map<Integer, String> orderedModuleLocations(List<CourseQuestionViewModel.PageOption> pages) {
+        final Map<Integer, String> orderedModules = new TreeMap<>();
+        for (CourseQuestionViewModel.PageOption page : pages) {
+            for (String location : page.locations) {
+                final var match = MODULE_POSITION.matcher(location);
+                if (match.matches()) {
+                    orderedModules.putIfAbsent(Integer.parseInt(match.group(2)),
+                            "Modules / " + match.group(1) + " @" + match.group(2));
+                }
+            }
+        }
+        return orderedModules;
+    }
+
+    private List<JCheckBox> addReferenceOptions(CourseQuestionViewModel.PageOption page, boolean selected,
+            Map<String, JPanel> groups, Map<Integer, String> orderedModules) {
+        final List<JCheckBox> boxes = new ArrayList<>();
+        final List<String> locations = page.locations.isEmpty() ? List.of("") : page.locations;
+        for (String location : new LinkedHashSet<>(locations)) {
+            final JCheckBox box = new JCheckBox(page.title, selected);
+            box.putClientProperty("html.disable", Boolean.TRUE);
+            box.setToolTipText(page.locations.isEmpty() ? null
+                    : String.join(" | ", page.locations).replaceAll(" #[0-9]+(?: @[0-9]+)?", ""));
+            if (location.startsWith("Modules / ") && !groups.containsKey(" / Modules")) {
+                orderedModules.values().forEach(module -> referenceGroup(module, groups));
+            }
+            referenceGroup(location, groups).add(box);
+            boxes.add(box);
+            box.addItemListener(event -> {
+                boxes.forEach(peer -> {
+                    if (peer.isSelected() != box.isSelected()) {
+                        peer.setSelected(box.isSelected());
+                    }
+                });
+                updateReferenceUsage();
+            });
+        }
+        return boxes;
+    }
+
+    private void renderConversation(CourseQuestionViewModel.State state) {
         if (answerStart >= 0) {
             result.truncate(answerStart);
             if (state.citations.isEmpty()) {
@@ -258,11 +285,6 @@ public final class CourseQuestionView extends JPanel {
         else if (!hasTurns) {
             result.setText(state.result);
             result.setCaretPosition(0);
-        }
-        setInputsEnabled(!state.pages.isEmpty());
-        if (catalogQueued) {
-            catalogQueued = false;
-            refreshCatalog();
         }
     }
 
