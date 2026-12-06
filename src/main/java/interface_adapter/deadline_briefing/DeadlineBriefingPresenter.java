@@ -1,3 +1,4 @@
+
 package interface_adapter.deadline_briefing;
 
 import use_case.deadline_briefing.DeadlineBriefingOutputBoundary;
@@ -6,13 +7,14 @@ import use_case.deadline_briefing.DeadlineBriefingOutputData;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class DeadlineBriefingPresenter
+public class DeadlineBriefingPresenter
         implements DeadlineBriefingOutputBoundary {
 
     private final DeadlineBriefingViewModel viewModel;
 
     public DeadlineBriefingPresenter(
             DeadlineBriefingViewModel viewModel) {
+
         this.viewModel = viewModel;
     }
 
@@ -23,15 +25,22 @@ public final class DeadlineBriefingPresenter
         List<DeadlineBriefingState.Row> rows =
                 new ArrayList<>();
 
-        for (DeadlineBriefingOutputData.DeadlineData deadline
-                : outputData.getDeadlines()) {
+        for (DeadlineBriefingOutputData.CalendarEntryData entry
+                : outputData.getEntries()) {
 
             rows.add(new DeadlineBriefingState.Row(
-                    deadline.id,
-                    deadline.title,
-                    deadline.dueAt,
-                    deadline.sourceUrl
-            ));
+                    entry.id,
+                    entry.title,
+                    entry.courseCode,
+                    entry.dueDate,
+                    entry.dueAt,
+                    entry.sourceUrl,
+                    entry.source,
+                    entry.completed,
+                    entry.taskId,
+                    entry.deadlineId,
+                    entry.addedToTodo
+            ).withReviewInformation(entry.requiresReview, entry.conflictingDates, entry.sourceIds, entry.sourceUrls));
         }
 
         DeadlineBriefingState state =
@@ -39,8 +48,8 @@ public final class DeadlineBriefingPresenter
                         rows,
                         outputData.getStartDate(),
                         outputData.getEndDate(),
-                        ""
-                );
+                        null
+                ).withWarnings(outputData.getWarnings());
 
         viewModel.setState(state);
     }
