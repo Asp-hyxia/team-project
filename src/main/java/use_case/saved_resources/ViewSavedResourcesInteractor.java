@@ -55,7 +55,7 @@ public final class ViewSavedResourcesInteractor implements ViewSavedResourcesInp
 
     private static SavedResourceItem toItem(SavedResource resource) {
         return new SavedResourceItem(resource.getId(), resource.getTitle(), resource.getSourceUrl(),
-                resource.getCourseName(), resource.getNote());
+                resource.getCourseId(), resource.getCourseName(), resource.getNote());
     }
 
     private static String message(int total, int matched, String query) {

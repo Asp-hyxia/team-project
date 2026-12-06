@@ -34,6 +34,9 @@ import java.awt.Cursor;
 import java.awt.font.TextAttribute;
 import java.util.HashMap;
 import javax.swing.SwingConstants;
+import interface_adapter.saved_resources.SavedReferenceHandoff;
+import java.util.LinkedHashMap;
+import javax.swing.JCheckBox;
 
 /** UC4 Saved view: saved links grouped by course, with title search, notes, open, and remove. */
 public class SavedResourcesView extends JPanel implements PropertyChangeListener {
@@ -50,10 +53,23 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
     private final JLabel messageLabel = new JLabel(" ");
     private final JPanel resourcesPanel = new JPanel();
     private final Timer searchTimer = new Timer(SEARCH_DELAY_MS, event -> refresh());
+    private final SavedReferenceHandoff handoff;
+    /** Checked items by saved ID, kept in check order and across searches and re-renders. */
+    private final Map<String, SavedResourceViewData> selected = new LinkedHashMap<>();
+    private final JButton useAsReferences = new JButton("Use as references");
+    private final JLabel selectionCount = new JLabel(" ");
+    private final JLabel referenceStatus = plainLabel(" ");
 
     public SavedResourcesView(SavedResourcesController controller, SavedResourcesViewModel viewModel) {
+        this(controller, viewModel, null);
+    }
+
+    /** @param handoff receives checked items, or null to hide reference selection */
+    public SavedResourcesView(SavedResourcesController controller, SavedResourcesViewModel viewModel,
+                              SavedReferenceHandoff handoff) {
         this.controller = controller;
         this.viewModel = viewModel;
+        this.handoff = handoff;
         viewModel.addListener(this);
 
         setLayout(new BorderLayout(10, 10));
@@ -101,10 +117,23 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         row.add(new JLabel("Search titles:"));
         row.add(searchField);
         row.add(clear);
+        if (handoff != null) {
+            useAsReferences.setToolTipText("Select saved Pages or PDFs for Course questions.");
+            useAsReferences.addActionListener(event -> useSelected());
+            row.add(Box.createHorizontalStrut(12));
+            row.add(useAsReferences);
+            row.add(selectionCount);
+        }
+
+        referenceStatus.getAccessibleContext().setAccessibleName("Reference status");
+        JPanel messages = new JPanel();
+        messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
+        messages.add(messageLabel);
+        messages.add(referenceStatus);
 
         JPanel bar = new JPanel(new BorderLayout(0, 6));
         bar.add(row, BorderLayout.NORTH);
-        bar.add(messageLabel, BorderLayout.SOUTH);
+        bar.add(messages, BorderLayout.SOUTH);
         return bar;
     }
 
@@ -121,6 +150,10 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
                 resourcesPanel.add(Box.createVerticalStrut(6));
             }
         }
+        for (SavedResourceViewData resource : state.resources) {
+            selected.computeIfPresent(resource.getId(), (id, old) -> resource);   // keep the newest data
+        }
+        updateSelectionControls();
         resourcesPanel.revalidate();
         resourcesPanel.repaint();
     }
@@ -164,7 +197,11 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         JButton editNote = new JButton(resource.getNote().isBlank() ? "Add note" : "Edit note");
         editNote.addActionListener(event -> editNote(resource));
         JButton remove = new JButton("Remove");
-        remove.addActionListener(event -> controller.remove(resource.getId()));
+        remove.addActionListener(event -> {
+            selected.remove(resource.getId());
+            updateSelectionControls();
+            controller.remove(resource.getId());
+        });;
         open.getAccessibleContext().setAccessibleName("Open " + resource.getTitle());
         editNote.getAccessibleContext().setAccessibleName("Edit note for " + resource.getTitle());
         remove.getAccessibleContext().setAccessibleName("Remove " + resource.getTitle());
@@ -180,6 +217,18 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
                 BorderFactory.createEmptyBorder(4, 8, 4, 8)));
         row.add(information, BorderLayout.CENTER);
         row.add(actions, BorderLayout.EAST);
+        if (handoff != null) {
+            JCheckBox pick = new JCheckBox();
+            pick.setOpaque(false);
+            pick.setSelected(selected.containsKey(resource.getId()));
+            pick.getAccessibleContext().setAccessibleName("Select " + resource.getTitle());
+            pick.addItemListener(event -> {
+                if (pick.isSelected()) { selected.put(resource.getId(), resource); }
+                else { selected.remove(resource.getId()); }
+                updateSelectionControls();
+            });
+            row.add(pick, BorderLayout.WEST);
+        }
         row.setAlignmentX(LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
@@ -224,6 +273,18 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         if (choice == JOptionPane.OK_OPTION) {
             controller.updateNote(resource.getId(), area.getText());
         }
+    }
+
+    private void updateSelectionControls() {
+        useAsReferences.setEnabled(!selected.isEmpty());
+        selectionCount.setText(selected.isEmpty() ? " " : selected.size() + " selected");
+    }
+
+    /** Hands the checked items to Course questions and shows its feedback. */
+    private void useSelected() {
+        if (handoff == null || selected.isEmpty()) { return; }
+        SavedReferenceHandoff.Outcome outcome = handoff.use(List.copyOf(selected.values()));
+        referenceStatus.setText(outcome.message.isBlank() ? " " : outcome.message);
     }
 
     private static String notePreview(String note) {
