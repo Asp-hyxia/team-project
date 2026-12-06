@@ -28,4 +28,40 @@ class DependencyRuleTest {
             }
         }
     }
+
+    /** UC5 keeps entities and Jsoup out of its View and interface adapters. */
+    @Test void uc5ViewAndAdaptersDoNotImportEntitiesOrJsoup() throws Exception {
+        List<Path> files = uc5Files();
+        for (Path file : files) {
+            String source = Files.readString(file);
+            assertFalse(source.matches("(?m)^import entity\\..*$"), "UC5 must not import an entity: " + file);
+            assertFalse(source.contains("import org.jsoup"), "UC5 must not import Jsoup: " + file);
+        }
+    }
+
+    /** UC5 use cases reach HTML through their own text-extraction port, not Jsoup directly. */
+    @Test void uc5UseCasesDoNotImportJsoup() throws Exception {
+        List<Path> files = new ArrayList<>();
+        for (String directory : List.of("src/main/java/use_case/announcements",
+                "src/main/java/use_case/summarize_announcements")) {
+            try (Stream<Path> stream = Files.walk(Path.of(directory))) {
+                stream.filter(path -> path.toString().endsWith(".java")).forEach(files::add);
+            }
+        }
+        for (Path file : files) {
+            assertFalse(Files.readString(file).contains("import org.jsoup"), "UC5 use case must not import Jsoup: " + file);
+        }
+    }
+
+    private static List<Path> uc5Files() throws Exception {
+        List<Path> files = new ArrayList<>();
+        files.add(Path.of("src/main/java/view/AnnouncementsView.java"));
+        for (String directory : List.of("src/main/java/interface_adapter/announcements",
+                "src/main/java/interface_adapter/summarize_announcements")) {
+            try (Stream<Path> stream = Files.walk(Path.of(directory))) {
+                stream.filter(path -> path.toString().endsWith(".java")).forEach(files::add);
+            }
+        }
+        return files;
+    }
 }

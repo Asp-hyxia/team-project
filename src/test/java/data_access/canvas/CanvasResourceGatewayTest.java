@@ -22,8 +22,8 @@ import support.BrowseCanvasFixture;
 import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
-import use_case.summarize_announcements.AnnouncementGateway;
-import use_case.summarize_announcements.SummarizeAnnouncementsException;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementsException;
 
 class CanvasResourceGatewayTest {
     private HttpServer server;
@@ -144,12 +144,12 @@ class CanvasResourceGatewayTest {
         assertEquals("/courses/1/discussion_topics/71", result.get(0).getSourceUrl().getPath());
 
         announcementContext = "course_2";
-        assertEquals(SummarizeAnnouncementsException.Code.INVALID_RESPONSE,
-                assertThrows(SummarizeAnnouncementsException.class,
+        assertEquals(AnnouncementsException.Code.INVALID_RESPONSE,
+                assertThrows(AnnouncementsException.class,
                         () -> announcements.listAnnouncements(1, date, date)).getCode());
         announcementsStatus = 403;
-        assertEquals(SummarizeAnnouncementsException.Code.PERMISSION_DENIED,
-                assertThrows(SummarizeAnnouncementsException.class,
+        assertEquals(AnnouncementsException.Code.PERMISSION_DENIED,
+                assertThrows(AnnouncementsException.class,
                         () -> announcements.listAnnouncements(1, date, date)).getCode());
     }
 

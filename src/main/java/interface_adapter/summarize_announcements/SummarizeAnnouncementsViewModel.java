@@ -2,10 +2,12 @@ package interface_adapter.summarize_announcements;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
-import use_case.academic_analysis.AcademicDueDate;
+import java.util.Objects;
 
-/** Immutable presentation snapshots; listeners decide how to dispatch onto their UI thread. */
+/** Immutable presentation snapshots; listeners dispatch onto their own UI thread. */
 public final class SummarizeAnnouncementsViewModel {
     /** One dated announcement with its authoritative Canvas source link. */
     public static final class Row {
@@ -14,9 +16,9 @@ public final class SummarizeAnnouncementsViewModel {
         public final String url;
 
         public Row(String title, String date, String url) {
-            this.title = title;
-            this.date = date;
-            this.url = url;
+            this.title = Objects.requireNonNull(title);
+            this.date = Objects.requireNonNull(date);
+            this.url = Objects.requireNonNull(url);
         }
     }
 
@@ -25,13 +27,18 @@ public final class SummarizeAnnouncementsViewModel {
         public final String title;
         public final String due;
         public final String evidence;
-        public final AcademicDueDate dueDate;
+        public final LocalDate dueDate;
+        public final Instant dueAt;
+        public final String sourceUrl;
 
-        public DeadlineCandidate(String title, String due, String evidence, AcademicDueDate dueDate) {
-            this.title = title;
-            this.due = due;
-            this.evidence = evidence;
+        public DeadlineCandidate(String title, String due, String evidence, LocalDate dueDate, Instant dueAt,
+                String sourceUrl) {
+            this.title = Objects.requireNonNull(title);
+            this.due = Objects.requireNonNull(due);
+            this.evidence = Objects.requireNonNull(evidence);
             this.dueDate = dueDate;
+            this.dueAt = dueAt;
+            this.sourceUrl = Objects.requireNonNull(sourceUrl);
         }
     }
 
@@ -40,28 +47,21 @@ public final class SummarizeAnnouncementsViewModel {
         public final String summary;
         public final String message;
         public final String retrievalNote;
-        public final boolean busy;
         public final List<DeadlineCandidate> deadlineCandidates;
 
-        public State(List<Row> rows, String summary, String message, String retrievalNote, boolean busy,
+        public State(List<Row> rows, String summary, String message, String retrievalNote,
                 List<DeadlineCandidate> deadlineCandidates) {
             this.rows = List.copyOf(rows);
-            this.summary = summary;
-            this.message = message;
-            this.retrievalNote = retrievalNote;
-            this.busy = busy;
+            this.summary = Objects.requireNonNull(summary);
+            this.message = Objects.requireNonNull(message);
+            this.retrievalNote = Objects.requireNonNull(retrievalNote);
             this.deadlineCandidates = List.copyOf(deadlineCandidates);
-        }
-
-        /** Same snapshot with only the busy flag changed, for UI-driven enablement. */
-        public State withBusy(boolean busy) {
-            return new State(rows, summary, message, retrievalNote, busy, deadlineCandidates);
         }
     }
 
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state =
-            new State(List.of(), "", "Select an announcement, then summarize it.", "", false, List.of());
+            new State(List.of(), "", "Select an announcement, then summarize it.", "", List.of());
 
     public State getState() { return state; }
 
@@ -70,9 +70,6 @@ public final class SummarizeAnnouncementsViewModel {
         state = next;
         changes.firePropertyChange("state", previous, next);
     }
-
-    /** Convenience for a View that only flips enablement; never used to publish results. */
-    public void setBusy(boolean busy) { setState(getState().withBusy(busy)); }
 
     public void addListener(PropertyChangeListener listener) { changes.addPropertyChangeListener(listener); }
 }

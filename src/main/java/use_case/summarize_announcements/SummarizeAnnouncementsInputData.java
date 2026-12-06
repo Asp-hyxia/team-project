@@ -1,12 +1,10 @@
 package use_case.summarize_announcements;
 
-import entity.Announcement;
-
-/** The single announcement selected by the student for UC5 analysis. */
+/** The announcement selected by the student, identified by its Canvas source URL. */
 public final class SummarizeAnnouncementsInputData {
-    public final Announcement announcement;
+    public final String announcementUrl;
 
-    public SummarizeAnnouncementsInputData(Announcement announcement) {
-        this.announcement = announcement;
+    public SummarizeAnnouncementsInputData(String announcementUrl) {
+        this.announcementUrl = announcementUrl;
     }
 }
