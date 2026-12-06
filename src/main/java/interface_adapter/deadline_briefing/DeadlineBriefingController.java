@@ -7,47 +7,45 @@ import use_case.deadline_briefing.DeadlineBriefingOutputBoundary;
 
 import java.time.LocalDate;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 
-public final class DeadlineBriefingController {
+public class DeadlineBriefingController {
 
     private final DeadlineBriefingInputBoundary interactor;
     private final Executor worker;
-    private final DeadlineBriefingOutputBoundary output;
+    private final DeadlineBriefingOutputBoundary presenter;
 
     public DeadlineBriefingController(
             DeadlineBriefingInputBoundary interactor,
             Executor worker,
-            DeadlineBriefingOutputBoundary output) {
+            DeadlineBriefingOutputBoundary presenter) {
 
         this.interactor = interactor;
         this.worker = worker;
-        this.output = output;
+        this.presenter = presenter;
     }
 
-    public void execute(long courseId,
-                        LocalDate startDate,
-                        LocalDate endDate) {
+    public void execute(
+            LocalDate startDate,
+            LocalDate endDate) {
 
         DeadlineBriefingInputData inputData =
                 new DeadlineBriefingInputData(
-                        courseId, startDate, endDate
+                        startDate,
+                        endDate
                 );
 
         try {
             worker.execute(() -> {
                 try {
                     interactor.execute(inputData);
-                } catch (RuntimeException exception) {
-                    output.prepareFailView(
-                            "Unable to load deadlines."
-                    );
+                } catch (RuntimeException e) {
+                    presenter.prepareFailView(
+                            "Unable to load calendar items.");
                 }
             });
-        } catch (RejectedExecutionException exception) {
-            output.prepareFailView(
-                    "Unable to schedule deadline request."
-            );
+        } catch (RuntimeException e) {
+            presenter.prepareFailView(
+                    "Unable to start calendar loading.");
         }
     }
 }

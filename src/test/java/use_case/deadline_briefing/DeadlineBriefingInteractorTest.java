@@ -1,7 +1,17 @@
+
 package use_case.deadline_briefing;
 
 import entity.AcademicDeadline;
+import entity.Course;
+import entity.Task;
+
 import org.junit.jupiter.api.Test;
+
+import use_case.find_resources.ResourceGateway;
+import use_case.find_resources.ResourceListing;
+import use_case.manage_task.TaskHandoffInputBoundary;
+import use_case.manage_task.TaskImportRequest;
+import use_case.manage_task.TaskImportResult;
 
 import java.net.URI;
 import java.time.Instant;
@@ -13,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class DeadlineBriefingInteractorTest {
 
     private static final long COURSE_ID = 123L;
+    private static final long SECOND_COURSE_ID = 456L;
 
     private static final LocalDate START =
             LocalDate.of(2026, 12, 1);
@@ -30,29 +41,136 @@ class DeadlineBriefingInteractorTest {
         @Override
         public void prepareSuccessView(
                 DeadlineBriefingOutputData outputData) {
+
             this.outputData = outputData;
         }
 
         @Override
         public void prepareFailView(String errorMessage) {
+
             this.errorMessage = errorMessage;
         }
+    }
+
+    // Fake Resource Gateway
+    private ResourceGateway createResourceGateway(
+            List<Course> courses) {
+
+        return new ResourceGateway() {
+
+            @Override
+            public List<Course> listCourses() {
+                return courses;
+            }
+
+            @Override
+            public ResourceListing listResources(long courseId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    // Fake UC1 Task Handoff
+    private TaskHandoffInputBoundary createTaskHandoff(
+            List<Task> tasks) {
+
+        return new TaskHandoffInputBoundary() {
+
+            @Override
+            public TaskImportResult importTask(
+                    TaskImportRequest request) {
+
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public List<Task> listPersonalTasks() {
+                return tasks;
+            }
+        };
+    }
+
+    private List<Course> defaultCourses() {
+
+        return List.of(
+                new Course(
+                        COURSE_ID,
+                        "Software Design",
+                        "CSC207"
+                )
+        );
     }
 
     // Create fake assignment data
     private AcademicDeadline createDeadline(
             long id, String dueAt) {
 
+        return createDeadline(id, COURSE_ID, dueAt);
+    }
+
+    private AcademicDeadline createDeadline(
+            long id, long courseId, String dueAt) {
+
         return new AcademicDeadline(
                 id,
-                COURSE_ID,
+                courseId,
                 "Assignment " + id,
                 Instant.parse(dueAt),
                 URI.create(
-                        "https://q.utoronto.ca/courses/123/assignments/"
+                        "https://q.utoronto.ca/courses/"
+                                + courseId
+                                + "/assignments/"
                                 + id
                 )
         );
+    }
+
+    // Create fake personal task
+    private Task createPersonalTask(
+            String id,
+            String title,
+            LocalDate dueDate,
+            boolean completed) {
+
+        return new Task(
+                id,
+                title,
+                completed,
+                dueDate,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+    }
+
+    // Execute the interactor with fake dependencies
+    private TestPresenter execute(
+            DeadlineGateway gateway,
+            List<Course> courses,
+            List<Task> tasks,
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        TestPresenter presenter = new TestPresenter();
+
+        DeadlineBriefingInteractor interactor =
+                new DeadlineBriefingInteractor(
+                        gateway,
+                        createResourceGateway(courses),
+                        createTaskHandoff(tasks),
+                        presenter
+                );
+
+        interactor.execute(
+                new DeadlineBriefingInputData(
+                        startDate,
+                        endDate
+                )
+        );
+
+        return presenter;
     }
 
     @Test
@@ -70,62 +188,61 @@ class DeadlineBriefingInteractorTest {
         DeadlineGateway gateway = courseId ->
                 List.of(before, inside, after);
 
-        TestPresenter presenter = new TestPresenter();
-
-        DeadlineBriefingInteractor interactor =
-                new DeadlineBriefingInteractor(
-                        gateway, presenter);
-
-        interactor.execute(
-                new DeadlineBriefingInputData(
-                        COURSE_ID, START, END));
+        TestPresenter presenter = execute(
+                gateway,
+                defaultCourses(),
+                List.of(),
+                START,
+                END
+        );
 
         assertNotNull(presenter.outputData);
         assertNull(presenter.errorMessage);
 
         assertDeadlines(
                 List.of(inside),
-                presenter.outputData.getDeadlines());
+                presenter.outputData.getEntries()
+        );
 
         assertEquals(
                 START,
-                presenter.outputData.getStartDate());
+                presenter.outputData.getStartDate()
+        );
 
         assertEquals(
                 END,
-                presenter.outputData.getEndDate());
-    }
-
-    @Test
-    void testInvalidCourseId() {
-
-        assertInvalidInput(
-                0, START, END,
-                "Invalid course ID");
+                presenter.outputData.getEndDate()
+        );
     }
 
     @Test
     void testNullStartDate() {
 
         assertInvalidInput(
-                COURSE_ID, null, END,
-                "Please select a date range.");
+                null,
+                END,
+                "Please select a date range."
+        );
     }
 
     @Test
     void testNullEndDate() {
 
         assertInvalidInput(
-                COURSE_ID, START, null,
-                "Please select a date range.");
+                START,
+                null,
+                "Please select a date range."
+        );
     }
 
     @Test
     void testInvalidDateRange() {
 
         assertInvalidInput(
-                COURSE_ID, END, START,
-                "Invalid date range.");
+                END,
+                START,
+                "Invalid date range."
+        );
     }
 
     @Test
@@ -137,49 +254,46 @@ class DeadlineBriefingInteractorTest {
         AcademicDeadline last = createDeadline(
                 2, "2026-12-11T04:59:00Z");
 
-        DeadlineGateway gateway = courseId ->
-                List.of(first, last);
+        AcademicDeadline before = createDeadline(
+                3, "2026-12-01T04:59:59Z");
 
-        TestPresenter presenter = new TestPresenter();
+        AcademicDeadline after = createDeadline(
+                4, "2026-12-11T05:00:00Z");
 
-        DeadlineBriefingInteractor interactor =
-                new DeadlineBriefingInteractor(
-                        gateway, presenter);
-
-        interactor.execute(
-                new DeadlineBriefingInputData(
-                        COURSE_ID, START, END));
+        TestPresenter presenter = execute(
+                courseId -> List.of(first, last, before, after),
+                defaultCourses(),
+                List.of(),
+                START,
+                END
+        );
 
         assertNotNull(presenter.outputData);
         assertNull(presenter.errorMessage);
 
         assertDeadlines(
                 List.of(first, last),
-                presenter.outputData.getDeadlines());
+                presenter.outputData.getEntries()
+        );
     }
 
     @Test
     void testEmptyDeadlines() {
 
-        DeadlineGateway gateway = courseId ->
-                List.of();
-
-        TestPresenter presenter = new TestPresenter();
-
-        DeadlineBriefingInteractor interactor =
-                new DeadlineBriefingInteractor(
-                        gateway, presenter);
-
-        interactor.execute(
-                new DeadlineBriefingInputData(
-                        COURSE_ID, START, END));
+        TestPresenter presenter = execute(
+                courseId -> List.of(),
+                defaultCourses(),
+                List.of(),
+                START,
+                END
+        );
 
         assertNotNull(presenter.outputData);
         assertNull(presenter.errorMessage);
 
         assertTrue(
-                presenter.outputData
-                        .getDeadlines().isEmpty());
+                presenter.outputData.getEntries().isEmpty()
+        );
     }
 
     @Test
@@ -194,25 +308,21 @@ class DeadlineBriefingInteractorTest {
         AcademicDeadline third = createDeadline(
                 3, "2026-12-08T15:00:00Z");
 
-        DeadlineGateway gateway = courseId ->
-                List.of(third, first, second);
-
-        TestPresenter presenter = new TestPresenter();
-
-        DeadlineBriefingInteractor interactor =
-                new DeadlineBriefingInteractor(
-                        gateway, presenter);
-
-        interactor.execute(
-                new DeadlineBriefingInputData(
-                        COURSE_ID, START, END));
+        TestPresenter presenter = execute(
+                courseId -> List.of(third, first, second),
+                defaultCourses(),
+                List.of(),
+                START,
+                END
+        );
 
         assertNotNull(presenter.outputData);
         assertNull(presenter.errorMessage);
 
         assertDeadlines(
                 List.of(first, second, third),
-                presenter.outputData.getDeadlines());
+                presenter.outputData.getEntries()
+        );
     }
 
     @Test
@@ -221,59 +331,370 @@ class DeadlineBriefingInteractorTest {
         DeadlineGateway gateway = courseId -> {
             throw new DeadlineReadException(
                     DeadlineReadException.Code
-                            .ASSIGNMENTS_UNAVAILABLE);
+                            .ASSIGNMENTS_UNAVAILABLE
+            );
         };
 
-        TestPresenter presenter = new TestPresenter();
-
-        DeadlineBriefingInteractor interactor =
-                new DeadlineBriefingInteractor(
-                        gateway, presenter);
-
-        interactor.execute(
-                new DeadlineBriefingInputData(
-                        COURSE_ID, START, END));
+        TestPresenter presenter = execute(
+                gateway,
+                defaultCourses(),
+                List.of(),
+                START,
+                END
+        );
 
         assertNull(presenter.outputData);
 
         assertEquals(
-                "Unable to read assignment deadlines.",
-                presenter.errorMessage);
+                "Unable to load calendar items.",
+                presenter.errorMessage
+        );
     }
 
-    // Helper method for invalid input tests
+    // Multiple courses
+    @Test
+    void testMultipleCourses() {
+
+        Course firstCourse = new Course(
+                COURSE_ID,
+                "Software Design",
+                "CSC207"
+        );
+
+        Course secondCourse = new Course(
+                SECOND_COURSE_ID,
+                "Introduction to Computer Science",
+                "CSC148"
+        );
+
+        AcademicDeadline first = createDeadline(
+                1,
+                COURSE_ID,
+                "2026-12-02T15:00:00Z"
+        );
+
+        AcademicDeadline second = createDeadline(
+                2,
+                SECOND_COURSE_ID,
+                "2026-12-05T15:00:00Z"
+        );
+
+        DeadlineGateway gateway = courseId -> {
+
+            if (courseId == COURSE_ID) {
+                return List.of(first);
+            }
+
+            if (courseId == SECOND_COURSE_ID) {
+                return List.of(second);
+            }
+
+            return List.of();
+        };
+
+        TestPresenter presenter = execute(
+                gateway,
+                List.of(firstCourse, secondCourse),
+                List.of(),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        assertDeadlines(
+                List.of(first, second),
+                presenter.outputData.getEntries()
+        );
+
+        assertEquals(
+                "CSC207",
+                presenter.outputData.getEntries()
+                        .get(0).courseCode
+        );
+
+        assertEquals(
+                "CSC148",
+                presenter.outputData.getEntries()
+                        .get(1).courseCode
+        );
+    }
+
+    // UC1 personal tasks
+    @Test
+    void testPersonalTaskIncluded() {
+
+        Task task = createPersonalTask(
+                "task-1",
+                "Review Java",
+                LocalDate.of(2026, 12, 4),
+                false
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> List.of(),
+                defaultCourses(),
+                List.of(task),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        assertEquals(
+                1,
+                presenter.outputData.getEntries().size()
+        );
+
+        DeadlineBriefingOutputData.CalendarEntryData entry =
+                presenter.outputData.getEntries().get(0);
+
+        assertEquals("Review Java", entry.title);
+        assertEquals("PERSONAL_TASK", entry.source);
+        assertEquals(task.getId(), entry.taskId);
+        assertEquals(task.getDueDate(), entry.dueDate);
+        assertTrue(entry.addedToTodo);
+        assertFalse(entry.completed);
+    }
+
+    // Tasks outside the date range
+    @Test
+    void testPersonalTaskOutsideDateRange() {
+
+        Task before = createPersonalTask(
+                "task-1",
+                "Previous task",
+                START.minusDays(1),
+                false
+        );
+
+        Task after = createPersonalTask(
+                "task-2",
+                "Future task",
+                END.plusDays(1),
+                false
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> List.of(),
+                defaultCourses(),
+                List.of(before, after),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        assertTrue(
+                presenter.outputData.getEntries().isEmpty()
+        );
+    }
+
+    // Tasks without due dates
+    @Test
+    void testUndatedTaskExcluded() {
+
+        Task task = createPersonalTask(
+                "task-1",
+                "Read textbook",
+                null,
+                false
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> List.of(),
+                defaultCourses(),
+                List.of(task),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        assertTrue(
+                presenter.outputData.getEntries().isEmpty()
+        );
+    }
+
+    // Completed tasks
+    @Test
+    void testCompletedTaskStatus() {
+
+        Task task = createPersonalTask(
+                "task-1",
+                "Finish assignment",
+                START,
+                true
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> List.of(),
+                defaultCourses(),
+                List.of(task),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+        assertEquals(1, presenter.outputData.getEntries().size());
+
+        assertTrue(
+                presenter.outputData.getEntries()
+                        .get(0).completed
+        );
+    }
+
+    // Personal tasks are available even without courses
+    @Test
+    void testPersonalTasksWithoutCourses() {
+
+        Task task = createPersonalTask(
+                "task-1",
+                "Personal reminder",
+                START,
+                false
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> {
+                    fail("Assignment gateway should not be called.");
+                    return List.of();
+                },
+                List.of(),
+                List.of(task),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+        assertEquals(1, presenter.outputData.getEntries().size());
+    }
+
+    // Prevent duplicate calendar entries
+    @Test
+    void testImportedAssignmentNotDuplicated() {
+
+        AcademicDeadline deadline = createDeadline(
+                1, "2026-12-05T15:00:00Z"
+        );
+
+        String deadlineId = "canvas:assignment:1";
+
+        Task importedTask = new Task(
+                "task-1",
+                deadline.getTitle(),
+                false,
+                null,
+                deadline.getDueAt(),
+                deadline.getSourceUrl(),
+                "uc6:" + deadlineId,
+                deadlineId,
+                "CSC207"
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> List.of(deadline),
+                defaultCourses(),
+                List.of(importedTask),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+
+        assertEquals(
+                1,
+                presenter.outputData.getEntries().size()
+        );
+
+        DeadlineBriefingOutputData.CalendarEntryData entry =
+                presenter.outputData.getEntries().get(0);
+
+        assertEquals("CANVAS_ASSIGNMENT", entry.source);
+        assertEquals(deadlineId, entry.deadlineId);
+        assertEquals(importedTask.getId(), entry.taskId);
+        assertTrue(entry.addedToTodo);
+    }
+
+    // Imported assignment completion status
+    @Test
+    void testImportedAssignmentCompleted() {
+
+        AcademicDeadline deadline = createDeadline(
+                1, "2026-12-05T15:00:00Z"
+        );
+
+        String deadlineId = "canvas:assignment:1";
+
+        Task importedTask = new Task(
+                "task-1",
+                deadline.getTitle(),
+                true,
+                null,
+                deadline.getDueAt(),
+                deadline.getSourceUrl(),
+                "uc6:" + deadlineId,
+                deadlineId,
+                "CSC207"
+        );
+
+        TestPresenter presenter = execute(
+                courseId -> List.of(deadline),
+                defaultCourses(),
+                List.of(importedTask),
+                START,
+                END
+        );
+
+        assertNotNull(presenter.outputData);
+        assertNull(presenter.errorMessage);
+        assertEquals(1, presenter.outputData.getEntries().size());
+
+        DeadlineBriefingOutputData.CalendarEntryData entry =
+                presenter.outputData.getEntries().get(0);
+
+        assertTrue(entry.completed);
+        assertTrue(entry.addedToTodo);
+    }
+
+    // Invalid input helper
     private void assertInvalidInput(
-            long courseId,
             LocalDate startDate,
             LocalDate endDate,
             String expectedError) {
 
-        DeadlineGateway gateway = id -> {
+        DeadlineGateway gateway = courseId -> {
             fail("Gateway should not be called.");
             return List.of();
         };
 
-        TestPresenter presenter = new TestPresenter();
-
-        DeadlineBriefingInteractor interactor =
-                new DeadlineBriefingInteractor(
-                        gateway, presenter);
-
-        interactor.execute(
-                new DeadlineBriefingInputData(
-                        courseId, startDate, endDate));
+        TestPresenter presenter = execute(
+                gateway,
+                defaultCourses(),
+                List.of(),
+                startDate,
+                endDate
+        );
 
         assertNull(presenter.outputData);
 
         assertEquals(
                 expectedError,
-                presenter.errorMessage);
+                presenter.errorMessage
+        );
     }
 
-    // Compare entities with output DTOs
+    // Compare assignment entities with calendar DTOs
     private void assertDeadlines(
             List<AcademicDeadline> expected,
-            List<DeadlineBriefingOutputData.DeadlineData> actual) {
+            List<DeadlineBriefingOutputData.CalendarEntryData> actual) {
 
         assertEquals(expected.size(), actual.size());
 
@@ -282,24 +703,33 @@ class DeadlineBriefingInteractorTest {
             AcademicDeadline expectedDeadline =
                     expected.get(i);
 
-            DeadlineBriefingOutputData.DeadlineData actualDeadline =
+            DeadlineBriefingOutputData.CalendarEntryData actualDeadline =
                     actual.get(i);
 
             assertEquals(
-                    expectedDeadline.getId(),
-                    actualDeadline.id);
+                    "canvas:assignment:" + expectedDeadline.getId(),
+                    actualDeadline.id
+            );
 
             assertEquals(
                     expectedDeadline.getTitle(),
-                    actualDeadline.title);
+                    actualDeadline.title
+            );
 
             assertEquals(
                     expectedDeadline.getDueAt(),
-                    actualDeadline.dueAt);
+                    actualDeadline.dueAt
+            );
 
             assertEquals(
                     expectedDeadline.getSourceUrl(),
-                    actualDeadline.sourceUrl);
+                    actualDeadline.sourceUrl
+            );
+
+            assertEquals(
+                    "CANVAS_ASSIGNMENT",
+                    actualDeadline.source
+            );
         }
     }
 }

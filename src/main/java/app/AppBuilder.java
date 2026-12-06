@@ -78,6 +78,10 @@ import use_case.summarize_announcements.AnnouncementGateway;
 import use_case.summarize_announcements.SummarizeAnnouncementsInteractor;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AnnouncementAnalysis;
+import interface_adapter.deadline_briefing.DeadlineTaskImportController;
+import interface_adapter.deadline_briefing.DeadlineTaskImportPresenter;
+import use_case.deadline_briefing.DeadlineTaskImportInteractor;
+import use_case.manage_task.TaskRepository;
 
 import view.DeadlineBriefingView;
 import view.AnnouncementsView;
@@ -138,8 +142,43 @@ public final class AppBuilder {
                 browse,
                 questionModel,
                 initialCourse,
-                defaults
+                defaults,
+                new LocalSavedResourceGateway()
         );
+
+        // Shared task repository for UC1, UC5 and UC6
+        TaskRepository taskRepository = new JsonTaskRepository();
+
+        TaskHandoffInputBoundary taskHandoff =
+                new TaskHandoffInteractor(taskRepository);
+
+        // UC1: Personal To Do
+        ManageTaskViewModel taskModel =
+                new ManageTaskViewModel();
+
+        ManageTaskPresenter taskPresenter =
+                new ManageTaskPresenter(taskModel);
+
+        ManageTaskInteractor taskInteractor =
+                new ManageTaskInteractor(
+                        taskRepository,
+                        taskPresenter
+                );
+
+        ManageTaskController taskController =
+                new ManageTaskController(
+                        taskInteractor,
+                        worker,
+                        taskPresenter
+                );
+
+        ManageTaskView taskView =
+                new ManageTaskView(
+                        taskController,
+                        taskModel
+                );
+
+        tabs.addTab("To-Do", taskView);
 
         // Course list
         ResourcesViewModel resourceModel =
@@ -173,6 +212,8 @@ public final class AppBuilder {
         DeadlineBriefingInteractor deadlineInteractor =
                 new DeadlineBriefingInteractor(
                         deadlines,
+                        resources,
+                        taskHandoff,
                         deadlinePresenter
                 );
 
@@ -188,9 +229,31 @@ public final class AppBuilder {
         DeadlineBriefingView deadlineView =
                 new DeadlineBriefingView(
                         deadlineController,
-                        deadlineModel,
-                        resourceModel
+                        deadlineModel
                 );
+
+        // UC6: Add to To Do
+        DeadlineTaskImportPresenter importPresenter =
+                new DeadlineTaskImportPresenter(
+                        deadlineView::handleImportMessage,
+                        deadlineView::refreshCalendar,
+                        taskController::refresh
+                );
+
+        DeadlineTaskImportInteractor importInteractor =
+                new DeadlineTaskImportInteractor(
+                        taskHandoff,
+                        importPresenter
+                );
+
+        DeadlineTaskImportController importController =
+                new DeadlineTaskImportController(
+                        importInteractor,
+                        worker,
+                        importPresenter
+                );
+
+        deadlineView.setImportController(importController);
 
         tabs.addTab("Upcoming Deadlines", deadlineView);
 
@@ -202,15 +265,24 @@ public final class AppBuilder {
                     announcementAnalysis(), analysisPresenter, ZoneId.of("America/Toronto"));
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
                     analysisInteractor, worker, analysisPresenter);
-            TaskHandoffInputBoundary taskHandoff = new TaskHandoffInteractor(new JsonTaskRepository());
             AnnouncementTaskImportController taskImportController =
                     new AnnouncementTaskImportController(taskHandoff);
             tabs.addTab("Announcements", new AnnouncementsView(
                     announcements, worker, resourceModel, analysisController, analysisModel, taskImportController));
         }
 
+        // Refresh tasks when switching between tabs
+        tabs.addChangeListener(event -> {
+            if (tabs.getSelectedComponent() == taskView) {
+                taskController.refresh();
+            } else if (tabs.getSelectedComponent() == deadlineView) {
+                deadlineView.refreshCalendar();
+            }
+        });
+
         // Load available courses
         resourceController.search(null, "");
+        taskController.refresh();
 
         return tabs;
     }
