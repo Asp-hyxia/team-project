@@ -54,6 +54,7 @@ public final class BrowseCourseMain {
                                 initialCourse,
                                 defaults,
                                 canvas,
+                                canvas,
                                 canvas
                         )
                 );

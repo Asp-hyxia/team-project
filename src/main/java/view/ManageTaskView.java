@@ -33,7 +33,7 @@ public final class ManageTaskView extends JPanel {
     private final JButton delete = new JButton("Delete");
     private final JButton openSource = new JButton("Open source");
     private final DefaultTableModel tableModel = new DefaultTableModel(
-            new Object[]{"Done", "Task", "Due", "Source"}, 0) {
+            new Object[]{"Done", "Course", "Task", "Due", "Source"}, 0) {
         @Override
         public boolean isCellEditable(int row, int column) {
             return false;
@@ -146,7 +146,8 @@ public final class ManageTaskView extends JPanel {
         int selectedIndex = -1;
         for (int index = 0; index < rows.size(); index++) {
             ManageTaskViewModel.Row task = rows.get(index);
-            tableModel.addRow(new Object[]{task.completed, task.title, task.due,
+            tableModel.addRow(new Object[]{task.completed, task.courseCode == null ? "" : task.courseCode,
+                    task.title, task.due,
                     task.sourceUrl == null ? "Manual" : "Imported"});
             if (task.id.equals(previousId)) { selectedIndex = index; }
         }

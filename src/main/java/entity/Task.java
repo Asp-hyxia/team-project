@@ -22,11 +22,12 @@ public final class Task {
     private final URI sourceUrl;
     private final String importKey;
     private final String deadlineId;
+    private final String courseCode;
 
     // Constructor for a manually created task.
     public Task(String id, String title) {
         this(id, title, false, null, null,
-                null, null, null);
+                null, null, null, null);
     }
 
     // Full constructor, also used when restoring saved tasks.
@@ -34,6 +35,13 @@ public final class Task {
                 LocalDate dueDate, Instant dueAt,
                 URI sourceUrl, String importKey,
                 String deadlineId) {
+        this(id, title, completed, dueDate, dueAt, sourceUrl, importKey, deadlineId, null);
+    }
+
+    public Task(String id, String title, boolean completed,
+                LocalDate dueDate, Instant dueAt,
+                URI sourceUrl, String importKey,
+                String deadlineId, String courseCode) {
 
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException(
@@ -60,6 +68,10 @@ public final class Task {
                     "Deadline ID cannot be blank.");
         }
 
+        if (courseCode != null && courseCode.isBlank()) {
+            throw new IllegalArgumentException("Course code cannot be blank.");
+        }
+
         if (sourceUrl != null &&
                 (!"https".equalsIgnoreCase(sourceUrl.getScheme())
                         || sourceUrl.getHost() == null
@@ -78,6 +90,7 @@ public final class Task {
         this.sourceUrl = sourceUrl;
         this.importKey = importKey;
         this.deadlineId = deadlineId;
+        this.courseCode = courseCode == null ? null : courseCode.strip();
     }
 
     public String getId() {
@@ -112,9 +125,11 @@ public final class Task {
         return deadlineId;
     }
 
+    public String getCourseCode() { return courseCode; }
+
     // Create an updated task without changing the original.
     public Task withCompleted(boolean value) {
         return new Task(id, title, value, dueDate, dueAt,
-                sourceUrl, importKey, deadlineId);
+                sourceUrl, importKey, deadlineId, courseCode);
     }
 }

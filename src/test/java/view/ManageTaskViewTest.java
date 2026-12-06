@@ -33,7 +33,7 @@ class ManageTaskViewTest {
 
             JTable table = find(view, JTable.class);
             assertEquals(1, table.getRowCount());
-            assertEquals("Complete CSC207 project", table.getValueAt(0, 1));
+            assertEquals("Complete CSC207 project", table.getValueAt(0, 2));
             table.setRowSelectionInterval(0, 0);
 
             findButton(view, "Complete").doClick(0);

@@ -13,8 +13,8 @@ import entity.AcademicDeadline;
 import entity.Announcement;
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.DeadlineReadException;
-import use_case.summarize_announcements.AnnouncementGateway;
-import use_case.summarize_announcements.SummarizeAnnouncementsException;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementsException;
 import use_case.find_resources.DiscoveryException;
 import use_case.find_resources.ResourceGateway;
 import use_case.find_resources.ResourceListing;
@@ -332,9 +332,9 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
 
     @Override
     public List<Announcement> listAnnouncements(long courseId, LocalDate startDate, LocalDate endDate)
-            throws SummarizeAnnouncementsException {
+            throws AnnouncementsException {
         if (courseId <= 0 || startDate == null || endDate == null || endDate.isBefore(startDate)) {
-            throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_INPUT);
+            throw new AnnouncementsException(AnnouncementsException.Code.INVALID_INPUT);
         }
         Instant start;
         Instant end;
@@ -342,10 +342,12 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
             start = startDate.atStartOfDay(ANNOUNCEMENT_ZONE).toInstant();
             end = endDate.plusDays(1).atStartOfDay(ANNOUNCEMENT_ZONE).toInstant();
         } catch (DateTimeException exception) {
-            throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_INPUT);
+            throw new AnnouncementsException(AnnouncementsException.Code.INVALID_INPUT);
         }
         try {
-            String name = required(courseMetadata(courseId), "name");
+            JsonNode course = courseMetadata(courseId);
+            String name = required(course, "name");
+            String courseCode = course.path("course_code").asText("");
             String context = "course_" + courseId;
             String path = "/api/v1/announcements?context_codes%5B%5D=" + context
                     + "&active_only=true&start_date=" + start + "&end_date=" + end + "&per_page=100";
@@ -357,7 +359,7 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
                 if (posted.isBefore(start) || !posted.isBefore(end)) { continue; }
                 long id = positiveId(item, "id");
                 if (seen.add(id)) {
-                    announcements.add(new Announcement(Long.toString(id), courseId, name, posted,
+                    announcements.add(new Announcement(Long.toString(id), courseId, name, courseCode, posted,
                             required(item, "title"), required(item, "message"),
                             source("/courses/" + courseId + "/discussion_topics/" + id)));
                 }
@@ -367,12 +369,12 @@ public final class CanvasResourceGateway implements ResourceGateway, PageGateway
         } catch (DiscoveryException failure) {
             switch (failure.getCode()) {
                 case PERMISSION_DENIED:
-                    throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.PERMISSION_DENIED);
+                    throw new AnnouncementsException(AnnouncementsException.Code.PERMISSION_DENIED);
                 case INVALID_RESPONSE:
-                    throw new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
+                    throw new AnnouncementsException(AnnouncementsException.Code.INVALID_RESPONSE);
                 default:
-                    throw new SummarizeAnnouncementsException(
-                            SummarizeAnnouncementsException.Code.ANNOUNCEMENTS_UNAVAILABLE);
+                    throw new AnnouncementsException(
+                            AnnouncementsException.Code.ANNOUNCEMENTS_UNAVAILABLE);
             }
         }
     }

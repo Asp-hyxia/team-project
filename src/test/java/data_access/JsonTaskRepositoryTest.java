@@ -69,7 +69,8 @@ class JsonTaskRepositoryTest {
                 null,
                 source,
                 "import-2",
-                "deadline-2");
+                "deadline-2",
+                "STA237");
 
         new JsonTaskRepository(file).save(task);
 
@@ -85,6 +86,7 @@ class JsonTaskRepositoryTest {
         assertEquals(source, restored.getSourceUrl());
         assertEquals("deadline-2",
                 restored.getDeadlineId());
+        assertEquals("STA237", restored.getCourseCode());
 
         assertTrue(reopened
                 .findByDeadlineId("deadline-2")

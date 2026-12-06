@@ -1,0 +1,62 @@
+package interface_adapter.summarize_announcements;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import use_case.import_tasks.ImportTasksOutputBoundary;
+import use_case.import_tasks.ImportTasksOutputData;
+
+/** Maps the import use case outcomes to the view model. */
+public final class ImportTasksPresenter implements ImportTasksOutputBoundary {
+    private final ImportTasksViewModel model;
+
+    public ImportTasksPresenter(ImportTasksViewModel model) {
+        this.model = Objects.requireNonNull(model);
+    }
+
+    @Override
+    public void present(ImportTasksOutputData output) {
+        List<ImportTasksViewModel.Outcome> outcomes = output.outcomes.stream()
+                .map(outcome -> new ImportTasksViewModel.Outcome(
+                        outcome.announcementUrl, outcome.title, outcome.due,
+                        outcome.dueDate, outcome.dueAt, status(outcome.status)))
+                .collect(Collectors.toList());
+        int created = count(output, ImportTasksOutputData.Status.CREATED);
+        int existing = count(output, ImportTasksOutputData.Status.ALREADY_EXISTS);
+        int failed = count(output, ImportTasksOutputData.Status.FAILED);
+        model.setState(new ImportTasksViewModel.State(
+                "Added " + created + ", already in To-Do " + existing + ", failed " + failed + ".", outcomes));
+    }
+
+    @Override
+    public void presentFailure(ImportTasksOutputBoundary.Failure failure) {
+        String message;
+        switch (failure) {
+            case INVALID_INPUT:
+                message = "Select one or more dated suggestions first.";
+                break;
+            case SERVICE_BUSY:
+                message = "Could not start the To-Do import. Try again.";
+                break;
+            default:
+                message = "The To-Do import failed unexpectedly. Try again.";
+                break;
+        }
+        model.setState(new ImportTasksViewModel.State(message, List.of()));
+    }
+
+    private static int count(ImportTasksOutputData output, ImportTasksOutputData.Status status) {
+        return (int) output.outcomes.stream().filter(outcome -> outcome.status == status).count();
+    }
+
+    private static ImportTasksViewModel.Status status(ImportTasksOutputData.Status status) {
+        switch (status) {
+            case CREATED:
+                return ImportTasksViewModel.Status.CREATED;
+            case ALREADY_EXISTS:
+                return ImportTasksViewModel.Status.ALREADY_EXISTS;
+            default:
+                return ImportTasksViewModel.Status.FAILED;
+        }
+    }
+}

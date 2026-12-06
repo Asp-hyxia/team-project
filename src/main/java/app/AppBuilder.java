@@ -2,7 +2,10 @@ package app;
 
 import data_access.DemoCourseContentGateway;
 import data_access.DemoQuestionModelGateway;
+import data_access.deepseek.DeepSeekAcademicAnalysisGateway;
 import data_access.local.LocalSavedResourceGateway;
+import data_access.InMemoryAnnouncementCatalog;
+import data_access.JsoupAnnouncementTextExtractor;
 import data_access.mcp.McpCourseContentGateway;
 import interface_adapter.ask_page.AskPageController;
 import interface_adapter.ask_page.AskPagePresenter;
@@ -24,6 +27,7 @@ import interface_adapter.saved_resources.SavedResourcesPresenter;
 import interface_adapter.saved_resources.SavedResourcesViewModel;
 import java.awt.BorderLayout;
 import java.awt.event.HierarchyEvent;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
@@ -59,15 +63,35 @@ import interface_adapter.manage_task.ManageTaskController;
 import interface_adapter.manage_task.ManageTaskPresenter;
 import interface_adapter.manage_task.ManageTaskViewModel;
 import use_case.manage_task.ManageTaskInteractor;
+import use_case.manage_task.TaskHandoffInteractor;
+import use_case.manage_task.TaskHandoffInputBoundary;
 import view.ManageTaskView;
 import interface_adapter.deadline_briefing.DeadlineBriefingController;
 import interface_adapter.deadline_briefing.DeadlineBriefingPresenter;
 import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
+import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
+import interface_adapter.summarize_announcements.SummarizeAnnouncementsPresenter;
+import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
+import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
+import interface_adapter.summarize_announcements.ImportTasksPresenter;
+import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.announcements.AnnouncementsController;
+import interface_adapter.announcements.AnnouncementsPresenter;
+import interface_adapter.announcements.AnnouncementsViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.DeadlineBriefingInteractor;
+import use_case.announcements.AnnouncementCatalog;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementTextExtractor;
+import use_case.announcements.AnnouncementsInteractor;
+import use_case.import_tasks.ImportTasksInteractor;
+import use_case.summarize_announcements.SummarizeAnnouncementsInteractor;
+import use_case.academic_analysis.AcademicAnalysisException;
+import use_case.academic_analysis.AnnouncementAnalysis;
 
 import view.DeadlineBriefingView;
+import view.AnnouncementsView;
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -103,6 +127,21 @@ public final class AppBuilder {
             LongFunction<List<String>> defaults,
             ResourceGateway resources,
             DeadlineGateway deadlines) {
+
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+                resources, deadlines, null);
+    }
+
+    public static JTabbedPane buildMcpWorkspace(
+            McpToolGateway tools,
+            Executor worker,
+            BrowseCourseInputBoundary browse,
+            QuestionModelGateway questionModel,
+            String initialCourse,
+            LongFunction<List<String>> defaults,
+            ResourceGateway resources,
+            DeadlineGateway deadlines,
+            AnnouncementGateway announcements) {
 
         JTabbedPane tabs = buildMcpWorkspace(
                 tools,
@@ -165,6 +204,40 @@ public final class AppBuilder {
                 );
 
         tabs.addTab("Upcoming Deadlines", deadlineView);
+
+        if (announcements != null) {
+            ZoneId zone = ZoneId.of("America/Toronto");
+            AnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+            AnnouncementTextExtractor textExtractor = new JsoupAnnouncementTextExtractor();
+
+            AnnouncementsViewModel announcementsModel = new AnnouncementsViewModel();
+            AnnouncementsPresenter announcementsPresenter =
+                    new AnnouncementsPresenter(announcementsModel, zone);
+            AnnouncementsInteractor announcementsInteractor = new AnnouncementsInteractor(
+                    announcements, catalog, textExtractor, announcementsPresenter, zone);
+            AnnouncementsController announcementsController = new AnnouncementsController(
+                    announcementsInteractor, worker, announcementsPresenter::presentFailure);
+
+            SummarizeAnnouncementsViewModel analysisModel = new SummarizeAnnouncementsViewModel();
+            SummarizeAnnouncementsPresenter analysisPresenter =
+                    new SummarizeAnnouncementsPresenter(analysisModel);
+            SummarizeAnnouncementsInteractor analysisInteractor = new SummarizeAnnouncementsInteractor(
+                    announcementAnalysis(), catalog, textExtractor, analysisPresenter, zone);
+            SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
+                    analysisInteractor, worker, analysisPresenter);
+
+            TaskHandoffInputBoundary taskHandoff = new TaskHandoffInteractor(new JsonTaskRepository());
+            ImportTasksViewModel importModel = new ImportTasksViewModel();
+            ImportTasksPresenter importPresenter = new ImportTasksPresenter(importModel);
+            ImportTasksInteractor importInteractor =
+                    new ImportTasksInteractor(catalog, taskHandoff, importPresenter);
+            AnnouncementTaskImportController taskImportController =
+                    new AnnouncementTaskImportController(importInteractor, worker, importPresenter::presentFailure);
+
+            tabs.addTab("Announcements", new AnnouncementsView(
+                    announcementsController, announcementsModel, importModel, resourceModel,
+                    analysisController, analysisModel, taskImportController));
+        }
 
         // Load available courses
         resourceController.search(null, "");
@@ -357,5 +430,15 @@ public final class AppBuilder {
         controller.refresh();
 
         return view;
+    }
+
+    private static AnnouncementAnalysis announcementAnalysis() {
+        try {
+            return DeepSeekAcademicAnalysisGateway.fromEnvironment();
+        } catch (AcademicAnalysisException exception) {
+            return (announcement, zone) -> {
+                throw new AcademicAnalysisException(AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+            };
+        }
     }
 }
