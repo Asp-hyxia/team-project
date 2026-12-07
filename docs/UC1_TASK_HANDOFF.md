@@ -1,76 +1,25 @@
 # UC1 task handoff for UC5 and UC6
 
-**Status:** UC1 contract implemented; UC5/UC6 callers are not yet connected.
+UC1 persists local tasks in `~/.canvas-academic-assistant/tasks.json` through `JsonTaskRepository`. [AppBuilder](../src/main/java/app/AppBuilder.java) uses the same `TaskHandoffInteractor` for both callers. UC5 reaches it through `TaskImportGateway`. UC6 uses `DeadlineTaskGateway` and the app-level `DeadlineTaskAdapter`. Both imports run on the application worker.
 
-UC1 owns the persisted personal To-Do list. UC5 and UC6 should depend on
-`use_case.manage_task.TaskHandoffInputBoundary`, not JSON, Swing, or the
-concrete `TaskHandoffInteractor`.
+## Imports
 
-At composition time (in `app.AppBuilder` or an app factory), instantiate the
-handoff using UC1 storage:
+| Field | UC5 announcement suggestion | UC6 course deadline |
+| --- | --- | --- |
+| Title and due value | Student-selected candidate with a verified date or exact time | The selected calendar row's displayed title and date or exact time |
+| Source | Canonical announcement URL | The calendar row's source URL when available |
+| Course | Announcement course code when available | Calendar row's course code when available |
+| Stable import key | `uc5:<courseId>:<announcementId>:<normalizedTitle>:<due>` | `uc6:<deadlineId>` |
+| Deadline ID | Unset | The calendar row's stable deadline ID |
 
-```java
-TaskHandoffInputBoundary tasks =
-        new TaskHandoffInteractor(new JsonTaskRepository());
-```
+A `TaskImportRequest` retains a date-only `LocalDate` or an exact `Instant`. Each caller returns an outcome through its Presenter. `TaskImportResult.getStatus()` reports `CREATED`, `ALREADY_EXISTS`, or `FAILED`. A successful or duplicate import identifies the stored task through `getTaskId()`. Import retries reuse the existing task when the import key or supplied deadline ID matches.
 
-Use that same instance for UC5 and UC6 when they are wired. For new imports,
-run calls on the app's worker rather than Swing's event-dispatch thread.
+UC5 offers each selected candidate separately and lets the user retry failed items. In UC6, selecting **Add to To Do** on an eligible row creates or reuses a task, then refreshes the calendar and To-Do view. Inferred dates prompt for confirmation.
 
-### UC5: selected suggestion
+## Calendar input
 
-```java
-TaskImportResult result = tasks.importTask(new TaskImportRequest(
-        "Join the project group", null, null, announcement.getSourceUrl(),
-        stableSuggestionKey, confirmedDeadlineId));
-```
+`listPersonalTasks()` returns the current local task snapshot to UC6. UC6 uses dated tasks in the calendar and can match imported assignments and cached generated entries back to their tasks by deadline ID. Undated tasks remain in **To-Do**. The To-Do tab refreshes when selected.
 
-The UC5 author must provide a **stable suggestion key** identifying a source
-action, not a newly generated UUID or a list index that changes upon reorder.
-Use the original canonical announcement URL. Only call the method for student-
-selected suggestions. Report CREATED and ALREADY_EXISTS as added; allow retries
-for FAILED. This does not run AI analysis.
+## Deferred work
 
-### UC6: selected deadline
-
-```java
-TaskImportResult result = tasks.importTask(new TaskImportRequest(
-        deadline.getTitle(), null, deadline.getDueAt(),
-        deadline.getSourceUrl(), stableImportKey, sharedDeadlineId));
-```
-
-Supply the same *confirmed shared deadline ID* UC5 uses for the same deadline.
-Do not infer equality from similar titles. This import preserves exact-time
-deadlines as `Instant`; supply `dueDate` instead for date-only evidence.
-
-### UC6: personal calendar input
-
-```java
-List<Task> personal = tasks.listPersonalTasks();
-```
-
-The returned list and Task entries are immutable. Include tasks with missing
-dates in the calendar's "Undated tasks" section. Catch `TaskStorageException`
-from snapshot reads; report partial calendar coverage if storage is unavailable.
-
-### Result handling
-
-`TaskImportResult.getStatus()` is `CREATED`, `ALREADY_EXISTS` or `FAILED`.
-On CREATED / ALREADY_EXISTS, `.getTaskId()` identifies the canonical task.
-On FAILED, `.getFailure()` is `INVALID_INPUT`, `TASK_NOT_FOUND`, or
-`STORAGE_ERROR` (the import flow normally returns only INVALID_INPUT or
-STORAGE_ERROR).
-
-### Remaining integration work and limitations
-
-- UC5's present summary model does not yet publish selectable structured
-  suggestions, so its UI must be extended by its owner.
-- UC6 currently has the DeadlineGateway but not full calendar generation/UI.
-- This adapter reuses UC1's existing `ManageTaskInteractor` to guarantee
-  consistent validation/deduplication rules. It synchronizes imports on one
-  `TaskHandoffInteractor` instance only; cross-process concurrent imports and
-  independent UI-interactor writes are not atomic. A repository-level atomic
-  import operation would be a future hardening task.
-- UC1's To-Do Swing tab does not receive a push notification when another
-  feature adds a task. Users can click **Refresh**; eventually wire a shared
-  change notification when UC5/UC6 integration is complete.
+Sharing one persisted evidence record or automatically equating UC5's announcement candidate with a UC6 course deadline remains deferred. UC5 and UC6 each support repeat imports with their own stable identifiers. See [academic workflows](ACADEMIC_WORKFLOWS.md).
