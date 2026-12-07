@@ -28,11 +28,28 @@ public final class SavedResourceItem {
         this.note = note;
     }
 
-    public String getId() { return id; }
-    public String getTitle() { return title; }
-    public URI getSourceUrl() { return sourceUrl; }
+    public String getId() {
+        return id;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public URI getSourceUrl() {
+        return sourceUrl;
+    }
     /** The Canvas course ID, or null when it is unknown. */
-    public Long getCourseId() { return courseId; }
-    public String getCourseName() { return courseName; }
-    public String getNote() { return note; }
+
+    public Long getCourseId() {
+        return courseId;
+    }
+
+    public String getCourseName() {
+        return courseName;
+    }
+
+    public String getNote() {
+        return note;
+    }
 }

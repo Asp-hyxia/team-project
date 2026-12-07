@@ -13,7 +13,7 @@ class TaskTest {
 
     @Test
     void createTask() {
-        Task task = new Task("1", "Finish assignment");
+        final Task task = new Task("1", "Finish assignment");
 
         assertEquals("1", task.getId());
         assertEquals("Finish assignment", task.getTitle());
@@ -24,12 +24,12 @@ class TaskTest {
 
     @Test
     void completeAndReopenTask() {
-        Task original = new Task("1", "Study Java");
+        final Task original = new Task("1", "Study Java");
 
-        Task completed = original.withCompleted(true);
+        final Task completed = original.withCompleted(true);
         assertTrue(completed.isCompleted());
 
-        Task reopened = completed.withCompleted(false);
+        final Task reopened = completed.withCompleted(false);
         assertFalse(reopened.isCompleted());
 
         assertFalse(original.isCompleted());
@@ -50,12 +50,12 @@ class TaskTest {
 
     @Test
     void importedDeadlineKeepsMetadata() {
-        URI source = URI.create(
+        final URI source = URI.create(
                 "https://q.utoronto.ca/courses/123/assignments/456");
 
-        Instant due = Instant.parse("2026-12-04T22:00:00Z");
+        final Instant due = Instant.parse("2026-12-04T22:00:00Z");
 
-        Task task = new Task(
+        final Task task = new Task(
                 "task-123",
                 "Submit assignment",
                 false,
@@ -83,6 +83,7 @@ class TaskTest {
                         null, null, null
                 ));
     }
+
     @Test
     void rejectsInvalidImportMetadata() {
         assertThrows(IllegalArgumentException.class,

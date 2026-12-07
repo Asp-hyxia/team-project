@@ -25,7 +25,7 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
         }
 
         final CaptureOutput output = new CaptureOutput();
-        ManageTaskInputData input = ManageTaskInputData.importTask(
+        final ManageTaskInputData input = ManageTaskInputData.importTask(
                 request.title,
                 request.dueDate,
                 request.dueAt,
@@ -55,6 +55,7 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
     private static final class CaptureOutput implements ManageTaskOutputBoundary {
         private TaskImportResult result =
                 TaskImportResult.failed(Failure.STORAGE_ERROR);
+
         @Override
         public void present(ManageTaskOutputData output) {
             // Default result for an unexpected outcome.

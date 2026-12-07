@@ -23,14 +23,14 @@ class TaskHandoffInteractorTest {
 
     @Test
     void selectedAnnouncementSuggestionIsCreatedOnlyOnce() throws Exception {
-        TaskHandoffInputBoundary uc1 =
+        final TaskHandoffInputBoundary uc1 =
                 new TaskHandoffInteractor(new InMemoryTaskRepository());
-        TaskImportRequest suggestion = new TaskImportRequest(
+        final TaskImportRequest suggestion = new TaskImportRequest(
                 "Join the project group", null, null, ANNOUNCEMENT,
                 "uc5:course42:announcement7:join-group", null);
 
-        TaskImportResult first = uc1.importTask(suggestion);
-        TaskImportResult repeated = uc1.importTask(suggestion);
+        final TaskImportResult first = uc1.importTask(suggestion);
+        final TaskImportResult repeated = uc1.importTask(suggestion);
 
         assertEquals(TaskImportResult.Status.CREATED, first.getStatus());
         assertEquals(TaskImportResult.Status.ALREADY_EXISTS, repeated.getStatus());
@@ -41,13 +41,13 @@ class TaskHandoffInteractorTest {
 
     @Test
     void uc5AndUc6DeduplicateByConfirmedDeadlineId() throws Exception {
-        TaskHandoffInputBoundary uc1 =
+        final TaskHandoffInputBoundary uc1 =
                 new TaskHandoffInteractor(new InMemoryTaskRepository());
-        LocalDate due = LocalDate.of(2026, 12, 8);
-        TaskImportResult fromUc5 = uc1.importTask(new TaskImportRequest(
+        final LocalDate due = LocalDate.of(2026, 12, 8);
+        final TaskImportResult fromUc5 = uc1.importTask(new TaskImportRequest(
                 "Submit project", due, null, ANNOUNCEMENT,
                 "uc5:course42:announcement7:project", "deadline-42-9"));
-        TaskImportResult fromUc6 = uc1.importTask(new TaskImportRequest(
+        final TaskImportResult fromUc6 = uc1.importTask(new TaskImportRequest(
                 "Project deadline", due, null,
                 URI.create("https://canvas.example.edu/courses/42/assignments/9"),
                 "uc6:course42:assignment9", "deadline-42-9"));
@@ -60,15 +60,15 @@ class TaskHandoffInteractorTest {
 
     @Test
     void duplicateDetectionSurvivesRestart() throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
-        TaskImportRequest request = new TaskImportRequest(
+        final Path file = temporaryDirectory.resolve("tasks.json");
+        final TaskImportRequest request = new TaskImportRequest(
                 "Assignment", null, Instant.parse("2026-12-10T20:00:00Z"),
                 ANNOUNCEMENT, "uc5:42:7:assignment", "deadline-42-10");
-        TaskImportResult first = new TaskHandoffInteractor(
+        final TaskImportResult first = new TaskHandoffInteractor(
                 new JsonTaskRepository(file)).importTask(request);
-        TaskHandoffInputBoundary reopened = new TaskHandoffInteractor(
+        final TaskHandoffInputBoundary reopened = new TaskHandoffInteractor(
                 new JsonTaskRepository(file));
-        TaskImportResult second = reopened.importTask(request);
+        final TaskImportResult second = reopened.importTask(request);
 
         assertEquals(TaskImportResult.Status.CREATED, first.getStatus());
         assertEquals(TaskImportResult.Status.ALREADY_EXISTS, second.getStatus());
@@ -79,9 +79,9 @@ class TaskHandoffInteractorTest {
 
     @Test
     void invalidSuggestionReturnsFailedWithoutCreatingTask() throws Exception {
-        TaskHandoffInputBoundary uc1 =
+        final TaskHandoffInputBoundary uc1 =
                 new TaskHandoffInteractor(new InMemoryTaskRepository());
-        TaskImportResult invalid = uc1.importTask(new TaskImportRequest(
+        final TaskImportResult invalid = uc1.importTask(new TaskImportRequest(
                 "  ", null, null, ANNOUNCEMENT, "a-key", null));
 
         assertEquals(TaskImportResult.Status.FAILED, invalid.getStatus());
@@ -92,20 +92,20 @@ class TaskHandoffInteractorTest {
 
     @Test
     void importsRequireAStableKeyOrConfirmedDeadlineId() {
-        TaskHandoffInputBoundary uc1 =
+        final TaskHandoffInputBoundary uc1 =
                 new TaskHandoffInteractor(new InMemoryTaskRepository());
-        TaskImportResult invalid = uc1.importTask(new TaskImportRequest(
+        final TaskImportResult invalid = uc1.importTask(new TaskImportRequest(
                 "A task", null, null, ANNOUNCEMENT, null, null));
         assertEquals(TaskImportResult.Status.FAILED, invalid.getStatus());
     }
 
     @Test
     void snapshotIncludesManualAndUndatedTasksAndCannotBeModified() throws Exception {
-        InMemoryTaskRepository repo = new InMemoryTaskRepository();
+        final InMemoryTaskRepository repo = new InMemoryTaskRepository();
         repo.save(new Task("manual-1", "Review lecture notes"));
-        TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repo);
+        final TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repo);
 
-        List<Task> snapshot = uc1.listPersonalTasks();
+        final List<Task> snapshot = uc1.listPersonalTasks();
         assertEquals(1, snapshot.size());
         assertNull(snapshot.get(0).getDueAt());
         assertFalse(snapshot.get(0).isCompleted());
@@ -115,9 +115,9 @@ class TaskHandoffInteractorTest {
 
     @Test
     void nullImportReturnsInvalidInputFailure() {
-        TaskHandoffInputBoundary uc1 =
+        final TaskHandoffInputBoundary uc1 =
                 new TaskHandoffInteractor(new InMemoryTaskRepository());
-        TaskImportResult result = uc1.importTask(null);
+        final TaskImportResult result = uc1.importTask(null);
         assertEquals(TaskImportResult.Status.FAILED, result.getStatus());
         assertEquals(ManageTaskOutputBoundary.Failure.INVALID_INPUT,
                 result.getFailure());

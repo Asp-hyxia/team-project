@@ -1,9 +1,9 @@
 package use_case.deadline_briefing;
 
-import use_case.academic_analysis.CalendarGeneration;
-
 import java.net.URI;
 import java.util.List;
+
+import use_case.academic_analysis.CalendarGeneration;
 
 public interface CalendarSourceGateway {
 

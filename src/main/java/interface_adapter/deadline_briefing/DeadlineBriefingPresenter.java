@@ -1,11 +1,11 @@
 
 package interface_adapter.deadline_briefing;
 
-import use_case.deadline_briefing.DeadlineBriefingOutputBoundary;
-import use_case.deadline_briefing.DeadlineBriefingOutputData;
-
 import java.util.ArrayList;
 import java.util.List;
+
+import use_case.deadline_briefing.DeadlineBriefingOutputBoundary;
+import use_case.deadline_briefing.DeadlineBriefingOutputData;
 
 public class DeadlineBriefingPresenter
         implements DeadlineBriefingOutputBoundary {
@@ -22,7 +22,7 @@ public class DeadlineBriefingPresenter
     public void prepareSuccessView(
             DeadlineBriefingOutputData outputData) {
 
-        List<DeadlineBriefingState.Row> rows =
+        final List<DeadlineBriefingState.Row> rows =
                 new ArrayList<>();
 
         for (DeadlineBriefingOutputData.CalendarEntryData entry
@@ -43,7 +43,7 @@ public class DeadlineBriefingPresenter
             ).withReviewInformation(entry.requiresReview, entry.conflictingDates, entry.sourceIds, entry.sourceUrls));
         }
 
-        DeadlineBriefingState state =
+        final DeadlineBriefingState state =
                 new DeadlineBriefingState(
                         rows,
                         outputData.getStartDate(),
@@ -57,7 +57,7 @@ public class DeadlineBriefingPresenter
     @Override
     public void prepareFailView(String errorMessage) {
 
-        DeadlineBriefingState state =
+        final DeadlineBriefingState state =
                 new DeadlineBriefingState(
                         List.of(),
                         null,

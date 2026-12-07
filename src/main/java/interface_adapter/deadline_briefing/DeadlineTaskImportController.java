@@ -1,11 +1,11 @@
 
 package interface_adapter.deadline_briefing;
 
-import use_case.deadline_briefing.DeadlineTaskImportInputBoundary;
-import use_case.deadline_briefing.DeadlineTaskImportInputData;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
-import java.util.concurrent.Executor;
+import use_case.deadline_briefing.DeadlineTaskImportInputBoundary;
+import use_case.deadline_briefing.DeadlineTaskImportInputData;
 
 public final class DeadlineTaskImportController {
 
@@ -40,7 +40,7 @@ public final class DeadlineTaskImportController {
             return;
         }
 
-        DeadlineTaskImportInputData inputData =
+        final DeadlineTaskImportInputData inputData =
                 new DeadlineTaskImportInputData(
                         row.getTitle(),
                         row.getCourseCode(),
@@ -54,12 +54,14 @@ public final class DeadlineTaskImportController {
             worker.execute(() -> {
                 try {
                     interactor.execute(inputData);
-                } catch (RuntimeException e) {
+                }
+                catch (RuntimeException e) {
                     errorHandler.accept(
                             "Unable to import task.");
                 }
             });
-        } catch (RuntimeException e) {
+        }
+        catch (RuntimeException e) {
             errorHandler.accept(
                     "Unable to start task import.");
         }

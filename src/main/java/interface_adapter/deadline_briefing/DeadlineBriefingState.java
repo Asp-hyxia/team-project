@@ -32,7 +32,7 @@ public class DeadlineBriefingState {
                 boolean conflictingDates,
                 List<String> sourceIds,
                 List<URI> sourceUrls) {
-            Row row = new Row(
+            final Row row = new Row(
                     id, title, courseCode,
                     dueDate, dueAt, sourceUrl,
                     source, completed, taskId,

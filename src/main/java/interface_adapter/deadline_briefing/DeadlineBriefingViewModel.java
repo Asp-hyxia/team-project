@@ -13,14 +13,17 @@ public final class DeadlineBriefingViewModel {
             new DeadlineBriefingState(
                     List.of(), null, null, ""
             );
+
     public DeadlineBriefingState getState() {
         return state;
     }
+
     public void setState(DeadlineBriefingState next) {
-        DeadlineBriefingState previous = state;
+        final DeadlineBriefingState previous = state;
         state = next;
         changes.firePropertyChange("state", previous, next);
     }
+
     public void addListener(PropertyChangeListener listener) {
         changes.addPropertyChangeListener(listener);
     }

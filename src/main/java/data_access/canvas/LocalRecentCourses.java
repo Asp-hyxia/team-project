@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.prefs.Preferences;
+
 import use_case.browse_course.RecentCourses;
 
 /** Stores up to ten canonical course links. Credentials stay in the Canvas connection. */
@@ -22,25 +23,29 @@ public final class LocalRecentCourses implements RecentCourses {
     @Override
     public List<String> list() {
         try {
-            String value = settings().get(key, "");
+            final String value = settings().get(key, "");
             return value.isEmpty() ? List.of() : Arrays.asList(value.split("\\n"));
-        } catch (SecurityException exception) {
+        }
+        catch (SecurityException exception) {
             return List.of();
         }
     }
 
     @Override
     public void remember(URI course) {
-        List<String> links = new ArrayList<>(list());
-        String address = course.toASCIIString();
+        final List<String> links = new ArrayList<>(list());
+        final String address = course.toASCIIString();
         links.remove(address);
         links.add(0, address);
         try {
             settings().put(key, String.join("\n", links.subList(0, Math.min(LIMIT, links.size()))));
-        } catch (SecurityException | IllegalArgumentException exception) {
+        }
+        catch (SecurityException | IllegalArgumentException exception) {
             // Browsing works even if local preferences cannot be written.
         }
     }
 
-    private Preferences settings() { return Preferences.userNodeForPackage(LocalRecentCourses.class); }
+    private Preferences settings() {
+        return Preferences.userNodeForPackage(LocalRecentCourses.class);
+    }
 }

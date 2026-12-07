@@ -39,29 +39,29 @@ final class MarkdownTablePane extends JEditorPane {
 
     MarkdownTablePane(ConversationPane transcript, String html) {
         this.transcript = transcript;
-        var markup = Jsoup.parseBodyFragment(html);
+        final var markup = Jsoup.parseBodyFragment(html);
         markup.select("img").forEach(image -> image.replaceWith(new TextNode(image.attr("alt"))));
-        var safeMarkup = new Cleaner(TABLE_TAGS).clean(markup);
-        Element table = safeMarkup.expectFirst("table");
+        final var safeMarkup = new Cleaner(TABLE_TAGS).clean(markup);
+        final Element table = safeMarkup.expectFirst("table");
         table.attr("width", "100%").attr("border", "1").attr("cellspacing", "0").attr("cellpadding", "5");
-        var headings = table.select("th");
+        final var headings = table.select("th");
         if (headings.size() == 2) {
             headings.get(0).attr("width", "24%");
         }
 
         // Keep a plain version in the parent document in one Swing character element.
-        String text = table.select("tr").stream()
+        final String text = table.select("tr").stream()
                 .map(row -> row.children().stream().map(Element::text).collect(Collectors.joining("\t")))
                 .collect(Collectors.joining("\u2028"));
         transcriptText = text.isEmpty() ? "\ufffc" : text;
 
-        HTMLEditorKit editor = new HTMLEditorKit();
-        StyleSheet styles = new StyleSheet();
+        final HTMLEditorKit editor = new HTMLEditorKit();
+        final StyleSheet styles = new StyleSheet();
         styles.addStyleSheet(editor.getStyleSheet());
         styles.addRule("body { margin: 0; color: " + hex(transcript.getForeground()) + "; }");
-        Color background = transcript.getBackground();
-        Color textColor = transcript.getForeground();
-        Color header = new Color((7 * background.getRed() + textColor.getRed()) / 8,
+        final Color background = transcript.getBackground();
+        final Color textColor = transcript.getForeground();
+        final Color header = new Color((7 * background.getRed() + textColor.getRed()) / 8,
                 (7 * background.getGreen() + textColor.getGreen()) / 8,
                 (7 * background.getBlue() + textColor.getBlue()) / 8);
         styles.addRule("th { background-color: " + hex(header) + "; text-align: left; }");
@@ -101,13 +101,13 @@ final class MarkdownTablePane extends JEditorPane {
 
     @Override
     public Dimension getPreferredSize() {
-        Insets insets = transcript.getInsets();
-        int available = transcript.getWidth() - insets.left - insets.right;
-        int width = available > 0 ? available : DEFAULT_WIDTH;
+        final Insets insets = transcript.getInsets();
+        final int available = transcript.getWidth() - insets.left - insets.right;
+        final int width = available > 0 ? available : DEFAULT_WIDTH;
         if (measuredSize == null || measuredSize.width != width) {
-            View document = getUI().getRootView(this);
+            final View document = getUI().getRootView(this);
             document.setSize(width, Short.MAX_VALUE);
-            int height = (int) Math.ceil(document.getPreferredSpan(View.Y_AXIS));
+            final int height = (int) Math.ceil(document.getPreferredSpan(View.Y_AXIS));
             measuredSize = new Dimension(width, height);
         }
         return new Dimension(measuredSize);

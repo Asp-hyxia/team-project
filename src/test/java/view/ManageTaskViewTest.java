@@ -22,19 +22,19 @@ class ManageTaskViewTest {
     @Test
     void createCompleteReopenAndDeleteThroughSwing() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            ManageTaskViewModel model = new ManageTaskViewModel();
-            ManageTaskPresenter presenter = new ManageTaskPresenter(model);
-            ManageTaskController controller = new ManageTaskController(
+            final ManageTaskViewModel model = new ManageTaskViewModel();
+            final ManageTaskPresenter presenter = new ManageTaskPresenter(model);
+            final ManageTaskController controller = new ManageTaskController(
                     new ManageTaskInteractor(new InMemoryTaskRepository(), presenter),
                     Runnable::run, presenter::invalidInput, presenter::storageFailure);
-            ManageTaskView view = new ManageTaskView(controller, model);
+            final ManageTaskView view = new ManageTaskView(controller, model);
             controller.refresh();
 
-            JTextField title = find(view, JTextField.class);
+            final JTextField title = find(view, JTextField.class);
             title.setText("Complete CSC207 project");
             findButton(view, "Add task").doClick(0);
 
-            JTable table = find(view, JTable.class);
+            final JTable table = find(view, JTable.class);
             assertEquals(1, table.getRowCount());
             assertEquals("Complete CSC207 project", table.getValueAt(0, 2));
             table.setRowSelectionInterval(0, 0);
@@ -49,7 +49,7 @@ class ManageTaskViewTest {
     }
 
     private static JButton findButton(Component root, String label) {
-        JButton found = find(root, JButton.class, button -> label.equals(button.getText()));
+        final JButton found = find(root, JButton.class, button -> label.equals(button.getText()));
         assertNotNull(found, "Missing button: " + label);
         return found;
     }
@@ -65,8 +65,10 @@ class ManageTaskViewTest {
         }
         if (root instanceof Container) {
             for (Component child : ((Container) root).getComponents()) {
-                T found = find(child, type, matches);
-                if (found != null) { return found; }
+                final T found = find(child, type, matches);
+                if (found != null) {
+                    return found;
+                }
             }
         }
         return null;

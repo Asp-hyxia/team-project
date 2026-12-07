@@ -1,15 +1,5 @@
 package use_case.deadline_briefing;
 
-import entity.AcademicDeadline;
-import entity.Announcement;
-import entity.Course;
-import entity.Task;
-
-import use_case.academic_analysis.AcademicDueDate;
-import use_case.academic_analysis.CalendarGeneration;
-import use_case.announcements.AnnouncementGateway;
-import use_case.announcements.AnnouncementsException;
-
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -17,6 +7,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import entity.AcademicDeadline;
+import entity.Announcement;
+import entity.Course;
+import entity.Task;
+import use_case.academic_analysis.AcademicDueDate;
+import use_case.academic_analysis.CalendarGeneration;
+import use_case.announcements.AnnouncementGateway;
+import use_case.announcements.AnnouncementsException;
 
 public final class CalendarSourceCollector {
 
@@ -39,24 +38,24 @@ public final class CalendarSourceCollector {
             LocalDate endDate,
             ZoneId zone) {
 
-        Map<String, CalendarSourceGateway.SourceRecord> sources =
+        final Map<String, CalendarSourceGateway.SourceRecord> sources =
                 new LinkedHashMap<>();
 
-        List<String> warnings = new ArrayList<>();
+        final List<String> warnings = new ArrayList<>();
 
         for (Course course : courses) {
 
-            long courseId = course.getId();
+            final long courseId = course.getId();
 
             // 1. Canvas Assignments
             for (AcademicDeadline deadline :
                     assignments.getOrDefault(courseId, List.of())) {
 
-                AcademicDueDate due = AcademicDueDate.at(
+                final AcademicDueDate due = AcademicDueDate.at(
                         deadline.getDueAt().atOffset(ZoneOffset.UTC)
                 );
 
-                CalendarGeneration.Source source =
+                final CalendarGeneration.Source source =
                         new CalendarGeneration.Source(
                                 "canvas:assignment:" + deadline.getId(),
                                 CalendarGeneration.SourceKind.ASSIGNMENT,
@@ -74,7 +73,7 @@ public final class CalendarSourceCollector {
             // 2. Canvas Announcements
             if (announcementGateway != null) {
                 try {
-                    List<Announcement> announcements =
+                    final List<Announcement> announcements =
                             announcementGateway.listAnnouncements(
                                     courseId,
                                     startDate.minusDays(120),
@@ -83,7 +82,7 @@ public final class CalendarSourceCollector {
 
                     for (Announcement announcement : announcements) {
 
-                        CalendarGeneration.Source source =
+                        final CalendarGeneration.Source source =
                                 new CalendarGeneration.Source(
                                         "canvas:announcement:"
                                                 + courseId + ":"
@@ -103,13 +102,15 @@ public final class CalendarSourceCollector {
                                 ));
                     }
 
-                } catch (AnnouncementsException exception) {
+                }
+                catch (AnnouncementsException exception) {
                     warnings.add(
                             "Announcements unavailable: "
                                     + course.getCode()
                     );
                 }
-            } else {
+            }
+            else {
                 warnings.add(
                         "Announcement gateway unavailable: "
                                 + course.getCode()
@@ -123,7 +124,8 @@ public final class CalendarSourceCollector {
                             calendarSourceGateway.listSyllabusSources(courseId)) {
                         add(sources, record);
                     }
-                } catch (DeadlineReadException exception) {
+                }
+                catch (DeadlineReadException exception) {
                     warnings.add(
                             "Syllabus unavailable: "
                                     + course.getCode()
@@ -136,13 +138,15 @@ public final class CalendarSourceCollector {
                             calendarSourceGateway.listCanvasTodoSources(courseId)) {
                         add(sources, record);
                     }
-                } catch (DeadlineReadException exception) {
+                }
+                catch (DeadlineReadException exception) {
                     warnings.add(
                             "Canvas To Do unavailable: "
                                     + course.getCode()
                     );
                 }
-            } else {
+            }
+            else {
                 warnings.add(
                         "Syllabus and Canvas To Do unavailable: "
                                 + course.getCode()
@@ -153,15 +157,17 @@ public final class CalendarSourceCollector {
         // 5. UC1 tasks, including tasks imported from UC5
         for (Task task : tasks) {
 
-            AcademicDueDate due;
+            final AcademicDueDate due;
 
             if (task.getDueAt() != null) {
                 due = AcademicDueDate.at(
                         task.getDueAt().atOffset(ZoneOffset.UTC)
                 );
-            } else if (task.getDueDate() != null) {
+            }
+            else if (task.getDueDate() != null) {
                 due = AcademicDueDate.on(task.getDueDate());
-            } else {
+            }
+            else {
                 continue;
             }
 
@@ -170,10 +176,10 @@ public final class CalendarSourceCollector {
                 continue;
             }
 
-            Long courseId = findCourseId(
+            final Long courseId = findCourseId(
                     courses, task.getCourseCode());
 
-            CalendarGeneration.Source source =
+            final CalendarGeneration.Source source =
                     new CalendarGeneration.Source(
                             "personal:" + task.getId(),
                             CalendarGeneration.SourceKind.PERSONAL_TODO,
@@ -251,7 +257,7 @@ public final class CalendarSourceCollector {
 
         public List<CalendarGeneration.Source> getSources() {
 
-            List<CalendarGeneration.Source> sources =
+            final List<CalendarGeneration.Source> sources =
                     new ArrayList<>();
 
             for (CalendarSourceGateway.SourceRecord record : records) {

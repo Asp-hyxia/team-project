@@ -64,14 +64,15 @@ final class AnswerMarkdownRenderer extends AbstractVisitor {
     public void visit(Text text) {
         if (autoLink) {
             pane.appendWithLinks(text.getLiteral(), style);
-        } else {
+        }
+        else {
             pane.append(text.getLiteral(), style);
         }
     }
 
     @Override
     public void visit(Heading heading) {
-        SimpleAttributeSet headingStyle = new SimpleAttributeSet(style);
+        final SimpleAttributeSet headingStyle = new SimpleAttributeSet(style);
         StyleConstants.setBold(headingStyle, true);
         StyleConstants.setFontSize(headingStyle, pane.getFont().getSize() + (7 - heading.getLevel()) * 2);
         visitStyled(heading, headingStyle);
@@ -79,14 +80,14 @@ final class AnswerMarkdownRenderer extends AbstractVisitor {
 
     @Override
     public void visit(StrongEmphasis emphasis) {
-        SimpleAttributeSet bold = new SimpleAttributeSet(style);
+        final SimpleAttributeSet bold = new SimpleAttributeSet(style);
         StyleConstants.setBold(bold, true);
         visitStyled(emphasis, bold);
     }
 
     @Override
     public void visit(Emphasis emphasis) {
-        SimpleAttributeSet italic = new SimpleAttributeSet(style);
+        final SimpleAttributeSet italic = new SimpleAttributeSet(style);
         StyleConstants.setItalic(italic, true);
         visitStyled(emphasis, italic);
     }
@@ -100,7 +101,8 @@ final class AnswerMarkdownRenderer extends AbstractVisitor {
     public void visit(CustomBlock block) {
         if (block instanceof TableBlock) {
             pane.appendTable(TABLE_HTML.render(block));
-        } else {
+        }
+        else {
             visitChildren(block);
         }
     }
@@ -178,13 +180,13 @@ final class AnswerMarkdownRenderer extends AbstractVisitor {
     }
 
     private void visitList(Node list, Integer number) {
-        String indent = "  ".repeat(listDepth);
+        final String indent = "  ".repeat(listDepth);
         listDepth++;
         for (Node item = list.getFirstChild(); item != null; item = item.getNext()) {
             if (item != list.getFirstChild()) {
                 pane.append("\n");
             }
-            String marker = number == null ? "• " : number++ + ". ";
+            final String marker = number == null ? "• " : number++ + ". ";
             pane.append(indent + marker, style);
             visitBlocks(item, "\n", "");
         }
@@ -192,29 +194,29 @@ final class AnswerMarkdownRenderer extends AbstractVisitor {
     }
 
     private void visitStyled(Node node, AttributeSet newStyle) {
-        AttributeSet previous = style;
+        final AttributeSet previous = style;
         style = newStyle;
         visitChildren(node);
         style = previous;
     }
 
     private void visitLabel(Node node, AttributeSet labelStyle) {
-        boolean previous = autoLink;
+        final boolean previous = autoLink;
         autoLink = false;
         visitStyled(node, labelStyle);
         autoLink = previous;
     }
 
     private void appendCodeBlock(String text) {
-        String code = text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;
+        final String code = text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;
         pane.append(code, codeStyle());
     }
 
     private AttributeSet codeStyle() {
-        SimpleAttributeSet codeStyle = new SimpleAttributeSet(style);
+        final SimpleAttributeSet codeStyle = new SimpleAttributeSet(style);
         StyleConstants.setFontFamily(codeStyle, Font.MONOSPACED);
-        Color background = pane.getBackground();
-        Color foreground = pane.getForeground();
+        final Color background = pane.getBackground();
+        final Color foreground = pane.getForeground();
         StyleConstants.setBackground(codeStyle, new Color(
                 (background.getRed() * 15 + foreground.getRed()) / 16,
                 (background.getGreen() * 15 + foreground.getGreen()) / 16,

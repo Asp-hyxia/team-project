@@ -1,19 +1,19 @@
 
 package use_case.deadline_briefing;
 
-import entity.Task;
-import org.junit.jupiter.api.Test;
-
-import use_case.manage_task.TaskImportRequest;
-import use_case.manage_task.TaskImportResult;
-import use_case.manage_task.ManageTaskOutputBoundary;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import entity.Task;
+import use_case.manage_task.ManageTaskOutputBoundary;
+import use_case.manage_task.TaskImportRequest;
+import use_case.manage_task.TaskImportResult;
 
 class DeadlineTaskImportInteractorTest {
 
@@ -95,10 +95,10 @@ class DeadlineTaskImportInteractorTest {
     @Test
     void testSuccessfulImport() {
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff();
-        TestPresenter presenter = new TestPresenter();
+        final FakeTaskHandoff handoff = new FakeTaskHandoff();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );
@@ -115,17 +115,17 @@ class DeadlineTaskImportInteractorTest {
     @Test
     void testImportRequestContainsCorrectData() {
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff();
-        TestPresenter presenter = new TestPresenter();
+        final FakeTaskHandoff handoff = new FakeTaskHandoff();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );
 
         interactor.execute(validInput());
 
-        TaskImportRequest request =
+        final TaskImportRequest request =
                 handoff.receivedRequest;
 
         assertNotNull(request);
@@ -151,14 +151,14 @@ class DeadlineTaskImportInteractorTest {
     @Test
     void testAlreadyExistingTask() {
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff();
+        final FakeTaskHandoff handoff = new FakeTaskHandoff();
 
         handoff.result =
                 TaskImportResult.alreadyExists("existing-task");
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );
@@ -179,15 +179,15 @@ class DeadlineTaskImportInteractorTest {
     @Test
     void testImportFailure() {
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff();
+        final FakeTaskHandoff handoff = new FakeTaskHandoff();
 
         handoff.result = TaskImportResult.failed(
                 ManageTaskOutputBoundary.Failure.STORAGE_ERROR
         );
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );
@@ -208,7 +208,7 @@ class DeadlineTaskImportInteractorTest {
     @Test
     void testUnexpectedImportException() {
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff() {
+        final FakeTaskHandoff handoff = new FakeTaskHandoff() {
 
             @Override
             public TaskImportResult importTask(
@@ -220,9 +220,9 @@ class DeadlineTaskImportInteractorTest {
             }
         };
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );
@@ -242,13 +242,13 @@ class DeadlineTaskImportInteractorTest {
     @Test
     void testDateOnlyImport() {
 
-        LocalDate dueDate =
+        final LocalDate dueDate =
                 LocalDate.of(2026, 12, 10);
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff();
-        TestPresenter presenter = new TestPresenter();
+        final FakeTaskHandoff handoff = new FakeTaskHandoff();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );
@@ -352,10 +352,10 @@ class DeadlineTaskImportInteractorTest {
             DeadlineTaskImportInputData input,
             String expectedError) {
 
-        FakeTaskHandoff handoff = new FakeTaskHandoff();
-        TestPresenter presenter = new TestPresenter();
+        final FakeTaskHandoff handoff = new FakeTaskHandoff();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineTaskImportInteractor interactor =
+        final DeadlineTaskImportInteractor interactor =
                 new DeadlineTaskImportInteractor(
                         handoff, presenter
                 );

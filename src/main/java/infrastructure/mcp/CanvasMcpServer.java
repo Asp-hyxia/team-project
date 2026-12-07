@@ -1,17 +1,5 @@
 package infrastructure.mcp;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpExchange;
-import com.sun.net.httpserver.HttpServer;
-import entity.CourseResource;
-import use_case.ask_page.PageGateway;
-import use_case.ask_page.PageContent;
-import use_case.ask_page.AskPageException;
-import use_case.find_resources.*;
-import use_case.question_answering.CourseContentGateway;
-import use_case.browse_course.CanvasContentGateway;
-import use_case.question_answering.CourseQuestionException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -22,6 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import entity.CourseResource;
+import use_case.ask_page.AskPageException;
+import use_case.ask_page.PageContent;
+import use_case.ask_page.PageGateway;
+import use_case.browse_course.CanvasContentGateway;
+import use_case.find_resources.*;
+import use_case.question_answering.CourseContentGateway;
+import use_case.question_answering.CourseQuestionException;
 
 /** Small stateless, loopback-only Streamable HTTP MCP server for UC2. */
 public final class CanvasMcpServer implements AutoCloseable {
@@ -46,36 +47,46 @@ public final class CanvasMcpServer implements AutoCloseable {
                            String bearer) throws IOException {
         this.pages = pages;
         this.content = content;
-        if (bearer == null || bearer.isBlank()) { throw new IllegalArgumentException("MCP credential required."); }
+        if (bearer == null || bearer.isBlank()) {
+            throw new IllegalArgumentException("MCP credential required.");
+        }
         this.resources = resources; this.bearer = bearer;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/mcp", this::handle);
         server.setExecutor(workers);
         server.start();
     }
+
     public URI getEndpoint() { return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/mcp"); }
+
     private void handle(HttpExchange exchange) throws IOException {
         try {
-            String auth = exchange.getRequestHeaders().getFirst("Authorization");
+            final String auth = exchange.getRequestHeaders().getFirst("Authorization");
             if (auth == null || !MessageDigest.isEqual(auth.getBytes(StandardCharsets.UTF_8),
                     ("Bearer " + bearer).getBytes(StandardCharsets.UTF_8))) { send(exchange, 401, Map.of()); return; }
             if (exchange.getRequestHeaders().containsKey("Origin")) { send(exchange, 403, Map.of()); return; }
             if (!"/mcp".equals(exchange.getRequestURI().getPath())) { send(exchange, 404, Map.of()); return; }
             if (!"POST".equals(exchange.getRequestMethod())) { send(exchange, 405, Map.of()); return; }
-            byte[] bytes = exchange.getRequestBody().readNBytes(65_537);
+            final byte[] bytes = exchange.getRequestBody().readNBytes(65_537);
             if (bytes.length > 65_536) { send(exchange, 413, Map.of()); return; }
-            JsonNode request;
-            try { request = json.readTree(bytes); }
+            final JsonNode request;
+            try {
+                request = json.readTree(bytes);
+            }
             catch (IOException exception) { send(exchange, 200, error(null, -32700, "Invalid JSON.")); return; }
             if (request == null || !request.isObject() || !"2.0".equals(request.path("jsonrpc").asText())
                     || !request.path("method").isTextual()) {
                 send(exchange, 200, error(null, -32600, "Invalid request.")); return;
             }
-            Object id = request.has("id") ? json.convertValue(request.get("id"), Object.class) : null;
-            String method = request.path("method").asText();
+            final Object id = request.has("id") ? json.convertValue(request.get("id"), Object.class) : null;
+            final String method = request.path("method").asText();
             if (!request.has("id")) {
-                if ("notifications/initialized".equals(method)) { exchange.sendResponseHeaders(202, -1); }
-                else { exchange.sendResponseHeaders(400, -1); }
+                if ("notifications/initialized".equals(method)) {
+                    exchange.sendResponseHeaders(202, -1);
+                }
+                else {
+                    exchange.sendResponseHeaders(400, -1);
+                }
                 return;
             }
             Object result;
@@ -86,7 +97,9 @@ public final class CanvasMcpServer implements AutoCloseable {
                 case "ping": result = Map.of(); break;
                 case "tools/list": result = Map.of("tools", availableTools()); break;
                 case "tools/call":
-                    try { result = toolResult(call(request.path("params"))); }
+                    try {
+                        result = toolResult(call(request.path("params")));
+                    }
                     catch (DiscoveryException exception) {
                         result = Map.of("isError", true, "content", List.of(Map.of("type", "text",
                                 "text", exception.getCode().name())));
@@ -94,22 +107,29 @@ public final class CanvasMcpServer implements AutoCloseable {
                     break;
                 default: send(exchange, 200, error(id, -32601, "Method unavailable.")); return;
             }
-            Map<String, Object> envelope = new java.util.HashMap<>();
+            final Map<String, Object> envelope = new java.util.HashMap<>();
             envelope.put("jsonrpc", "2.0"); envelope.put("id", id); envelope.put("result", result);
             send(exchange, 200, envelope);
         }
-        catch (RuntimeException exception) { send(exchange, 500, Map.of("error", "MCP request failed.")); }
-        finally { exchange.close(); }
+        catch (RuntimeException exception) {
+            send(exchange, 500, Map.of("error", "MCP request failed."));
+        }
+        finally {
+            exchange.close();
+        }
     }
+
     private Map<String, Object> call(JsonNode params) throws DiscoveryException {
-        String name = params.path("name").asText();
-        JsonNode args = params.path("arguments");
-        if (!args.isObject()) { throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT); }
+        final String name = params.path("name").asText();
+        final JsonNode args = params.path("arguments");
+        if (!args.isObject()) {
+            throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
+        }
         if (content != null && ("list_content".equals(name) || "read_content".equals(name))) {
             return callContent(name, args);
         }
         if ("list_courses".equals(name) && args.size() == 0) {
-            List<Map<String, Object>> items = new ArrayList<>();
+            final List<Map<String, Object>> items = new ArrayList<>();
             for (entity.Course course : resources.listCourses()) {
                 items.add(Map.of("id", course.getId(), "name", course.getName(), "code", course.getCode()));
             }
@@ -117,12 +137,12 @@ public final class CanvasMcpServer implements AutoCloseable {
         }
         if ("list_resources".equals(name) && args.size() == 1 && args.path("course_id").isIntegralNumber()
                 && args.path("course_id").canConvertToLong() && args.path("course_id").asLong() > 0) {
-            long courseId = args.path("course_id").asLong();
+            final long courseId = args.path("course_id").asLong();
             if (resources.listCourses().stream().noneMatch(c -> c.getId() == courseId)) {
                 throw new DiscoveryException(DiscoveryException.Code.PERMISSION_DENIED);
             }
-            ResourceListing listing = resources.listResources(courseId);
-            List<Map<String, Object>> items = new ArrayList<>();
+            final ResourceListing listing = resources.listResources(courseId);
+            final List<Map<String, Object>> items = new ArrayList<>();
             for (CourseResource resource : listing.getResources()) {
                 items.add(Map.of("id", resource.getId(), "course_id", resource.getCourseId(), "title", resource.getTitle(),
                         "type", resource.getType().name(), "source_url", resource.getSourceUrl().toString()));
@@ -136,12 +156,12 @@ public final class CanvasMcpServer implements AutoCloseable {
                 throw new DiscoveryException(DiscoveryException.Code.PERMISSION_DENIED);
             }
             try {
-                PageContent page = pages.readPage(args.path("course_id").asLong(), args.path("page_slug").asText());
+                final PageContent page = pages.readPage(args.path("course_id").asLong(), args.path("page_slug").asText());
                 return Map.of("course_id", page.courseId, "page_slug", page.slug, "title", page.title,
                         "text", page.text, "source_url", page.source.toString());
             }
             catch (AskPageException exception) {
-                DiscoveryException.Code code;
+                final DiscoveryException.Code code;
                 switch (exception.getCode()) {
                     case PERMISSION_DENIED: code = DiscoveryException.Code.PERMISSION_DENIED; break;
                     case INVALID_INPUT: code = DiscoveryException.Code.INVALID_INPUT; break;
@@ -155,12 +175,12 @@ public final class CanvasMcpServer implements AutoCloseable {
     }
 
     private Map<String, Object> callContent(String name, JsonNode arguments) throws DiscoveryException {
-        boolean read = "read_content".equals(name);
-        JsonNode course = arguments.path("course_id");
-        JsonNode id = arguments.path("content_id");
-        JsonNode parent = arguments.path("parent_id");
-        JsonNode cursor = arguments.path("cursor");
-        int expected = read ? 2 : 1 + (parent.isMissingNode() ? 0 : 1) + (cursor.isMissingNode() ? 0 : 1);
+        final boolean read = "read_content".equals(name);
+        final JsonNode course = arguments.path("course_id");
+        final JsonNode id = arguments.path("content_id");
+        final JsonNode parent = arguments.path("parent_id");
+        final JsonNode cursor = arguments.path("cursor");
+        final int expected = read ? 2 : 1 + (parent.isMissingNode() ? 0 : 1) + (cursor.isMissingNode() ? 0 : 1);
         if (arguments.size() != expected || !course.isIntegralNumber() || !course.canConvertToLong()
                 || course.asLong() <= 0 || (read && !id.isTextual())) {
             throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
@@ -168,29 +188,34 @@ public final class CanvasMcpServer implements AutoCloseable {
         try {
             if (read) {
                 if (id.asText().startsWith("file/")) {
-                    var pdf = content.readPdf(course.asLong(), id.asText());
+                    final var pdf = content.readPdf(course.asLong(), id.asText());
                     return Map.of("resource", contentResource(pdf.resource), "text", pdf.text,
                             "media_type", "application/pdf", "data", java.util.Base64.getEncoder().encodeToString(pdf.bytes()));
                 }
-                CourseContentGateway.Page page = content.readContent(course.asLong(), id.asText());
+                final CourseContentGateway.Page page = content.readContent(course.asLong(), id.asText());
                 return Map.of("resource", contentResource(page.resource), "text", page.text);
             }
             if ((!parent.isMissingNode() && !parent.isTextual())
                     || (!cursor.isMissingNode() && (!cursor.isTextual() || !cursor.asText().matches("[0-9]{1,8}")))) {
                 throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
             }
-            int offset = cursor.isMissingNode() ? 0 : Integer.parseInt(cursor.asText());
-            ResourceListing listing = content.listContent(course.asLong(), parent.asText(null));
-            List<CourseResource> resources = listing.getResources();
-            if (offset > resources.size()) { throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT); }
-            List<Map<String, Object>> items = new ArrayList<>();
-            int end = Math.min(offset + 100, resources.size());
-            for (CourseResource resource : resources.subList(offset, end)) { items.add(contentResource(resource)); }
+            final int offset = cursor.isMissingNode() ? 0 : Integer.parseInt(cursor.asText());
+            final ResourceListing listing = content.listContent(course.asLong(), parent.asText(null));
+            final List<CourseResource> resources = listing.getResources();
+            if (offset > resources.size()) {
+                throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
+            }
+            final List<Map<String, Object>> items = new ArrayList<>();
+            final int end = Math.min(offset + 100, resources.size());
+            for (CourseResource resource : resources.subList(offset, end)) {
+                items.add(contentResource(resource));
+            }
             if (end < resources.size()) {
                 return Map.of("items", items, "warnings", listing.getWarnings(), "next_cursor", Integer.toString(end));
             }
             return Map.of("items", items, "warnings", listing.getWarnings());
-        } catch (CourseQuestionException failure) {
+        }
+        catch (CourseQuestionException failure) {
             switch (failure.getCode()) {
                 case INVALID_INPUT: throw new DiscoveryException(DiscoveryException.Code.INVALID_INPUT);
                 case PERMISSION_DENIED: throw new DiscoveryException(DiscoveryException.Code.PERMISSION_DENIED);
@@ -207,9 +232,9 @@ public final class CanvasMcpServer implements AutoCloseable {
     }
 
     private List<Map<String, Object>> availableTools() {
-        List<Map<String, Object>> definitions = new ArrayList<>(toolDefinitions());
+        final List<Map<String, Object>> definitions = new ArrayList<>(toolDefinitions());
         if (content != null) {
-            Map<String, Object> courseId = Map.of("type", "integer", "minimum", 1);
+            final Map<String, Object> courseId = Map.of("type", "integer", "minimum", 1);
             definitions.add(Map.of("name", "list_content", "description", "List authorized course content metadata.",
                     "inputSchema", Map.of("type", "object", "properties", Map.of("course_id", courseId,
                             "parent_id", Map.of("type", "string"), "cursor", Map.of("type", "string")),
@@ -228,11 +253,13 @@ public final class CanvasMcpServer implements AutoCloseable {
         }
         return definitions;
     }
+
     private Map<String, Object> toolResult(Map<String, Object> data) throws IOException {
         // Text JSON supports protocol 2025-03-26 clients; structuredContent also supports newer hosts.
         return Map.of("isError", false, "structuredContent", data,
                 "content", List.of(Map.of("type", "text", "text", json.writeValueAsString(data))));
     }
+
     public static List<Map<String, Object>> toolDefinitions() {
         return List.of(
                 Map.of("name", "list_courses", "description", "List current active favorite/default Canvas courses.",
@@ -241,16 +268,19 @@ public final class CanvasMcpServer implements AutoCloseable {
                         "inputSchema", Map.of("type", "object", "properties", Map.of("course_id", Map.of("type", "integer", "minimum", 1)),
                                 "required", List.of("course_id"), "additionalProperties", false)));
     }
+
     private static Map<String, Object> error(Object id, int code, String message) {
-        Map<String, Object> result = new java.util.HashMap<>();
+        final Map<String, Object> result = new java.util.HashMap<>();
         result.put("jsonrpc", "2.0"); result.put("id", id);
         result.put("error", Map.of("code", code, "message", message)); return result;
     }
+
     private void send(HttpExchange exchange, int status, Object data) throws IOException {
-        byte[] bytes = json.writeValueAsBytes(data);
+        final byte[] bytes = json.writeValueAsBytes(data);
         exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
         exchange.sendResponseHeaders(status, bytes.length);
         exchange.getResponseBody().write(bytes);
     }
+
     @Override public void close() { server.stop(0); workers.shutdownNow(); }
 }

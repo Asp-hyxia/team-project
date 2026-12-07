@@ -1,11 +1,7 @@
 package view;
 
-import data_access.local.LocalSavedResourceGateway;
-import interface_adapter.saved_resources.SavedReferenceHandoff;
-import interface_adapter.saved_resources.SavedResourceViewData;
-import interface_adapter.saved_resources.SavedResourcesController;
-import interface_adapter.saved_resources.SavedResourcesPresenter;
-import interface_adapter.saved_resources.SavedResourcesViewModel;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.awt.Component;
 import java.awt.Container;
 import java.net.URI;
@@ -16,17 +12,24 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import data_access.local.LocalSavedResourceGateway;
+import interface_adapter.saved_resources.SavedReferenceHandoff;
+import interface_adapter.saved_resources.SavedResourceViewData;
+import interface_adapter.saved_resources.SavedResourcesController;
+import interface_adapter.saved_resources.SavedResourcesPresenter;
+import interface_adapter.saved_resources.SavedResourcesViewModel;
 import use_case.saved_resources.RemoveSavedResourceInteractor;
 import use_case.saved_resources.UpdateSavedNoteInteractor;
 import use_case.saved_resources.ViewSavedResourcesInteractor;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class SavedResourcesViewTest {
     private static final SavedResourceViewData PAGE = new SavedResourceViewData("1", "Assignment",
@@ -39,15 +42,15 @@ class SavedResourcesViewTest {
 
     @Test
     void sendsCheckedItemsAndKeepsThemSelectedWhenUsed() throws Exception {
-        List<List<SavedResourceViewData>> sent = new ArrayList<>();
-        var model = new SavedResourcesViewModel();
-        var view = edt(() -> new SavedResourcesView(controller(model), model, selected -> {
+        final List<List<SavedResourceViewData>> sent = new ArrayList<>();
+        final var model = new SavedResourcesViewModel();
+        final var view = edt(() -> new SavedResourcesView(controller(model), model, selected -> {
             sent.add(selected);
             return new SavedReferenceHandoff.Outcome(true, "Saved references selected in Course questions.");
         }));
         edt(() -> {
             model.setState(new SavedResourcesViewModel.State(List.of(PAGE, PDF), true, ""));
-            JButton use = button(view, "Use as references");
+            final JButton use = button(view, "Use as references");
             assertFalse(use.isEnabled());
 
             checkbox(view, "Select Assignment").setSelected(true);
@@ -56,7 +59,7 @@ class SavedResourcesViewTest {
             use.doClick(0);
 
             assertEquals(1, sent.size());
-            var items = sent.get(0);
+            final var items = sent.get(0);
             assertEquals(List.of("Assignment", "Study guide"), map(items, SavedResourceViewData::getTitle));
             assertEquals(List.of(PAGE.getSourceUrl(), PDF.getSourceUrl()),
                     map(items, SavedResourceViewData::getSourceUrl));
@@ -74,8 +77,8 @@ class SavedResourcesViewTest {
 
     @Test
     void keepsTheSelectionWhenNothingIsUsedAndAcrossSearches() throws Exception {
-        var model = new SavedResourcesViewModel();
-        var view = edt(() -> new SavedResourcesView(controller(model), model, selected ->
+        final var model = new SavedResourcesViewModel();
+        final var view = edt(() -> new SavedResourcesView(controller(model), model, selected ->
                 new SavedReferenceHandoff.Outcome(false, "Open a course in Browse course first.")));
         edt(() -> {
             model.setState(new SavedResourcesViewModel.State(List.of(PAGE, PDF), true, ""));
@@ -96,8 +99,8 @@ class SavedResourcesViewTest {
     }
 
     private SavedResourcesController controller(SavedResourcesViewModel model) {
-        var gateway = new LocalSavedResourceGateway(temporary.resolve("saved.json"));
-        var presenter = new SavedResourcesPresenter(model);
+        final var gateway = new LocalSavedResourceGateway(temporary.resolve("saved.json"));
+        final var presenter = new SavedResourcesPresenter(model);
         return new SavedResourcesController(new ViewSavedResourcesInteractor(gateway, presenter),
                 new RemoveSavedResourceInteractor(gateway, presenter),
                 new UpdateSavedNoteInteractor(gateway, presenter),
@@ -109,7 +112,7 @@ class SavedResourcesViewTest {
     }
 
     private static <T> T edt(Callable<T> action) throws Exception {
-        var task = new FutureTask<>(action);
+        final var task = new FutureTask<>(action);
         SwingUtilities.invokeAndWait(task);
         return task.get();
     }
@@ -127,11 +130,15 @@ class SavedResourcesViewTest {
     }
 
     private static <T extends Component> T find(Component root, Class<T> type, Predicate<T> match) {
-        if (type.isInstance(root) && match.test(type.cast(root))) { return type.cast(root); }
+        if (type.isInstance(root) && match.test(type.cast(root))) {
+            return type.cast(root);
+        }
         if (root instanceof Container) {
             for (Component child : ((Container) root).getComponents()) {
-                T found = find(child, type, match);
-                if (found != null) { return found; }
+                final T found = find(child, type, match);
+                if (found != null) {
+                    return found;
+                }
             }
         }
         return null;

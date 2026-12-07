@@ -6,6 +6,7 @@ import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+
 import javax.swing.JOptionPane;
 
 /** Opens web links in the system browser and reports failures without throwing. */
@@ -28,7 +29,7 @@ public final class LinkOpener {
         if (link == null) {
             return fail(parent, "This item does not have a link.");
         }
-        String scheme = link.getScheme();
+        final String scheme = link.getScheme();
         if (link.getHost() == null
                 || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
             return fail(parent, "This link is not a valid web address.");

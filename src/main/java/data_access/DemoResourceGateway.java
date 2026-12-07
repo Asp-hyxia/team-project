@@ -1,16 +1,21 @@
 package data_access;
 
-import entity.Course;
-import entity.CourseResource;
-import use_case.find_resources.*;
 import java.net.URI;
 import java.util.List;
 
+import entity.Course;
+import entity.CourseResource;
+import use_case.find_resources.*;
+
 /** Synthetic fixtures only; never mistaken for freshly fetched course information. */
 public final class DemoResourceGateway implements ResourceGateway {
-    @Override public List<Course> listCourses() { return List.of(new Course(1, "DEMO — Software Design", "DEMO207")); }
+    @Override public List<Course> listCourses() {
+        return List.of(new Course(1, "DEMO — Software Design", "DEMO207"));
+    }
     @Override public ResourceListing listResources(long courseId) throws DiscoveryException {
-        if (courseId != 1) { throw new DiscoveryException(DiscoveryException.Code.PERMISSION_DENIED); }
+        if (courseId != 1) {
+            throw new DiscoveryException(DiscoveryException.Code.PERMISSION_DENIED);
+        }
         return new ResourceListing(List.of(
                 new CourseResource("project-timeline", 1, "Project Timeline (demo)", CourseResource.Type.PAGE,
                         URI.create("https://canvas.example.edu/courses/1/pages/project-timeline")),

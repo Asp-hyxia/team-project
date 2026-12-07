@@ -1,7 +1,8 @@
 package use_case.deadline_briefing;
 
-import entity.AcademicDeadline;
 import java.util.List;
+
+import entity.AcademicDeadline;
 
 public interface DeadlineGateway {
     /** Lists published assignments with a due date for the connected student, earliest first. */

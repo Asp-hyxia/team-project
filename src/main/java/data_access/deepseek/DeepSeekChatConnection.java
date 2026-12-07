@@ -1,11 +1,12 @@
 package data_access.deepseek;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.time.Duration;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /** Shared DeepSeek Chat Completions request settings for text and structured output. */
 final class DeepSeekChatConnection {
@@ -32,7 +33,7 @@ final class DeepSeekChatConnection {
     }
 
     ObjectNode body(ObjectMapper json, boolean stream) {
-        ObjectNode body = json.createObjectNode();
+        final ObjectNode body = json.createObjectNode();
         body.put("model", model);
         body.put("stream", stream);
         body.putObject("thinking").put("type", "disabled");
@@ -40,7 +41,7 @@ final class DeepSeekChatConnection {
     }
 
     HttpRequest request(ObjectNode body) {
-        String accept = body.path("stream").asBoolean() ? "text/event-stream" : "application/json";
+        final String accept = body.path("stream").asBoolean() ? "text/event-stream" : "application/json";
         return HttpRequest.newBuilder(endpoint)
                 .timeout(REQUEST_TIMEOUT)
                 .header("Authorization", "Bearer " + apiKey)

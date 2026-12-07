@@ -1,29 +1,28 @@
 
 package view;
 
-import interface_adapter.deadline_briefing.DeadlineBriefingState.Row;
-import interface_adapter.deadline_briefing.DeadlineBriefingController;
-import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
-import interface_adapter.deadline_briefing.DeadlineBriefingState;
-import interface_adapter.deadline_briefing.DeadlineTaskImportController;
-
-import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
-import javax.swing.table.DefaultTableCellRenderer;
-
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
-import java.awt.Color;
-import java.awt.Desktop;
-import java.awt.Component;
-
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+
+import javax.swing.*;
+import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.DefaultTableModel;
+
+import interface_adapter.deadline_briefing.DeadlineBriefingController;
+import interface_adapter.deadline_briefing.DeadlineBriefingState.Row;
+import interface_adapter.deadline_briefing.DeadlineBriefingState;
+import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
+import interface_adapter.deadline_briefing.DeadlineTaskImportController;
 
 public final class DeadlineBriefingView extends JPanel {
 
@@ -113,15 +112,15 @@ public final class DeadlineBriefingView extends JPanel {
         ));
 
         // Heading
-        JPanel heading = new JPanel(new BorderLayout());
+        final JPanel heading = new JPanel(new BorderLayout());
 
-        JLabel title = new JLabel("Upcoming Deadlines");
+        final JLabel title = new JLabel("Upcoming Deadlines");
         title.setFont(title.getFont().deriveFont(20f));
 
         heading.add(title, BorderLayout.NORTH);
 
         // Date selection
-        JPanel controls = new JPanel(
+        final JPanel controls = new JPanel(
                 new FlowLayout(FlowLayout.LEFT)
         );
 
@@ -141,10 +140,10 @@ public final class DeadlineBriefingView extends JPanel {
         add(heading, BorderLayout.NORTH);
 
         // Calendar
-        JPanel calendarPanel =
+        final JPanel calendarPanel =
                 new JPanel(new BorderLayout(4, 4));
 
-        JPanel navigation =
+        final JPanel navigation =
                 new JPanel(new BorderLayout());
 
         navigation.add(previousMonth, BorderLayout.WEST);
@@ -168,7 +167,7 @@ public final class DeadlineBriefingView extends JPanel {
                             boolean selected, boolean focused,
                             int row, int column) {
 
-                        JLabel label = (JLabel)
+                        final JLabel label = (JLabel)
                                 super.getTableCellRendererComponent(
                                         t, value, selected,
                                         focused, row, column
@@ -180,9 +179,9 @@ public final class DeadlineBriefingView extends JPanel {
                 }
         );
 
-        JScrollPane results = new JScrollPane(table);
+        final JScrollPane results = new JScrollPane(table);
 
-        JSplitPane splitPane = new JSplitPane(
+        final JSplitPane splitPane = new JSplitPane(
                 JSplitPane.VERTICAL_SPLIT,
                 calendarPanel,
                 results
@@ -194,9 +193,9 @@ public final class DeadlineBriefingView extends JPanel {
         add(splitPane, BorderLayout.CENTER);
 
         // Footer
-        JPanel footer = new JPanel(new BorderLayout());
+        final JPanel footer = new JPanel(new BorderLayout());
 
-        JPanel actions = new JPanel(
+        final JPanel actions = new JPanel(
                 new FlowLayout(FlowLayout.RIGHT)
         );
 
@@ -230,7 +229,7 @@ public final class DeadlineBriefingView extends JPanel {
         search.addActionListener(event -> submit());
 
         generateAi.addActionListener(event -> {
-            int choice = JOptionPane.showConfirmDialog(
+            final int choice = JOptionPane.showConfirmDialog(
                     this,
                     "Generate a calendar using DeepSeek?\n"
                             + "Course materials, announcements and dated "
@@ -301,7 +300,7 @@ public final class DeadlineBriefingView extends JPanel {
 
         calendar.removeAll();
 
-        String[] weekdays = {
+        final String[] weekdays = {
                 "Mon", "Tue", "Wed", "Thu",
                 "Fri", "Sat", "Sun"
         };
@@ -312,21 +311,21 @@ public final class DeadlineBriefingView extends JPanel {
             );
         }
 
-        LocalDate firstDay = displayedMonth.atDay(1);
+        final LocalDate firstDay = displayedMonth.atDay(1);
 
-        int offset = firstDay.getDayOfWeek().getValue() - 1;
+        final int offset = firstDay.getDayOfWeek().getValue() - 1;
 
         for (int i = 0; i < offset; i++) {
             calendar.add(new JLabel(""));
         }
 
-        int daysInMonth = displayedMonth.lengthOfMonth();
+        final int daysInMonth = displayedMonth.lengthOfMonth();
 
         for (int day = 1; day <= daysInMonth; day++) {
 
-            LocalDate date = displayedMonth.atDay(day);
+            final LocalDate date = displayedMonth.atDay(day);
 
-            long count = countEntries(date);
+            final long count = countEntries(date);
 
             String label = String.valueOf(day);
 
@@ -336,7 +335,7 @@ public final class DeadlineBriefingView extends JPanel {
                         + " item(s)</center></html>";
             }
 
-            JButton dayButton = new JButton(label);
+            final JButton dayButton = new JButton(label);
 
             if (date.equals(selectedStart)
                     || date.equals(selectedEnd)) {
@@ -344,7 +343,8 @@ public final class DeadlineBriefingView extends JPanel {
                 dayButton.setBackground(new Color(37, 99, 235));
                 dayButton.setForeground(Color.WHITE);
 
-            } else if (isInSelectedRange(date)) {
+            }
+            else if (isInSelectedRange(date)) {
 
                 dayButton.setBackground(new Color(219, 234, 254));
                 dayButton.setForeground(Color.BLACK);
@@ -365,7 +365,7 @@ public final class DeadlineBriefingView extends JPanel {
             calendar.add(dayButton);
         }
 
-        int remaining =
+        final int remaining =
                 (7 - (offset + daysInMonth) % 7) % 7;
 
         for (int i = 0; i < remaining; i++) {
@@ -387,12 +387,14 @@ public final class DeadlineBriefingView extends JPanel {
             selectedStart = date;
             selectedEnd = null;
 
-        } else if (date.isBefore(selectedStart)) {
+        }
+        else if (date.isBefore(selectedStart)) {
 
             selectedEnd = selectedStart;
             selectedStart = date;
 
-        } else {
+        }
+        else {
 
             selectedEnd = date;
         }
@@ -401,7 +403,8 @@ public final class DeadlineBriefingView extends JPanel {
 
         if (selectedEnd == null) {
             status.setText("Select an end date.");
-        } else {
+        }
+        else {
             status.setText("Date range selected.");
         }
 
@@ -451,7 +454,8 @@ public final class DeadlineBriefingView extends JPanel {
 
         if (useAi) {
             renderCalendar();
-        } else {
+        }
+        else {
             clearResults();
         }
 
@@ -466,7 +470,8 @@ public final class DeadlineBriefingView extends JPanel {
         if (useAi) {
             controller.generateWithAi(
                     selectedStart, selectedEnd);
-        } else {
+        }
+        else {
             controller.execute(
                     selectedStart, selectedEnd);
         }
@@ -482,11 +487,11 @@ public final class DeadlineBriefingView extends JPanel {
 
         for (Row entry : entries) {
 
-            String course = entry.getCourseCode() == null
+            final String course = entry.getCourseCode() == null
                     ? "Personal"
                     : entry.getCourseCode();
 
-            String source;
+            final String source;
 
             switch (entry.getSource()) {
                 case "CANVAS_ASSIGNMENT":
@@ -502,18 +507,18 @@ public final class DeadlineBriefingView extends JPanel {
                     source = "To Do";
             }
 
-            String reviewStatus =
+            final String reviewStatus =
                     entry.hasConflictingDates()
                             ? "Conflict"
                             : entry.isRequiresReview()
                             ? "Review"
                             : "";
 
-            String taskStatus = entry.isCompleted()
+            final String taskStatus = entry.isCompleted()
                     ? "Completed"
                     : "Pending";
 
-            String todoStatus = entry.isAddedToTodo()
+            final String todoStatus = entry.isAddedToTodo()
                     ? "Added"
                     : "Not Added";
 
@@ -533,7 +538,8 @@ public final class DeadlineBriefingView extends JPanel {
 
             status.setText(state.getErrorMessage());
 
-        } else {
+        }
+        else {
 
             status.setText(
                     entries.size() + " calendar item(s) found."
@@ -548,7 +554,8 @@ public final class DeadlineBriefingView extends JPanel {
                     String.join(" | ", state.getWarnings()));
 
             showWarnings(state.getWarnings());
-        } else {
+        }
+        else {
             status.setToolTipText(null);
         }
 
@@ -594,13 +601,13 @@ public final class DeadlineBriefingView extends JPanel {
 
     private Row getSelectedEntry() {
 
-        int selected = table.getSelectedRow();
+        final int selected = table.getSelectedRow();
 
         if (selected < 0) {
             return null;
         }
 
-        int index = table.convertRowIndexToModel(selected);
+        final int index = table.convertRowIndexToModel(selected);
 
         if (index >= entries.size()) {
             return null;
@@ -611,7 +618,7 @@ public final class DeadlineBriefingView extends JPanel {
 
     private void updateControls() {
 
-        boolean available = !busy && !importing;
+        final boolean available = !busy && !importing;
 
         search.setEnabled(
                 available
@@ -631,7 +638,7 @@ public final class DeadlineBriefingView extends JPanel {
 
         table.setEnabled(available);
 
-        Row selected = getSelectedEntry();
+        final Row selected = getSelectedEntry();
 
         openSource.setEnabled(
                 available
@@ -651,7 +658,7 @@ public final class DeadlineBriefingView extends JPanel {
 
     private void openSelectedSource() {
 
-        Row selected = getSelectedEntry();
+        final Row selected = getSelectedEntry();
 
         if (busy || importing
                 || selected == null
@@ -680,7 +687,7 @@ public final class DeadlineBriefingView extends JPanel {
             java.net.URI chosen = urls.get(0);
 
             if (urls.size() > 1) {
-                Object result = JOptionPane.showInputDialog(
+                final Object result = JOptionPane.showInputDialog(
                         this,
                         "Choose an original source:",
                         "Calendar Sources",
@@ -706,7 +713,8 @@ public final class DeadlineBriefingView extends JPanel {
 
             Desktop.getDesktop().browse(chosen);
 
-        } catch (IOException | RuntimeException exception) {
+        }
+        catch (IOException | RuntimeException exception) {
 
             status.setText("Unable to open source.");
         }
@@ -714,7 +722,7 @@ public final class DeadlineBriefingView extends JPanel {
 
     private void addSelectedToTodo() {
 
-        Row selected = getSelectedEntry();
+        final Row selected = getSelectedEntry();
 
         if (busy || importing
                 || importController == null
@@ -727,7 +735,7 @@ public final class DeadlineBriefingView extends JPanel {
 
         if (selected.isRequiresReview()) {
 
-            int choice = JOptionPane.showConfirmDialog(
+            final int choice = JOptionPane.showConfirmDialog(
                     this,
                     "This item requires review.\n"
                             + "Check its original source and due date "

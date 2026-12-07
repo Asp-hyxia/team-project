@@ -7,6 +7,7 @@ import java.util.Objects;
 /** Metadata only. A source URL is a Canvas page, never a signed download URL. */
 public final class CourseResource {
     public enum Type { PAGE, FILE, MODULE_ITEM }
+
     private final String id;
     private final long courseId;
     private final String title;
@@ -42,11 +43,32 @@ public final class CourseResource {
         this.locations = List.copyOf(locations);
         this.mediaType = Objects.requireNonNull(mediaType);
     }
-    public String getId() { return id; }
-    public long getCourseId() { return courseId; }
-    public String getTitle() { return title; }
-    public Type getType() { return type; }
-    public URI getSourceUrl() { return sourceUrl; }
-    public List<String> getLocations() { return locations; }
-    public String getMediaType() { return mediaType; }
+
+    public String getId() {
+        return id;
+    }
+
+    public long getCourseId() {
+        return courseId;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public Type getType() {
+        return type;
+    }
+
+    public URI getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public List<String> getLocations() {
+        return locations;
+    }
+
+    public String getMediaType() {
+        return mediaType;
+    }
 }

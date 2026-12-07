@@ -30,7 +30,7 @@ public final class ManageTaskController {
     }
 
     public void create(String title, String dueDateText) {
-        LocalDate dueDate;
+        final LocalDate dueDate;
         try {
             dueDate = dueDateText == null || dueDateText.isBlank()
                     ? null : LocalDate.parse(dueDateText.strip());
@@ -80,7 +80,7 @@ public final class ManageTaskController {
 
     private void drain() {
         while (true) {
-            ManageTaskInputData next;
+            final ManageTaskInputData next;
             synchronized (this) {
                 next = pending.poll();
                 if (next == null) {

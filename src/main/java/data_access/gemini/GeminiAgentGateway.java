@@ -1,18 +1,19 @@
 package data_access.gemini;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
-import java.net.http.HttpTimeoutException;
-import java.util.concurrent.ThreadLocalRandom;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import use_case.ask_page.AgentGateway;
 import use_case.ask_page.AskPageException;
 import use_case.ask_page.PageContent;
@@ -55,7 +56,9 @@ public final class GeminiAgentGateway implements AgentGateway {
     /** Reads local configuration without storing or logging credentials. */
     public static GeminiAgentGateway fromEnvironment() throws AskPageException {
         String model = System.getenv("GEMINI_MODEL");
-        if (model == null || model.isBlank()) { model = DEFAULT_MODEL; }
+        if (model == null || model.isBlank()) {
+            model = DEFAULT_MODEL;
+        }
         return new GeminiAgentGateway(System.getenv("GEMINI_API_KEY"), model);
     }
 
@@ -64,40 +67,48 @@ public final class GeminiAgentGateway implements AgentGateway {
         if (question == null || question.isBlank() || page == null) {
             throw new AskPageException(AskPageException.Code.INVALID_INPUT);
         }
-        AnswerPrompt prompt = new AnswerPrompt(question, List.of(page.title + "\n" + page.text));
-        List<Map<String, String>> parts = prompt.getUserParts().stream()
+        final AnswerPrompt prompt = new AnswerPrompt(question, List.of(page.title + "\n" + page.text));
+        final List<Map<String, String>> parts = prompt.getUserParts().stream()
                 .map(text -> Map.of("text", text))
                 .collect(Collectors.toList());
-        Map<String, Object> requestBody = Map.of(
+        final Map<String, Object> requestBody = Map.of(
                 "systemInstruction", Map.of("parts", List.of(Map.of("text", prompt.getSystemInstruction()))),
                 "contents", List.of(Map.of("role", "user", "parts", parts)),
                 "generationConfig", Map.of("maxOutputTokens", 2048));
-        HttpRequest request;
+        final HttpRequest request;
         try {
             request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(60))
                     .header("Content-Type", "application/json")
                     .header("x-goog-api-key", apiKey)
                     .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(requestBody))).build();
         }
-        catch (IOException exception) { throw invalidResponse(); }
+        catch (IOException exception) {
+            throw invalidResponse();
+        }
         return requestAnswer(request);
     }
 
     private String requestAnswer(HttpRequest request) throws AskPageException {
-        int attempts = retryEnabled ? 3 : 1;
+        final int attempts = retryEnabled ? 3 : 1;
         for (int attempt = 0; attempt < attempts; attempt++) {
             try {
-                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                int status = response.statusCode();
-                if (status == 200) { return parseAnswer(response.body()); }
-                boolean transientFailure = status == 408 || status == 429 || status >= 500;
-                if (!transientFailure || attempt == attempts - 1) { throw httpFailure(status, response.body()); }
+                final HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                final int status = response.statusCode();
+                if (status == 200) {
+                    return parseAnswer(response.body());
+                }
+                final boolean transientFailure = status == 408 || status == 429 || status >= 500;
+                if (!transientFailure || attempt == attempts - 1) {
+                    throw httpFailure(status, response.body());
+                }
                 // Exponential backoff with jitter; a response Retry-After can request a longer pause.
                 long delay = (1000L << attempt) + ThreadLocalRandom.current().nextLong(250);
-                String retryAfter = response.headers().firstValue("Retry-After").orElse("");
+                final String retryAfter = response.headers().firstValue("Retry-After").orElse("");
                 if (retryAfter.matches("[0-9]{1,6}")) {
-                    long requestedDelay = Long.parseLong(retryAfter) * 1000L;
-                    if (requestedDelay > 10000) { throw httpFailure(status, response.body()); }
+                    final long requestedDelay = Long.parseLong(retryAfter) * 1000L;
+                    if (requestedDelay > 10000) {
+                        throw httpFailure(status, response.body());
+                    }
                     delay = Math.max(delay, requestedDelay);
                 }
                 Thread.sleep(delay);
@@ -119,7 +130,7 @@ public final class GeminiAgentGateway implements AgentGateway {
     private AskPageException httpFailure(int status, String body) {
         if (status == 400) {
             try {
-                JsonNode error = json.readTree(body);
+                final JsonNode error = json.readTree(body);
                 if (error != null) {
                     for (JsonNode detail : error.path("error").path("details")) {
                         if (detail.path("reason").asText().startsWith("API_KEY_")) {
@@ -130,7 +141,7 @@ public final class GeminiAgentGateway implements AgentGateway {
             }
             catch (IOException ignored) { /* Fall through to status-based classification. */ }
         }
-        AskPageException.Code code;
+        final AskPageException.Code code;
         switch (status) {
             case 401: case 403: code = AskPageException.Code.PROVIDER_AUTH_FAILED; break;
             case 404: code = AskPageException.Code.PROVIDER_MODEL_UNAVAILABLE; break;
@@ -144,20 +155,28 @@ public final class GeminiAgentGateway implements AgentGateway {
 
     private String parseAnswer(String body) throws AskPageException {
         try {
-            JsonNode root = json.readTree(body);
-            if (root == null) { throw invalidResponse(); }
-            JsonNode candidate = root.path("candidates").path(0);
-            if (!"STOP".equals(candidate.path("finishReason").asText())) { throw invalidResponse(); }
-            StringBuilder answer = new StringBuilder();
+            final JsonNode root = json.readTree(body);
+            if (root == null) {
+                throw invalidResponse();
+            }
+            final JsonNode candidate = root.path("candidates").path(0);
+            if (!"STOP".equals(candidate.path("finishReason").asText())) {
+                throw invalidResponse();
+            }
+            final StringBuilder answer = new StringBuilder();
             for (JsonNode part : candidate.path("content").path("parts")) {
                 if (part.path("text").isTextual() && !part.path("thought").asBoolean(false)) {
                     answer.append(part.path("text").asText());
                 }
             }
-            if (answer.toString().isBlank()) { throw invalidResponse(); }
+            if (answer.toString().isBlank()) {
+                throw invalidResponse();
+            }
             return answer.toString().strip();
         }
-        catch (IOException exception) { throw invalidResponse(); }
+        catch (IOException exception) {
+            throw invalidResponse();
+        }
     }
 
     private static AskPageException invalidResponse() {

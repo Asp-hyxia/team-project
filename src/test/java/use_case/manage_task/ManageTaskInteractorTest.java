@@ -4,8 +4,8 @@ package use_case.manage_task;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
-import java.time.LocalDate;
 import java.time.Instant;
+import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
 
@@ -35,11 +35,11 @@ class ManageTaskInteractorTest {
 
     @Test
     void createAndListTasks() {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
-        Capture capture = new Capture();
+        final Capture capture = new Capture();
 
-        ManageTaskInteractor interactor =
+        final ManageTaskInteractor interactor =
                 new ManageTaskInteractor(repo, capture);
 
         interactor.execute(
@@ -51,7 +51,7 @@ class ManageTaskInteractorTest {
                 capture.output.outcome);
         assertEquals(1, capture.output.tasks.size());
 
-        Task task = capture.output.tasks.get(0);
+        final Task task = capture.output.tasks.get(0);
         assertEquals("Study CSC207", task.getTitle());
         assertFalse(task.isCompleted());
 
@@ -65,17 +65,17 @@ class ManageTaskInteractorTest {
 
     @Test
     void completeReopenAndDeleteTask() {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
-        Capture capture = new Capture();
+        final Capture capture = new Capture();
 
-        ManageTaskInteractor interactor =
+        final ManageTaskInteractor interactor =
                 new ManageTaskInteractor(repo, capture);
 
         interactor.execute(
                 ManageTaskInputData.create("Finish homework"));
 
-        String id = capture.output.taskId;
+        final String id = capture.output.taskId;
 
         interactor.execute(
                 ManageTaskInputData.complete(id));
@@ -96,9 +96,9 @@ class ManageTaskInteractorTest {
 
     @Test
     void rejectBlankTaskTitle() {
-        Capture capture = new Capture();
+        final Capture capture = new Capture();
 
-        ManageTaskInteractor interactor =
+        final ManageTaskInteractor interactor =
                 new ManageTaskInteractor(
                         new InMemoryTaskRepository(), capture);
 
@@ -112,9 +112,9 @@ class ManageTaskInteractorTest {
 
     @Test
     void rejectMissingTask() {
-        Capture capture = new Capture();
+        final Capture capture = new Capture();
 
-        ManageTaskInteractor interactor =
+        final ManageTaskInteractor interactor =
                 new ManageTaskInteractor(
                         new InMemoryTaskRepository(), capture);
 
@@ -128,17 +128,17 @@ class ManageTaskInteractorTest {
 
     @Test
     void importDoesNotCreateDuplicates() {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
-        Capture capture = new Capture();
+        final Capture capture = new Capture();
 
-        ManageTaskInteractor interactor =
+        final ManageTaskInteractor interactor =
                 new ManageTaskInteractor(repo, capture);
 
-        URI source = URI.create(
+        final URI source = URI.create(
                 "https://q.utoronto.ca/courses/1/assignments/2");
 
-        ManageTaskInputData first =
+        final ManageTaskInputData first =
                 ManageTaskInputData.importTask(
                         "Submit assignment",
                         LocalDate.of(2026, 12, 4),
@@ -148,7 +148,7 @@ class ManageTaskInteractorTest {
                         "deadline-2");
 
         interactor.execute(first);
-        String originalId = capture.output.taskId;
+        final String originalId = capture.output.taskId;
 
         assertEquals(
                 ManageTaskOutputData.Outcome.CREATED,
@@ -180,8 +180,8 @@ class ManageTaskInteractorTest {
 
     @Test
     void rejectsInvalidTaskCommands() {
-        Capture capture = new Capture();
-        ManageTaskInteractor interactor = new ManageTaskInteractor(
+        final Capture capture = new Capture();
+        final ManageTaskInteractor interactor = new ManageTaskInteractor(
                 new InMemoryTaskRepository(), capture);
 
         interactor.execute(null);

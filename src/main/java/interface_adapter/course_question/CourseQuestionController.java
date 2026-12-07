@@ -28,7 +28,7 @@ public final class CourseQuestionController {
     }
 
     public void ask(long courseId, String question, List<String> selectedContentIds) {
-        CourseQuestionInputData input = new CourseQuestionInputData(courseId, question, selectedContentIds);
+        final CourseQuestionInputData input = new CourseQuestionInputData(courseId, question, selectedContentIds);
         submit(() -> interactor.ask(input));
     }
 
@@ -42,10 +42,10 @@ public final class CourseQuestionController {
 
     public CourseQuestionViewModel.SavedSelection selectSavedReferences(long courseId, List<String> selectedContentIds,
             List<CourseQuestionViewModel.SavedReference> savedReferences) {
-        var sources = savedReferences.stream()
+        final var sources = savedReferences.stream()
                 .map(item -> new SavedReferenceSelection.Source(item.sourceUrl, item.courseId))
                 .collect(Collectors.toList());
-        var selection = interactor.selectSavedReferences(courseId, selectedContentIds, sources);
+        final var selection = interactor.selectSavedReferences(courseId, selectedContentIds, sources);
         return CourseQuestionPresenter.presentSavedSelection(selection, savedReferences);
     }
 

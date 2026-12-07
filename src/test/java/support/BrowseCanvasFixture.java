@@ -1,8 +1,7 @@
 package support;
 
-import com.sun.net.httpserver.HttpServer;
-import java.io.IOException;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -11,11 +10,14 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
 import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+
+import com.sun.net.httpserver.HttpServer;
 
 public final class BrowseCanvasFixture implements AutoCloseable {
     private final HttpServer server;
@@ -30,15 +32,16 @@ public final class BrowseCanvasFixture implements AutoCloseable {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.setExecutor(workers);
         server.createContext("/", exchange -> {
-            String path = exchange.getRequestURI().getPath();
+            final String path = exchange.getRequestURI().getPath();
             requests.add(path);
             int status = 200;
-            String body;
+            final String body;
             if (!"GET".equals(exchange.getRequestMethod())
                     || !"Bearer uc3-fixture".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                 status = 401;
                 body = "{}";
-            } else {
+            }
+            else {
                 switch (path) {
                     case "/api/v1/courses":
                         body = "[{\"id\":42},{\"id\":43}]"; break;
@@ -82,14 +85,17 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                                 response.write('%');
                                 response.flush();
                                 holdPdf.await();
-                            } catch (InterruptedException interrupted) {
+                            }
+                            catch (InterruptedException interrupted) {
                                 Thread.currentThread().interrupt();
                             }
                             return;
                         }
-                        byte[] pdf = fixturePdf();
+                        final byte[] pdf = fixturePdf();
                         exchange.sendResponseHeaders(200, pdf.length);
-                        try (var response = exchange.getResponseBody()) { response.write(pdf); }
+                        try (var response = exchange.getResponseBody()) {
+                            response.write(pdf);
+                        }
                         return;
                     case "/api/v1/courses/42/modules":
                         body = "[{\"id\":12,\"name\":\"Start Here\"},{\"id\":22,\"name\":\"Week 2\"},"
@@ -116,16 +122,18 @@ public final class BrowseCanvasFixture implements AutoCloseable {
                         status = 404; body = "{}";
                 }
             }
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(status, bytes.length);
-            try (var response = exchange.getResponseBody()) { response.write(bytes); }
+            try (var response = exchange.getResponseBody()) {
+                response.write(bytes);
+            }
         });
         server.start();
     }
 
     private static byte[] fixturePdf() throws IOException {
         try (PDDocument document = new PDDocument(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
-            PDPage page = new PDPage();
+            final PDPage page = new PDPage();
             document.addPage(page);
             try (PDPageContentStream contents = new PDPageContentStream(document, page)) {
                 contents.beginText();
@@ -140,6 +148,10 @@ public final class BrowseCanvasFixture implements AutoCloseable {
     }
 
     public URI origin() { return URI.create("http://127.0.0.1:" + server.getAddress().getPort()); }
-    public List<String> requests() { return List.copyOf(requests); }
+
+    public List<String> requests() {
+        return List.copyOf(requests);
+    }
+
     @Override public void close() { server.stop(0); workers.shutdownNow(); }
 }

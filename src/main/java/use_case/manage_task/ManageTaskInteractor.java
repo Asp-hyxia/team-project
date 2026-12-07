@@ -78,7 +78,7 @@ public final class ManageTaskInteractor
 
         // Task constructor validates title, dates,
         // source URL and identifiers.
-        Task candidate;
+        final Task candidate;
 
         try {
             candidate = new Task(
@@ -98,11 +98,11 @@ public final class ManageTaskInteractor
         }
 
         if (imported) {
-            Optional<Task> byKey = input.importKey == null
+            final Optional<Task> byKey = input.importKey == null
                     ? Optional.empty()
                     : repository.findByImportKey(input.importKey);
 
-            Optional<Task> byDeadline =
+            final Optional<Task> byDeadline =
                     input.deadlineId == null
                             ? Optional.empty()
                             : repository.findByDeadlineId(
@@ -116,7 +116,7 @@ public final class ManageTaskInteractor
                 return;
             }
 
-            Optional<Task> existing = byDeadline.isPresent()
+            final Optional<Task> existing = byDeadline.isPresent()
                     ? byDeadline : byKey;
 
             if (existing.isPresent()) {
@@ -142,7 +142,7 @@ public final class ManageTaskInteractor
             return;
         }
 
-        Optional<Task> existing = repository.findById(taskId);
+        final Optional<Task> existing = repository.findById(taskId);
 
         if (existing.isEmpty()) {
             presenter.presentFailure(Failure.TASK_NOT_FOUND);

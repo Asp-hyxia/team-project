@@ -125,7 +125,9 @@ public final class Task {
         return deadlineId;
     }
 
-    public String getCourseCode() { return courseCode; }
+    public String getCourseCode() {
+        return courseCode;
+    }
 
     // Create an updated task without changing the original.
     public Task withCompleted(boolean value) {

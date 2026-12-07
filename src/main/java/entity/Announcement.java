@@ -56,12 +56,35 @@ public final class Announcement {
         this.content = content;
     }
 
-    public String getId() { return id; }
-    public long getCourseId() { return courseId; }
-    public String getCourseName() { return courseName; }
-    public String getCourseCode() { return courseCode; }
-    public Instant getTime() { return time; }
-    public String getTitle() { return title; }
-    public String getContent() { return content; }
-    public URI getSourceUrl() { return sourceUrl; }
+    public String getId() {
+        return id;
+    }
+
+    public long getCourseId() {
+        return courseId;
+    }
+
+    public String getCourseName() {
+        return courseName;
+    }
+
+    public String getCourseCode() {
+        return courseCode;
+    }
+
+    public Instant getTime() {
+        return time;
+    }
+
+    public String getTitle() {
+        return title;
+    }
+
+    public String getContent() {
+        return content;
+    }
+
+    public URI getSourceUrl() {
+        return sourceUrl;
+    }
 }

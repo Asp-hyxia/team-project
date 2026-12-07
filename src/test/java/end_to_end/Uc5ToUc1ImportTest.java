@@ -35,10 +35,10 @@ class Uc5ToUc1ImportTest {
         private final AnnouncementTaskImportController controller;
 
         private Fixture() {
-            InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+            final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
             catalog.replaceAll(List.of(ANNOUNCEMENT));
-            TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
-            ImportTasksInteractor interactor = new ImportTasksInteractor(
+            final TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
+            final ImportTasksInteractor interactor = new ImportTasksInteractor(
                     catalog, uc1::importTask, new ImportTasksPresenter(model));
             controller = new AnnouncementTaskImportController(interactor, Runnable::run, () -> { });
         }
@@ -52,7 +52,7 @@ class Uc5ToUc1ImportTest {
 
     @Test
     void selectedCandidateFlowsThroughUc5ImportUseCaseIntoUc1AndDeduplicates() {
-        Fixture fixture = new Fixture();
+        final Fixture fixture = new Fixture();
 
         fixture.controller.importSelected(List.of(datedCandidate()));
 
@@ -60,9 +60,9 @@ class Uc5ToUc1ImportTest {
         assertEquals(ImportTasksViewModel.Status.CREATED, fixture.model.getState().outcomes.get(0).status);
         assertEquals("Added 1, already in To-Do 0, failed 0.", fixture.model.getState().message);
 
-        List<Task> tasks = fixture.repository.findAll();
+        final List<Task> tasks = fixture.repository.findAll();
         assertEquals(1, tasks.size());
-        Task imported = tasks.get(0);
+        final Task imported = tasks.get(0);
         assertEquals("Submit project", imported.getTitle());
         assertEquals(LocalDate.of(2026, 12, 15), imported.getDueDate());
         assertNull(imported.getDueAt());
@@ -80,8 +80,8 @@ class Uc5ToUc1ImportTest {
 
     @Test
     void candidateWithoutDueDateIsRejectedByTheImportUseCase() {
-        Fixture fixture = new Fixture();
-        AnnouncementTaskImportController.Candidate undated =
+        final Fixture fixture = new Fixture();
+        final AnnouncementTaskImportController.Candidate undated =
                 new AnnouncementTaskImportController.Candidate(
                         ANNOUNCEMENT.getSourceUrl().toString(), "Submit project", "", null, null);
 

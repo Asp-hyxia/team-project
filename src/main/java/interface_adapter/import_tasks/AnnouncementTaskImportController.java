@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
+
 import use_case.import_tasks.ImportTasksInputBoundary;
 import use_case.import_tasks.ImportTasksInputData;
 
@@ -24,10 +25,11 @@ public final class AnnouncementTaskImportController {
     }
 
     public void importSelected(List<Candidate> candidates) {
-        ImportTasksInputData input = new ImportTasksInputData(candidates.stream().map(Candidate::toInput).collect(Collectors.toList()));
+        final ImportTasksInputData input = new ImportTasksInputData(candidates.stream().map(Candidate::toInput).collect(Collectors.toList()));
         try {
             worker.execute(() -> interactor.execute(input));
-        } catch (RejectedExecutionException exception) {
+        }
+        catch (RejectedExecutionException exception) {
             onRejected.run();
         }
     }

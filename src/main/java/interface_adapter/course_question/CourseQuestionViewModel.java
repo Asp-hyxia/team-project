@@ -81,7 +81,7 @@ public final class CourseQuestionViewModel {
     }
 
     void setState(State value) {
-        State previous = state;
+        final State previous = state;
         state = value;
         changes.firePropertyChange("state", previous, value);
     }
@@ -91,7 +91,7 @@ public final class CourseQuestionViewModel {
     }
 
     public synchronized String drainAnswerDelta() {
-        String delta = pendingAnswer.toString();
+        final String delta = pendingAnswer.toString();
         pendingAnswer.setLength(0);
         return delta;
     }

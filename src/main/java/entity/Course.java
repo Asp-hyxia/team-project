@@ -16,7 +16,16 @@ public final class Course {
         this.name = name;
         this.code = Objects.requireNonNull(code);
     }
-    public long getId() { return id; }
-    public String getName() { return name; }
-    public String getCode() { return code; }
+
+    public long getId() {
+        return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public String getCode() {
+        return code;
+    }
 }
