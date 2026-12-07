@@ -12,6 +12,7 @@ import java.awt.font.TextAttribute;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +20,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -33,17 +35,20 @@ import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
+import interface_adapter.saved_resources.SavedReferenceHandoff;
 import interface_adapter.saved_resources.SavedResourceViewData;
 import interface_adapter.saved_resources.SavedResourcesController;
 import interface_adapter.saved_resources.SavedResourcesViewModel;
 
 /**
- * UC4 Saved view: saved links grouped by course, with title search, notes, open, and remove.
+ * UC4 Saved view: saved links grouped by course, with title search, notes, open, remove,
+ * and optional selection of references for Course questions.
  */
 public class SavedResourcesView extends JPanel implements PropertyChangeListener {
     private static final int SEARCH_DELAY_MS = 250;
     private static final int NOTE_PREVIEW_LENGTH = 120;
     private static final int SEARCH_COLUMNS = 24;
+    private static final int REFERENCE_GAP = 12;
     private static final int LARGE_GAP = 10;
     private static final int MEDIUM_GAP = 8;
     private static final int SMALL_GAP = 6;
@@ -60,14 +65,33 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
 
     private final SavedResourcesController controller;
     private final SavedResourcesViewModel viewModel;
+    private final SavedReferenceHandoff handoff;
     private final JTextField searchField = new JTextField(SEARCH_COLUMNS);
     private final JLabel messageLabel = new JLabel(SPACE);
     private final JPanel resourcesPanel = new JPanel();
     private final Timer searchTimer = new Timer(SEARCH_DELAY_MS, event -> refresh());
+    /** Checked items by saved ID, kept in check order and across searches and re-renders. */
+    private final Map<String, SavedResourceViewData> selected = new LinkedHashMap<>();
+    private final JButton useAsReferences = new JButton("Use as references");
+    private final JLabel selectionCount = new JLabel(SPACE);
+    private final JLabel referenceStatus = plainLabel(SPACE);
 
     public SavedResourcesView(SavedResourcesController controller, SavedResourcesViewModel viewModel) {
+        this(controller, viewModel, null);
+    }
+
+    /**
+     * Creates the Saved view.
+     *
+     * @param controller the saved resources controller
+     * @param viewModel the saved resources view model
+     * @param handoff receives checked items, or null to hide reference selection
+     */
+    public SavedResourcesView(SavedResourcesController controller, SavedResourcesViewModel viewModel,
+                              SavedReferenceHandoff handoff) {
         this.controller = controller;
         this.viewModel = viewModel;
+        this.handoff = handoff;
         viewModel.addListener(this);
 
         setLayout(new BorderLayout(LARGE_GAP, LARGE_GAP));
@@ -128,10 +152,23 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         row.add(new JLabel("Search titles:"));
         row.add(searchField);
         row.add(clear);
+        if (handoff != null) {
+            useAsReferences.setToolTipText("Select saved Pages or PDFs for Course questions.");
+            useAsReferences.addActionListener(event -> useSelected());
+            row.add(Box.createHorizontalStrut(REFERENCE_GAP));
+            row.add(useAsReferences);
+            row.add(selectionCount);
+        }
+
+        referenceStatus.getAccessibleContext().setAccessibleName("Reference status");
+        final JPanel messages = new JPanel();
+        messages.setLayout(new BoxLayout(messages, BoxLayout.Y_AXIS));
+        messages.add(messageLabel);
+        messages.add(referenceStatus);
 
         final JPanel bar = new JPanel(new BorderLayout(0, SMALL_GAP));
         bar.add(row, BorderLayout.NORTH);
-        bar.add(messageLabel, BorderLayout.SOUTH);
+        bar.add(messages, BorderLayout.SOUTH);
         return bar;
     }
 
@@ -144,6 +181,11 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         }
         messageLabel.setForeground(messageColor);
 
+        // Keep the newest data for items that are still checked.
+        for (SavedResourceViewData resource : state.getResources()) {
+            selected.computeIfPresent(resource.getId(), (id, old) -> resource);
+        }
+
         resourcesPanel.removeAll();
         for (Map.Entry<String, List<SavedResourceViewData>> group : state.getGroups().entrySet()) {
             resourcesPanel.add(courseHeader(group.getKey(), group.getValue().size()));
@@ -152,6 +194,7 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
                 resourcesPanel.add(Box.createVerticalStrut(SMALL_GAP));
             }
         }
+        updateSelectionControls();
         resourcesPanel.revalidate();
         resourcesPanel.repaint();
     }
@@ -177,11 +220,31 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         final JPanel row = new JPanel(new BorderLayout(LARGE_GAP, TINY_GAP));
         row.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY),
             BorderFactory.createEmptyBorder(TINY_GAP, MEDIUM_GAP, TINY_GAP, MEDIUM_GAP)));
+        if (handoff != null) {
+            row.add(selectionBox(resource), BorderLayout.WEST);
+        }
         row.add(informationPanel(resource), BorderLayout.CENTER);
         row.add(actionsPanel(resource), BorderLayout.EAST);
         row.setAlignmentX(LEFT_ALIGNMENT);
         row.setMaximumSize(new Dimension(Integer.MAX_VALUE, row.getPreferredSize().height));
         return row;
+    }
+
+    private JCheckBox selectionBox(SavedResourceViewData resource) {
+        final JCheckBox pick = new JCheckBox();
+        pick.setOpaque(false);
+        pick.setSelected(selected.containsKey(resource.getId()));
+        pick.getAccessibleContext().setAccessibleName("Select " + resource.getTitle());
+        pick.addItemListener(event -> {
+            if (pick.isSelected()) {
+                selected.put(resource.getId(), resource);
+            }
+            else {
+                selected.remove(resource.getId());
+            }
+            updateSelectionControls();
+        });
+        return pick;
     }
 
     private JComponent informationPanel(SavedResourceViewData resource) {
@@ -223,7 +286,11 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
         editNote.getAccessibleContext().setAccessibleName("Edit note for " + resource.getTitle());
 
         final JButton remove = new JButton("Remove");
-        remove.addActionListener(event -> controller.remove(resource.getId()));
+        remove.addActionListener(event -> {
+            selected.remove(resource.getId());
+            updateSelectionControls();
+            controller.remove(resource.getId());
+        });
         remove.getAccessibleContext().setAccessibleName("Remove " + resource.getTitle());
 
         final JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, SMALL_GAP, 0));
@@ -292,6 +359,25 @@ public class SavedResourcesView extends JPanel implements PropertyChangeListener
             "Note for " + resource.getTitle(), JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (choice == JOptionPane.OK_OPTION) {
             controller.updateNote(resource.getId(), area.getText());
+        }
+    }
+
+    private void updateSelectionControls() {
+        useAsReferences.setEnabled(!selected.isEmpty());
+        String countText = SPACE;
+        if (!selected.isEmpty()) {
+            countText = selected.size() + " selected";
+        }
+        selectionCount.setText(countText);
+    }
+
+    /**
+     * Hands the checked items to Course questions and shows its feedback.
+     */
+    private void useSelected() {
+        if (handoff != null && !selected.isEmpty()) {
+            final SavedReferenceHandoff.Outcome outcome = handoff.use(List.copyOf(selected.values()));
+            referenceStatus.setText(displayMessage(outcome.message));
         }
     }
 

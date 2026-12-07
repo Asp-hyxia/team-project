@@ -66,6 +66,6 @@ public final class SavedResourcesPresenter implements ViewSavedResourcesOutputBo
 
     private static SavedResourceViewData toViewData(SavedResourceItem item) {
         return new SavedResourceViewData(item.getId(), item.getTitle(), item.getSourceUrl(),
-            item.getCourseName(), item.getNote());
+            item.getCourseId(), item.getCourseName(), item.getNote());
     }
 }
