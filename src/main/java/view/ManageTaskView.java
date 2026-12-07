@@ -1,14 +1,12 @@
 package view;
 
-import interface_adapter.manage_task.ManageTaskController;
-import interface_adapter.manage_task.ManageTaskViewModel;
-
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -20,6 +18,9 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+
+import interface_adapter.manage_task.ManageTaskController;
+import interface_adapter.manage_task.ManageTaskViewModel;
 
 /** Swing presentation for UC1. Business logic stays in the controller. */
 public final class ManageTaskView extends JPanel {
@@ -57,14 +58,14 @@ public final class ManageTaskView extends JPanel {
         titleField.getAccessibleContext().setAccessibleName("Task title");
         dueField.getAccessibleContext().setAccessibleName("Due date YYYY-MM-DD");
 
-        JPanel input = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        final JPanel input = new JPanel(new FlowLayout(FlowLayout.LEFT));
         input.add(new JLabel("Task:"));
         input.add(titleField);
         input.add(new JLabel("Due (YYYY-MM-DD):"));
         input.add(dueField);
-        JButton add = new JButton("Add task");
+        final JButton add = new JButton("Add task");
         input.add(add);
-        JButton refresh = new JButton("Refresh");
+        final JButton refresh = new JButton("Refresh");
         input.add(refresh);
         add(input, BorderLayout.NORTH);
 
@@ -75,7 +76,7 @@ public final class ManageTaskView extends JPanel {
             public java.awt.Component getTableCellRendererComponent(JTable current,
                     Object value, boolean selected, boolean focused,
                     int row, int column) {
-                JLabel label = (JLabel) super.getTableCellRendererComponent(
+                final JLabel label = (JLabel) super.getTableCellRendererComponent(
                         current, value, selected, focused, row, column);
                 // Keep task titles as plain text even when starting with <html>.
                 label.putClientProperty("html", null);
@@ -84,12 +85,12 @@ public final class ManageTaskView extends JPanel {
         });
         add(new JScrollPane(table), BorderLayout.CENTER);
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT));
         actions.add(complete);
         actions.add(reopen);
         actions.add(delete);
         actions.add(openSource);
-        JPanel bottom = new JPanel(new BorderLayout());
+        final JPanel bottom = new JPanel(new BorderLayout());
         bottom.add(actions, BorderLayout.NORTH);
         bottom.add(status, BorderLayout.SOUTH);
         add(bottom, BorderLayout.SOUTH);
@@ -124,9 +125,9 @@ public final class ManageTaskView extends JPanel {
     }
 
     private ManageTaskViewModel.Row selectedTask() {
-        int selected = table.getSelectedRow();
+        final int selected = table.getSelectedRow();
         if (selected < 0) { return null; }
-        int index = table.convertRowIndexToModel(selected);
+        final int index = table.convertRowIndexToModel(selected);
         return index >= 0 && index < rows.size() ? rows.get(index) : null;
     }
 
@@ -139,8 +140,8 @@ public final class ManageTaskView extends JPanel {
     }
 
     private void render(ManageTaskViewModel.State state) {
-        ManageTaskViewModel.Row previouslySelected = selectedTask();
-        String previousId = previouslySelected == null ? null : previouslySelected.id;
+        final ManageTaskViewModel.Row previouslySelected = selectedTask();
+        final String previousId = previouslySelected == null ? null : previouslySelected.id;
         rows = state.tasks;
         tableModel.setRowCount(0);
         int selectedIndex = -1;
@@ -152,7 +153,7 @@ public final class ManageTaskView extends JPanel {
             if (task.id.equals(previousId)) { selectedIndex = index; }
         }
         if (selectedIndex >= 0) {
-            int viewIndex = table.convertRowIndexToView(selectedIndex);
+            final int viewIndex = table.convertRowIndexToView(selectedIndex);
             if (viewIndex >= 0) { table.setRowSelectionInterval(viewIndex, viewIndex); }
         }
         status.setText(state.message);

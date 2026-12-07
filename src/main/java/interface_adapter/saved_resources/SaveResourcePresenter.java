@@ -4,7 +4,7 @@ import use_case.saved_resources.SaveResourceOutputBoundary;
 import use_case.saved_resources.SaveResourceOutputData;
 
 public final class SaveResourcePresenter
-        implements SaveResourceOutputBoundary {
+    implements SaveResourceOutputBoundary {
 
     private final SaveResourceViewModel model;
 
@@ -12,12 +12,16 @@ public final class SaveResourcePresenter
         this.model = model;
     }
 
+    public void presentFailure(String message) {
+        present(SaveResourceOutputData.failure(message));
+    }
+
     @Override
     public void present(SaveResourceOutputData output) {
         model.setState(new SaveResourceViewModel.State(
-                output.message,
-                output.successful,
-                output.alreadySaved
+            output.getMessage(),
+            output.isSuccessful(),
+            output.isAlreadySaved()
         ));
     }
 }

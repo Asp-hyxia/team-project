@@ -8,17 +8,16 @@ import java.util.Optional;
 
 import entity.Announcement;
 import use_case.announcements.AnnouncementCatalog;
-import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
 
 /** Imports selected UC5 suggestions into UC1; UC1 still validates, deduplicates and persists. */
 public final class ImportTasksInteractor implements ImportTasksInputBoundary {
     private final AnnouncementCatalog catalog;
-    private final TaskHandoffInputBoundary taskHandoff;
+    private final TaskImportGateway taskHandoff;
     private final ImportTasksOutputBoundary presenter;
 
-    public ImportTasksInteractor(AnnouncementCatalog catalog, TaskHandoffInputBoundary taskHandoff,
+    public ImportTasksInteractor(AnnouncementCatalog catalog, TaskImportGateway taskHandoff,
             ImportTasksOutputBoundary presenter) {
         this.catalog = Objects.requireNonNull(catalog);
         this.taskHandoff = Objects.requireNonNull(taskHandoff);

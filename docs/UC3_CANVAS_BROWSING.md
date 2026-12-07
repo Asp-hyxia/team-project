@@ -6,8 +6,8 @@ UC3 lets a student add or open a Canvas course, browse its available material, a
 
 ## 1. Add or open a course
 
-1. In **Add course**, accept a Canvas course URL such as `https://q.utoronto.ca/courses/123` and a Canvas API token for that connection. Extract the Canvas origin and numeric course ID from the link. An existing connection for that Canvas origin can be reused.
-2. The Canvas adapter requests `GET /api/v1/courses/{courseId}` with the token to verify access and obtain the course name and `default_view`. If the URL is invalid or Canvas denies access, show that outcome in the add-course form.
+1. In **Browse course**, load the active favorites for the configured Canvas connection. Show the course names in **Canvas favorites** and provide **Reload favorites** to refresh the list.
+2. Selecting a course opens it by ID. The Canvas adapter requests `GET /api/v1/courses/{courseId}` to verify access and obtain the course name and `default_view`. Show a loading error in the course browser if Canvas cannot provide the selected course.
 3. Open the course in the upper part of the main window. Load the appropriate home view, then make other accessible resources available in the shared catalog. Keep the question panel and selected references visible below or alongside the browser.
 4. When reopening a configured course, reuse its course ID and connection. On a course switch, load the new course's catalog and active reference selection.
 

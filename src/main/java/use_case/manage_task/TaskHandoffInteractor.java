@@ -1,8 +1,9 @@
 package use_case.manage_task;
 
-import entity.Task;
 import java.util.List;
 import java.util.Objects;
+
+import entity.Task;
 
 /**
  * Adapts UC1's existing create-task boundary to the synchronous handoff
@@ -23,7 +24,7 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
                     ManageTaskOutputBoundary.Failure.INVALID_INPUT);
         }
 
-        CaptureOutput output = new CaptureOutput();
+        final CaptureOutput output = new CaptureOutput();
         ManageTaskInputData input = ManageTaskInputData.importTask(
                 request.title,
                 request.dueDate,
@@ -42,10 +43,6 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
                     ManageTaskOutputBoundary.Failure.STORAGE_ERROR);
         }
 
-        if (output.result == null) {
-            return TaskImportResult.failed(
-                    ManageTaskOutputBoundary.Failure.STORAGE_ERROR);
-        }
         return output.result;
     }
 
@@ -56,18 +53,18 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
     }
 
     private static final class CaptureOutput implements ManageTaskOutputBoundary {
-        private TaskImportResult result;
-
+        private TaskImportResult result =
+                TaskImportResult.failed(Failure.STORAGE_ERROR);
         @Override
         public void present(ManageTaskOutputData output) {
+            // Default result for an unexpected outcome.
+            result = TaskImportResult.failed(Failure.INVALID_INPUT);
+
             if (output.outcome == ManageTaskOutputData.Outcome.CREATED) {
                 result = TaskImportResult.created(output.taskId);
             }
             else if (output.outcome == ManageTaskOutputData.Outcome.ALREADY_EXISTS) {
                 result = TaskImportResult.alreadyExists(output.taskId);
-            }
-            else {
-                result = TaskImportResult.failed(Failure.INVALID_INPUT);
             }
         }
 

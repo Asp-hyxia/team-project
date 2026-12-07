@@ -26,8 +26,11 @@ import interface_adapter.saved_resources.SavedResourcesController;
 import interface_adapter.saved_resources.SavedResourcesPresenter;
 import interface_adapter.saved_resources.SavedResourcesViewModel;
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.event.HierarchyEvent;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
@@ -62,6 +65,8 @@ import data_access.JsonTaskRepository;
 import interface_adapter.manage_task.ManageTaskController;
 import interface_adapter.manage_task.ManageTaskPresenter;
 import interface_adapter.manage_task.ManageTaskViewModel;
+import interface_adapter.saved_resources.SavedReferenceHandoff;
+import interface_adapter.saved_resources.SavedResourceViewData;
 import use_case.manage_task.ManageTaskInteractor;
 import use_case.manage_task.TaskHandoffInteractor;
 import use_case.manage_task.TaskHandoffInputBoundary;
@@ -72,16 +77,15 @@ import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsPresenter;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
-import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
-import interface_adapter.summarize_announcements.ImportTasksPresenter;
-import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.import_tasks.AnnouncementTaskImportController;
+import interface_adapter.import_tasks.ImportTasksPresenter;
+import interface_adapter.import_tasks.ImportTasksViewModel;
 import interface_adapter.announcements.AnnouncementsController;
 import interface_adapter.announcements.AnnouncementsPresenter;
 import interface_adapter.announcements.AnnouncementsViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.DeadlineTaskGateway;
-import data_access.DeadlineTaskAdapter;
 import use_case.deadline_briefing.CalendarSourceGateway;
 import use_case.deadline_briefing.CalendarSourceCollector;
 import use_case.academic_analysis.CalendarGeneration;
@@ -101,6 +105,10 @@ import use_case.manage_task.TaskRepository;
 
 import view.DeadlineBriefingView;
 import view.AnnouncementsView;
+
+
+
+
 
 /** Composes the course workspace, question panel, and saved resources. */
 public final class AppBuilder {
@@ -152,6 +160,18 @@ public final class AppBuilder {
             DeadlineGateway deadlines,
             AnnouncementGateway announcements) {
 
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+                resources, deadlines, announcements, sharedAcademicGateway());
+    }
+
+    static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
+            QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
+            ResourceGateway resources, DeadlineGateway deadlines, AnnouncementGateway announcements,
+            DeepSeekAcademicAnalysisGateway academicGateway) {
+
+        final ResourcesViewModel resourceModel = new ResourcesViewModel();
+        final Runnable reloadFavorites = favoritesLoader(resources, worker, resourceModel);
+
         JTabbedPane tabs = buildMcpWorkspace(
                 tools,
                 worker,
@@ -159,7 +179,9 @@ public final class AppBuilder {
                 questionModel,
                 initialCourse,
                 defaults,
-                new LocalSavedResourceGateway()
+                new LocalSavedResourceGateway(),
+                resourceModel,
+                reloadFavorites
         );
 
         // Shared task repository for UC1, UC5 and UC6
@@ -188,7 +210,7 @@ public final class AppBuilder {
                 new ManageTaskController(
                         taskInteractor,
                         worker,
-                        taskPresenter
+                        taskPresenter::invalidInput, taskPresenter::storageFailure
                 );
 
         ManageTaskView taskView =
@@ -199,26 +221,6 @@ public final class AppBuilder {
 
         tabs.addTab("To-Do", taskView);
 
-        // Course list
-        ResourcesViewModel resourceModel =
-                new ResourcesViewModel();
-
-        FindResourcesPresenter resourcePresenter =
-                new FindResourcesPresenter(resourceModel);
-
-        FindResourcesInteractor resourceInteractor =
-                new FindResourcesInteractor(
-                        resources,
-                        resourcePresenter
-                );
-
-        FindResourcesController resourceController =
-                new FindResourcesController(
-                        resourceInteractor,
-                        worker,
-                        resourcePresenter
-                );
-
         // UC6 ViewModel
         DeadlineBriefingViewModel deadlineModel =
                 new DeadlineBriefingViewModel();
@@ -226,10 +228,6 @@ public final class AppBuilder {
         // UC6 Presenter
         DeadlineBriefingPresenter deadlinePresenter =
                 new DeadlineBriefingPresenter(deadlineModel);
-
-        // Shared academic analysis gateway for UC5 and UC6.
-        DeepSeekAcademicAnalysisGateway academicGateway =
-                sharedAcademicGateway();
 
         CalendarGeneration calendarGeneration =
                 academicGateway != null
@@ -324,15 +322,15 @@ public final class AppBuilder {
             SummarizeAnnouncementsInteractor analysisInteractor = new SummarizeAnnouncementsInteractor(
                     announcementAnalysis(academicGateway), catalog, textExtractor, analysisPresenter, zone);
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
-                    analysisInteractor, worker, analysisPresenter);
+                    analysisInteractor, worker, analysisPresenter::presentFailure);
 
             ImportTasksViewModel importModel = new ImportTasksViewModel();
             ImportTasksPresenter announcementImportPresenter = new ImportTasksPresenter(importModel);
             ImportTasksInteractor announcementImportInteractor =
-                    new ImportTasksInteractor(catalog, taskHandoff, announcementImportPresenter);
+                    new ImportTasksInteractor(catalog, taskHandoff::importTask, announcementImportPresenter);
             AnnouncementTaskImportController taskImportController =
                     new AnnouncementTaskImportController(
-                            announcementImportInteractor, worker, announcementImportPresenter::presentFailure);
+                            announcementImportInteractor, worker, announcementImportPresenter::schedulingRejected);
 
             tabs.addTab("Announcements", new AnnouncementsView(
                     announcementsController, announcementsModel, importModel, resourceModel,
@@ -349,30 +347,79 @@ public final class AppBuilder {
         });
 
         // Load available courses
-        resourceController.search(null, "");
+        reloadFavorites.run();
         taskController.refresh();
 
         return tabs;
     }
 
 
+    private static Runnable favoritesLoader(ResourceGateway resources, Executor worker, ResourcesViewModel model) {
+        final FindResourcesPresenter presenter = new FindResourcesPresenter(model);
+        final FindResourcesInteractor interactor = new FindResourcesInteractor(resources, presenter);
+        final FindResourcesController controller = new FindResourcesController(interactor, worker, presenter::presentFailure);
+        return () -> controller.search(null, "");
+    }
+
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
-            QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
-            SavedResourceGateway gateway) {
-        var saved = new SavedWorkspace(worker, gateway);
+                                         QuestionModelGateway questionModel, String initialCourse,
+                                         LongFunction<List<String>> defaults,
+                                         SavedResourceGateway gateway) {
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults, gateway, null, null);
+    }
+
+    static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
+                                         QuestionModelGateway questionModel, String initialCourse,
+                                         LongFunction<List<String>> defaults,
+                                         SavedResourceGateway gateway, ResourcesViewModel favorites,
+                                         Runnable reloadFavorites) {
+        JTabbedPane tabs = new JTabbedPane();
         JPanel course = new JPanel(new BorderLayout());
-        course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
-                initialCourse, saved.controller, defaults), BorderLayout.CENTER);
         JLabel saveStatus = new JLabel(" ");
         saveStatus.getAccessibleContext().setAccessibleName("Save status");
+
+        var saved = new SavedWorkspace(worker, gateway,
+                selected -> useSavedReferences(selected, course, tabs, saveStatus));
+        course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
+                initialCourse, saved.controller, defaults, favorites, reloadFavorites), BorderLayout.CENTER);
         saved.model.addListener(event -> SwingUtilities.invokeLater(
-                () -> saveStatus.setText(saved.model.getState().message)));
+                () -> saveStatus.setText(saved.model.getState().getMessage())));
         course.add(saveStatus, BorderLayout.SOUTH);
 
-        JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Browse course", course);
         tabs.addTab("Saved", saved.view);
         return tabs;
+    }
+
+    /** Applies checked saved items to the open course's question panel and shows it when any are used. */
+    static SavedReferenceHandoff.Outcome useSavedReferences(List<SavedResourceViewData> selected,
+                                                            JComponent course, JTabbedPane tabs, JLabel status) {
+        CourseQuestionView questions = find(course, CourseQuestionView.class);
+        if (questions == null) {
+            return new SavedReferenceHandoff.Outcome(false, "Open a course in Browse course first.");
+        }
+        List<CourseQuestionViewModel.SavedReference> references = new ArrayList<>();
+        for (SavedResourceViewData item : selected) {
+            references.add(new CourseQuestionViewModel.SavedReference(
+                    item.getTitle(), item.getSourceUrl(), item.getCourseId()));
+        }
+        var selection = questions.selectSavedReferences(references);
+        boolean used = !selection.referenceIds.isEmpty();
+        if (used) {
+            status.setText(selection.message);   // visible after switching tabs
+        }
+        return new SavedReferenceHandoff.Outcome(used, selection.message);
+    }
+
+    private static <T> T find(Component root, Class<T> type) {
+        if (type.isInstance(root)) { return type.cast(root); }
+        if (root instanceof Container) {
+            for (Component child : ((Container) root).getComponents()) {
+                T found = find(child, type);
+                if (found != null) { return found; }
+            }
+        }
+        return null;
     }
 
     public static JTabbedPane build(ResourceGateway resources, PageGateway pages, AgentGateway agent, Executor worker) {
@@ -397,14 +444,14 @@ public final class AppBuilder {
         ResourcesViewModel resourceModel = new ResourcesViewModel();
         FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
         FindResourcesController resourceController = new FindResourcesController(
-                new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter);
+                new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter::presentFailure);
         var saved = new SavedWorkspace(worker, new LocalSavedResourceGateway());
 
         ResourcesView resourceView = new ResourcesView(resourceController, resourceModel, "Canvas", row -> {
             AskPageViewModel model = new AskPageViewModel();
             AskPagePresenter presenter = new AskPagePresenter(model);
             AskPageController controller = new AskPageController(
-                    new AskPageInteractor(pages, agent, presenter), worker, presenter);
+                    new AskPageInteractor(pages, agent, presenter), worker, presenter::presentFailure);
             tabs.setComponentAt(1, new AskPageView(controller, model, row.courseId, row.resourceId));
             tabs.setSelectedIndex(1);
         }, saved.controller, saved.model);
@@ -423,17 +470,20 @@ public final class AppBuilder {
 
     public static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
             CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse) {
-        return buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse, null, ignored -> List.of());
+        return buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse,
+                null, ignored -> List.of(), null, null);
     }
 
     private static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
             CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse,
-            SaveResourceController saveController, LongFunction<List<String>> defaults) {
+            SaveResourceController saveController, LongFunction<List<String>> defaults,
+            ResourcesViewModel favorites, Runnable reloadFavorites) {
         BrowseCourseViewModel model = new BrowseCourseViewModel();
         BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
         BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
                 SwingUtilities::invokeLater);
-        BrowseCourseView browser = new BrowseCourseView(controller, model, saveController);
+        final BrowseCourseView browser = new BrowseCourseView(
+                controller, model, saveController, favorites, reloadFavorites);
         JComponent workspace = content == null || questionModel == null ? browser
                 : courseWorkspace(browser, model, worker, content, questionModel, saveController, defaults);
         if (initialCourse != null) { browser.openCourse(initialCourse); }
@@ -499,20 +549,24 @@ public final class AppBuilder {
         final SavedResourcesView view;
 
         SavedWorkspace(Executor worker, SavedResourceGateway gateway) {
+            this(worker, gateway, null);
+        }
+
+        SavedWorkspace(Executor worker, SavedResourceGateway gateway, SavedReferenceHandoff handoff){
             var savePresenter = new SaveResourcePresenter(model);
             controller = new SaveResourceController(new SaveResourceInteractor(gateway, savePresenter),
-                    worker, savePresenter);
+                    worker, savePresenter::presentFailure);
             var savedModel = new SavedResourcesViewModel();
             var savedPresenter = new SavedResourcesPresenter(savedModel);
             var savedController = new SavedResourcesController(
                     new ViewSavedResourcesInteractor(gateway, savedPresenter),
                     new RemoveSavedResourceInteractor(gateway, savedPresenter),
                     new UpdateSavedNoteInteractor(gateway, savedPresenter),
-                    worker, savedPresenter, savedPresenter, savedPresenter);
-            view = new SavedResourcesView(savedController, savedModel);
+                    worker, savedPresenter::searchRejected, savedPresenter::removeRejected, savedPresenter::noteRejected);
+            view = new SavedResourcesView(savedController, savedModel, handoff);
             model.addListener(event -> {
                 var state = (SaveResourceViewModel.State) event.getNewValue();
-                if (state.successful && !state.alreadySaved) {
+                if (state.isSuccessful() && !state.isAlreadySaved()) {
                     SwingUtilities.invokeLater(view::refresh);   // reads the search field on the EDT
                 }
             });
@@ -532,7 +586,7 @@ public final class AppBuilder {
                         new ManageTaskInteractor(
                                 new JsonTaskRepository(), presenter),
                         worker,
-                        presenter);
+                        presenter::invalidInput, presenter::storageFailure);
 
         ManageTaskView view =
                 new ManageTaskView(controller, model);

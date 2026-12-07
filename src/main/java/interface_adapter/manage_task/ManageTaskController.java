@@ -6,24 +6,27 @@ import java.util.ArrayDeque;
 import java.util.Queue;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+
 import use_case.manage_task.ManageTaskInputBoundary;
 import use_case.manage_task.ManageTaskInputData;
-import use_case.manage_task.ManageTaskOutputBoundary;
 
 /** Serializes task commands on the supplied worker (never blocks Swing). */
 public final class ManageTaskController {
     private final ManageTaskInputBoundary interactor;
-    private final ManageTaskOutputBoundary output;
+    private final Runnable onInvalidInput;
+    private final Runnable onStorageFailure;
     private final Executor worker;
     private final Queue<ManageTaskInputData> pending = new ArrayDeque<>();
     private boolean draining;
 
     public ManageTaskController(ManageTaskInputBoundary interactor,
                                 Executor worker,
-                                ManageTaskOutputBoundary output) {
+                                Runnable onInvalidInput,
+                                Runnable onStorageFailure) {
         this.interactor = interactor;
         this.worker = worker;
-        this.output = output;
+        this.onInvalidInput = onInvalidInput;
+        this.onStorageFailure = onStorageFailure;
     }
 
     public void create(String title, String dueDateText) {
@@ -33,7 +36,7 @@ public final class ManageTaskController {
                     ? null : LocalDate.parse(dueDateText.strip());
         }
         catch (DateTimeParseException exception) {
-            output.presentFailure(ManageTaskOutputBoundary.Failure.INVALID_INPUT);
+            onInvalidInput.run();
             return;
         }
         submit(ManageTaskInputData.create(title, dueDate));
@@ -71,7 +74,7 @@ public final class ManageTaskController {
                 pending.clear();
                 draining = false;
             }
-            output.presentFailure(ManageTaskOutputBoundary.Failure.STORAGE_ERROR);
+            onStorageFailure.run();
         }
     }
 
@@ -89,7 +92,7 @@ public final class ManageTaskController {
                 interactor.execute(next);
             }
             catch (RuntimeException exception) {
-                output.presentFailure(ManageTaskOutputBoundary.Failure.STORAGE_ERROR);
+                onStorageFailure.run();
             }
         }
     }

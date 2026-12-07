@@ -1,12 +1,13 @@
 
 package entity;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
 
 class TaskTest {
 
@@ -81,5 +82,24 @@ class TaskTest {
                         Instant.parse("2026-12-04T22:00:00Z"),
                         null, null, null
                 ));
+    }
+    @Test
+    void rejectsInvalidImportMetadata() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, null, " ", null, null));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, null, null, " ", null));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, null, null, null, " "));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, URI.create("http://example.com"),
+                        null, null, null));
     }
 }

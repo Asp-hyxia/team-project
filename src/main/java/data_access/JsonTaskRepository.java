@@ -1,13 +1,6 @@
 
 package data_access;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import entity.Task;
-import use_case.manage_task.TaskRepository;
-import use_case.manage_task.TaskStorageException;
-
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +17,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import entity.Task;
+import use_case.manage_task.TaskRepository;
+import use_case.manage_task.TaskStorageException;
 
 /**
  * JSON-backed storage for UC1 tasks.
@@ -145,7 +145,7 @@ public final class JsonTaskRepository
         }
 
         try {
-            String content = Files.readString(
+            final String content = Files.readString(
                     file, StandardCharsets.UTF_8);
 
             StoredTask[] saved = JSON.readValue(
@@ -162,7 +162,7 @@ public final class JsonTaskRepository
                             "Invalid stored task.");
                 }
 
-                Task task = new Task(
+                final Task task = new Task(
                         item.id,
                         item.title,
                         item.completed,
@@ -209,7 +209,7 @@ public final class JsonTaskRepository
                 saved.add(StoredTask.from(task));
             }
 
-            byte[] content = JSON
+            final byte[] content = JSON
                     .writerWithDefaultPrettyPrinter()
                     .writeValueAsBytes(saved);
 
@@ -267,7 +267,7 @@ public final class JsonTaskRepository
         }
 
         public static StoredTask from(Task task) {
-            StoredTask item = new StoredTask();
+            final StoredTask item = new StoredTask();
 
             item.id = task.getId();
             item.title = task.getTitle();

@@ -46,6 +46,33 @@ class CourseQuestionInteractorTest {
     }
 
     @Test
+    void rejectsAnInvalidCourseBeforeRequestingItsCatalog() {
+        final var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Catalog loading must not call the model"), course -> List.of(), output);
+
+        interactor.loadCatalog(0);
+
+        assertEquals(Code.INVALID_INPUT, output.failure);
+        assertTrue(content.catalogRequests.isEmpty());
+        assertTrue(output.pages.isEmpty());
+    }
+
+    @Test
+    void rejectsTheEntireCatalogWhenItContainsAnotherCoursesPage() {
+        content.catalog = List.of(resource(1, "local", CourseResource.Type.PAGE),
+                resource(2, "foreign", CourseResource.Type.PAGE));
+        final var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Catalog loading must not call the model"), course -> List.of(), output);
+
+        interactor.loadCatalog(1);
+
+        assertEquals(Code.INVALID_RESPONSE, output.failure);
+        assertEquals(List.of(1L), content.catalogRequests);
+        assertTrue(output.pages.isEmpty());
+        assertTrue(output.warnings.isEmpty());
+    }
+
+    @Test
     void combinesDefaultsAndSelectionsWithoutReadingDuplicates() {
         content.pages.put("default", page(1, "default"));
         content.pages.put("selected", page(1, "selected"));
@@ -125,6 +152,67 @@ class CourseQuestionInteractorTest {
         interactor.ask(new CourseQuestionInputData(1, "When?", List.of()));
         assertEquals(Code.NO_REFERENCES, output.failure);
         assertEquals(List.of(), content.requests);
+    }
+
+    @Test
+    void rejectsABlankSelectedReferenceBeforeReadingCanvas() {
+        final var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Model must not be called with an invalid reference"), course -> List.of(), output);
+
+        interactor.ask(new CourseQuestionInputData(1, "When is the demo?", List.of(" ")));
+
+        assertEquals(Code.INVALID_INPUT, output.failure);
+        assertTrue(content.catalogRequests.isEmpty());
+        assertTrue(content.requests.isEmpty());
+    }
+
+    @Test
+    void usesAnExplicitReferenceWhenTheCourseCatalogIsUnavailable() {
+        content.catalogError = Code.PERMISSION_DENIED;
+        content.pages.put("timeline", page(1, "timeline"));
+        final var interactor = new CourseQuestionInteractor(content, prompt -> {
+            assertEquals(List.of("Question\nWhen is the demo?", "Reference material\ntimeline\nReference text"),
+                    prompt.getUserParts());
+            return "Demo details";
+        }, course -> List.of(), output);
+
+        interactor.ask(new CourseQuestionInputData(1, "When is the demo?", List.of("timeline")));
+
+        assertEquals(List.of(1L), content.catalogRequests);
+        assertEquals(List.of("timeline"), content.requests);
+        assertEquals(List.of("timeline"), ids(output.sources));
+        assertEquals("Demo details", output.answer);
+        assertNull(output.failure);
+    }
+
+    @Test
+    void reportsTheCatalogFailureWhenNoReferenceWasSelected() {
+        content.catalogError = Code.PERMISSION_DENIED;
+        final var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Model must not be called without a source"), course -> List.of(), output);
+
+        interactor.ask(new CourseQuestionInputData(1, "When is the demo?", List.of()));
+
+        assertEquals(Code.PERMISSION_DENIED, output.failure);
+        assertEquals(List.of(1L), content.catalogRequests);
+        assertTrue(content.requests.isEmpty());
+        assertNull(output.answer);
+    }
+
+    @Test
+    void stopsAutomaticSelectionWhenACandidateReturnsAnotherCoursesPage() {
+        content.catalog = List.of(resource(1, "timeline", CourseResource.Type.PAGE),
+                resource(1, "other", CourseResource.Type.PAGE));
+        content.pages.put("timeline", page(2, "timeline"));
+        content.pages.put("other", page(1, "other"));
+        final var interactor = new CourseQuestionInteractor(content,
+                prompt -> fail("Model must not receive an out-of-course Page"), course -> List.of(), output);
+
+        interactor.ask(new CourseQuestionInputData(1, "Where is the timeline?", List.of()));
+
+        assertEquals(Code.INVALID_RESPONSE, output.failure);
+        assertEquals(List.of("timeline"), content.requests);
+        assertTrue(output.sources.isEmpty());
     }
 
     @Test
@@ -242,10 +330,16 @@ class CourseQuestionInteractorTest {
     private static final class FakeContent implements CourseContentGateway {
         private final Map<String, Page> pages = new LinkedHashMap<>();
         private final List<String> requests = new ArrayList<>();
+        private final List<Long> catalogRequests = new ArrayList<>();
         private List<CourseResource> catalog = List.of();
+        private Code catalogError;
 
         @Override
-        public ResourceListing listContent(long courseId) {
+        public ResourceListing listContent(long courseId) throws CourseQuestionException {
+            catalogRequests.add(courseId);
+            if (catalogError != null) {
+                throw new CourseQuestionException(catalogError);
+            }
             return new ResourceListing(catalog, List.of("Partial catalogue"));
         }
 

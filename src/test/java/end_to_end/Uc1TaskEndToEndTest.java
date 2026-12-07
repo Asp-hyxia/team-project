@@ -1,10 +1,7 @@
 package end_to_end;
 
-import data_access.JsonTaskRepository;
-import entity.Task;
-import interface_adapter.manage_task.ManageTaskController;
-import interface_adapter.manage_task.ManageTaskPresenter;
-import interface_adapter.manage_task.ManageTaskViewModel;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.awt.Component;
 import java.awt.Container;
 import java.net.URI;
@@ -18,20 +15,26 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
+
 import javax.swing.JButton;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import data_access.JsonTaskRepository;
+import entity.Task;
+import interface_adapter.manage_task.ManageTaskController;
+import interface_adapter.manage_task.ManageTaskPresenter;
+import interface_adapter.manage_task.ManageTaskViewModel;
 import use_case.manage_task.ManageTaskInteractor;
 import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskHandoffInteractor;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
 import view.ManageTaskView;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * UC1 acceptance tests: real JSON persistence, use-case handoffs and Swing.
@@ -150,7 +153,7 @@ class Uc1TaskEndToEndTest {
             ManageTaskPresenter presenter = new ManageTaskPresenter(model);
             controller = new ManageTaskController(
                     new ManageTaskInteractor(new JsonTaskRepository(file), presenter),
-                    worker, presenter);
+                    worker, presenter::invalidInput, presenter::storageFailure);
             view = onEdt(() -> new ManageTaskView(controller, model));
             onEdt(() -> { controller.refresh(); return null; });
             awaitUi();

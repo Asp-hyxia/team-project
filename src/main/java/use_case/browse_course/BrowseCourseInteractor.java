@@ -57,15 +57,23 @@ public final class BrowseCourseInteractor implements BrowseCourseInputBoundary {
             final URI url = URI.create(address.strip());
             final Matcher course = COURSE.matcher(url.getRawPath() == null ? "" : url.getRawPath());
             if (sameOrigin(url) && course.matches()) {
-                final CourseBrowseGateway.Home home = gateway.readHome(Long.parseLong(course.group(1)));
-                recent.remember(home.source());
-                return new BrowseCourseHome(home);
+                return open(Long.parseLong(course.group(1)));
             }
         }
         catch (IllegalArgumentException exception) {
             throw invalidLink();
         }
         throw invalidLink();
+    }
+
+    @Override
+    public BrowseCourseHome open(long courseId) throws DiscoveryException {
+        if (courseId <= 0) {
+            throw invalidLink();
+        }
+        final CourseBrowseGateway.Home home = gateway.readHome(courseId);
+        recent.remember(home.source());
+        return new BrowseCourseHome(home);
     }
 
     @Override

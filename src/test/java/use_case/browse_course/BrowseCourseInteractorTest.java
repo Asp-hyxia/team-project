@@ -42,6 +42,25 @@ class BrowseCourseInteractorTest {
     }
 
     @Test
+    void opensACourseWithoutSavingHistoryWhenNoHistoryStoreIsConfigured() throws Exception {
+        final BrowseCourseInteractor browser = new BrowseCourseInteractor(gateway, origin);
+
+        assertEquals(42, browser.open(42).courseId);
+        assertEquals(1, gateway.calls);
+        assertTrue(browser.recentCourses().isEmpty());
+    }
+
+    @Test
+    void rejectsAnInvalidFavoriteIdBeforeReadingOrRememberingTheCourse() {
+        final DiscoveryException failure =
+                assertThrows(DiscoveryException.class, () -> interactor.open(0));
+
+        assertEquals(DiscoveryException.Code.INVALID_INPUT, failure.getCode());
+        assertEquals(0, gateway.calls);
+        assertTrue(interactor.recentCourses().isEmpty());
+    }
+
+    @Test
     void rejectsWrongOriginAndInvalidIdsBeforeAccessingGateway() {
         for (String url :
                 List.of(

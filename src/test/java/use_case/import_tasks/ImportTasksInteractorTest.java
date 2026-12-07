@@ -30,7 +30,7 @@ class ImportTasksInteractorTest {
         final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
         final Capture output = new Capture();
 
-        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
 
         assertNull(output.failure);
@@ -51,7 +51,7 @@ class ImportTasksInteractorTest {
         final Handoff handoff = new Handoff(TaskImportResult.alreadyExists("task-1"));
         final Capture output = new Capture();
 
-        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
 
         assertEquals(ImportTasksOutputData.Status.ALREADY_EXISTS, output.output.outcomes.get(0).status);
@@ -67,7 +67,7 @@ class ImportTasksInteractorTest {
         final ImportTasksInputData.Candidate undated = new ImportTasksInputData.Candidate(
                 ANNOUNCEMENT.getSourceUrl().toString(), "Soon", "", null, null);
 
-        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(missing, undated)));
 
         assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
@@ -80,7 +80,7 @@ class ImportTasksInteractorTest {
         final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
         final Capture output = new Capture();
 
-        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of()));
 
         assertEquals(ImportTasksOutputBoundary.Failure.INVALID_INPUT, output.failure);
@@ -93,7 +93,7 @@ class ImportTasksInteractorTest {
         final Handoff handoff = new Handoff(null, new RuntimeException("storage exploded"));
         final Capture output = new Capture();
 
-        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
 
         assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
@@ -104,7 +104,7 @@ class ImportTasksInteractorTest {
         final Handoff handoff = new Handoff(TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR));
         final Capture output = new Capture();
 
-        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
 
         assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);

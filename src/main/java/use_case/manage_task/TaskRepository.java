@@ -1,9 +1,10 @@
 
 package use_case.manage_task;
 
-import entity.Task;
 import java.util.List;
 import java.util.Optional;
+
+import entity.Task;
 
 public interface TaskRepository {
 

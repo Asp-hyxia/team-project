@@ -11,7 +11,15 @@ public final class RemoveSavedResourceOutputData {
         this.message = message;
     }
 
-    public String getId() { return id; }
-    public boolean isSuccessful() { return successful; }
-    public String getMessage() { return message; }
+    public String getId() {
+        return id;
+    }
+
+    public boolean isSuccessful() {
+        return successful;
+    }
+
+    public String getMessage() {
+        return message;
+    }
 }

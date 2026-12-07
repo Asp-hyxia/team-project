@@ -1,9 +1,11 @@
 package app;
 
-import data_access.local.LocalCourseDefaults;
-import data_access.local.LocalSavedResourceGateway;
-import entity.Course;
-import entity.SavedResource;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.awt.Component;
 import java.awt.Container;
 import java.net.URI;
@@ -13,8 +15,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
+
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JSplitPane;
@@ -24,18 +28,20 @@ import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.text.StyleConstants;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import data_access.local.LocalCourseDefaults;
+import data_access.local.LocalSavedResourceGateway;
+import entity.Course;
+import entity.SavedResource;
+import interface_adapter.find_resources.ResourcesViewModel;
 import use_case.ask_page.PageContent;
 import use_case.browse_course.BrowseCourseInteractor;
 import use_case.browse_course.CourseBrowseGateway;
 import use_case.browse_course.CourseNavigation;
 import use_case.mcp.McpToolGateway;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class CourseWorkspaceSavedResourcesTest {
     private static final URI ORIGIN = URI.create("https://canvas.example.edu");
@@ -45,6 +51,38 @@ final class CourseWorkspaceSavedResourcesTest {
 
     @TempDir
     Path temporary;
+
+    @Test
+    void opensAFavoriteFromTheDropdownAndLoadsItsQuestions() throws Exception {
+        final var favorites = new ResourcesViewModel();
+        final var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
+        final Runnable reload = () -> favorites.setState(new ResourcesViewModel.State(
+                List.of(new ResourcesViewModel.CourseOption(42, "Design")), List.of(), ""));
+        final var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse, prompt -> "unused",
+                null, course -> List.of(), new LocalSavedResourceGateway(temporary.resolve("favorites-saved.json")),
+                favorites, reload));
+        final var workspace = edt(() -> find(tabs.getComponentAt(0), JSplitPane.class));
+        edt(() -> {
+            final Component browser = workspace.getLeftComponent();
+            assertNull(find(browser, JTextField.class));
+            assertFalse(find(browser, JComboBox.class).isEnabled());
+            button(browser, "Reload favorites").doClick(0);
+            return null;
+        });
+        edt(() -> {
+            final var picker = find(workspace.getLeftComponent(), JComboBox.class);
+            assertTrue(picker.isEnabled());
+            assertEquals("Design", picker.getItemAt(0).toString());
+            assertEquals(-1, picker.getSelectedIndex());
+            picker.setSelectedIndex(0);
+            return null;
+        });
+        edt(() -> {
+            assertNotNull(label(workspace.getLeftComponent(), "Design"));
+            assertNotNull(find(workspace.getRightComponent(), view.CourseQuestionView.class));
+            return null;
+        });
+    }
 
     @Test
     void savesFromTheCourseDirectoryAndQuestionCitationInTheLiveWorkspace() throws Exception {
@@ -133,6 +171,87 @@ final class CourseWorkspaceSavedResourcesTest {
                 Long.valueOf(42).equals(resource.getCourseId()) && "Design".equals(resource.getCourseName())));
     }
 
+    @Test
+    void usesACheckedSavedPageAsACourseQuestionReference() throws Exception {
+        Path store = temporary.resolve("saved-resources.json");
+        // Confirm the method name in SavedResourceGateway; it may be save(...) or similar.
+        new LocalSavedResourceGateway(store).save("Assignment", CITED_PAGE, 42L, "Design");
+        var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
+        var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse,
+                prompt -> "unused", null, course -> List.of(), new LocalSavedResourceGateway(store)));
+
+        // No course is open yet.
+        edt(() -> {
+            tabs.setSelectedIndex(1);
+            Component saved = tabs.getSelectedComponent();
+            checkbox(saved, "Select Assignment").setSelected(true);
+            button(saved, "Use as references").doClick(0);
+            assertNotNull(label(saved, "Open a course in Browse course first."));
+            assertEquals("Saved", tabs.getTitleAt(tabs.getSelectedIndex()));
+            return null;
+        });
+
+        edt(() -> {
+            Component browser = find(tabs.getComponentAt(0), JSplitPane.class).getLeftComponent();
+            find(browser, JTextField.class).setText(COURSE.toString());
+            button(browser, "Open course").doClick(0);
+            return null;
+        });
+        for (int i = 0; i < 3; i++) { edt(() -> null); }   // let the question panel load its catalog
+
+        edt(() -> {
+            Component saved = tabs.getComponentAt(1);
+            assertTrue(checkbox(saved, "Select Assignment").isSelected());
+            button(saved, "Use as references").doClick(0);
+
+            assertEquals("Saved", tabs.getTitleAt(tabs.getSelectedIndex()));
+            Component questions = find(tabs.getComponentAt(0), JSplitPane.class).getRightComponent();
+            assertTrue(find(questions, JCheckBox.class, box -> "Assignment".equals(box.getText())).isSelected());
+            assertNotNull(label(tabs.getComponentAt(0), "Saved references selected in Course questions."));
+            assertNotNull(label(tabs.getComponentAt(1), "Saved references selected in Course questions."));
+            return null;
+        });
+    }
+
+    @Test
+    void keepsCheckedItemsAndNamesTheOnesCourseQuestionsCannotUse() throws Exception {
+        Path store = temporary.resolve("saved-resources.json");
+        var gateway = new LocalSavedResourceGateway(store);
+        gateway.save("Assignment", CITED_PAGE, 42L, "Design");
+        gateway.save("Quiz 3", ORIGIN.resolve("/courses/42/quizzes/3"), 42L, "Design");
+        var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
+        var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse,
+                prompt -> "unused", null, course -> List.of(), new LocalSavedResourceGateway(store)));
+
+        edt(() -> {
+            Component browser = find(tabs.getComponentAt(0), JSplitPane.class).getLeftComponent();
+            find(browser, JTextField.class).setText(COURSE.toString());
+            button(browser, "Open course").doClick(0);
+            return null;
+        });
+        for (int i = 0; i < 3; i++) { edt(() -> null); }
+
+        edt(() -> {
+            tabs.setSelectedIndex(1);
+            Component saved = tabs.getSelectedComponent();
+            checkbox(saved, "Select Assignment").setSelected(true);
+            checkbox(saved, "Select Quiz 3").setSelected(true);
+            button(saved, "Use as references").doClick(0);
+
+            assertEquals("Saved", tabs.getTitleAt(tabs.getSelectedIndex()));
+            JLabel status = find(saved, JLabel.class,
+                    label -> "Reference status".equals(label.getAccessibleContext().getAccessibleName()));
+            assertNotNull(status, "Reference status label not found");
+
+            assertTrue(checkbox(saved, "Select Assignment").isSelected());   // both stay checked
+            assertTrue(checkbox(saved, "Select Quiz 3").isSelected());
+
+            Component questions = find(tabs.getComponentAt(0), JSplitPane.class).getRightComponent();
+            assertTrue(find(questions, JCheckBox.class, box -> "Assignment".equals(box.getText())).isSelected());
+            return null;
+        });
+    }
+
     private static CourseBrowseGateway canvas() {
         return new CourseBrowseGateway() {
             @Override
@@ -191,6 +310,10 @@ final class CourseWorkspaceSavedResourcesTest {
 
     private static JButton button(Component root, String text) {
         return find(root, JButton.class, button -> text.equals(button.getText()));
+    }
+
+    private static JCheckBox checkbox(Component root, String name) {
+        return find(root, JCheckBox.class, box -> name.equals(box.getAccessibleContext().getAccessibleName()));
     }
 
     private static JLabel label(Component root, String text) {

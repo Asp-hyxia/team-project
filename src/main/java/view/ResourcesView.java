@@ -148,7 +148,7 @@ public final class ResourcesView extends JPanel {
 
         if (saveModel != null) {
             saveModel.addListener(event -> SwingUtilities.invokeLater(() -> {
-                status.setText(saveModel.getState().message);
+                status.setText(saveModel.getState().getMessage());
                 save.setEnabled(
                         saveController != null
                                 && table.isEnabled()

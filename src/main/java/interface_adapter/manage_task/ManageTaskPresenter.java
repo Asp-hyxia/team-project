@@ -2,6 +2,7 @@ package interface_adapter.manage_task;
 
 import java.util.List;
 import java.util.stream.Collectors;
+
 import use_case.manage_task.ManageTaskOutputBoundary;
 import use_case.manage_task.ManageTaskOutputData;
 
@@ -30,6 +31,14 @@ public final class ManageTaskPresenter implements ManageTaskOutputBoundary {
                 })
                 .collect(Collectors.toList());
         model.setState(new ManageTaskViewModel.State(rows, message(output.outcome)));
+    }
+
+    public void invalidInput() {
+        presentFailure(Failure.INVALID_INPUT);
+    }
+
+    public void storageFailure() {
+        presentFailure(Failure.STORAGE_ERROR);
     }
 
     @Override
