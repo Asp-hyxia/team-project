@@ -9,6 +9,7 @@ import interface_adapter.summarize_announcements.SummarizeAnnouncementsControlle
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
@@ -29,6 +31,8 @@ import javax.swing.table.DefaultTableModel;
 
 /** Course selector and announcement list for UC5. */
 public final class AnnouncementsView extends JPanel {
+    private static final int MAX_BATCH_SIZE = 10;
+    private static final int SUMMARY_SELECTION = 3;
     private final ResourcesViewModel courses;
     private final AnnouncementsController controller;
     private final AnnouncementsViewModel announcementsModel;
@@ -42,9 +46,31 @@ public final class AnnouncementsView extends JPanel {
     private final JTextArea analysisOutput = new JTextArea();
     private final JPanel potentialTodos = new JPanel();
     private final JButton addSelectedTodos = new JButton("Add selected to To-Do");
+    private final JButton refresh = new JButton("Load announcements");
+    private final JButton selectFirst = new JButton("Select first 10");
+    private final JButton summarizeSelected = new JButton();
+    private boolean summarizing;
+    private List<AnnouncementsViewModel.Row> batch = List.of();
+    private int completed;
+    private int succeeded;
     private final DefaultTableModel rows = new DefaultTableModel(
-            new String[]{"Posted", "Announcement", "Potential To-Do"}, 0) {
-        @Override public boolean isCellEditable(int row, int column) { return false; }
+            new String[]{"Posted", "Announcement", "Potential To-Do", "Select"}, 0) {
+        @Override public Class<?> getColumnClass(int column) {
+            return column == SUMMARY_SELECTION ? Boolean.class : String.class;
+        }
+
+        @Override public boolean isCellEditable(int row, int column) {
+            return column == SUMMARY_SELECTION && !summarizing;
+        }
+
+        @Override public void setValueAt(Object value, int row, int column) {
+            if (column == SUMMARY_SELECTION && (summarizing || (Boolean.TRUE.equals(value)
+                    && !Boolean.TRUE.equals(getValueAt(row, column)) && selectedCount() >= MAX_BATCH_SIZE))) {
+                fireTableCellUpdated(row, column);
+                return;
+            }
+            super.setValueAt(value, row, column);
+        }
     };
     private final JTable table = new JTable(rows);
     private List<AnnouncementsViewModel.Row> announcements = List.of();
@@ -65,37 +91,41 @@ public final class AnnouncementsView extends JPanel {
         this.summarizeController = summarizeController;
         this.summarizeModel = summarizeModel;
         this.taskImportController = taskImportController;
-        JButton refresh = new JButton("Load announcements");
-        JButton summarizeAll = new JButton("Summarize all");
-        JButton summarizeSelected = new JButton("Summarize selected");
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
         controls.add(new JLabel("Course:"));
         controls.add(coursePicker);
         controls.add(refresh);
-        controls.add(summarizeAll);
+        controls.add(selectFirst);
         controls.add(summarizeSelected);
         add(controls, BorderLayout.NORTH);
 
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
+        table.moveColumn(SUMMARY_SELECTION, 0);
+        var selectionColumn = table.getColumnModel().getColumn(0);
+        selectionColumn.setMaxWidth(64);
+        selectionColumn.setPreferredWidth(54);
+        rows.addTableModelListener(event -> {
+            if (event.getColumn() == SUMMARY_SELECTION) { updateBatchControls(); }
+        });
 
         int postedWidth =
                 table.getFontMetrics(table.getFont()).stringWidth("0000-00-00 00:00") + 16;
 
         var columns = table.getColumnModel();
-        columns.getColumn(0).setMinWidth(postedWidth);
-        columns.getColumn(0).setMaxWidth(postedWidth);
-        columns.getColumn(0).setPreferredWidth(postedWidth);
+        columns.getColumn(1).setMinWidth(postedWidth);
+        columns.getColumn(1).setMaxWidth(postedWidth);
+        columns.getColumn(1).setPreferredWidth(postedWidth);
 
-        columns.getColumn(1).setPreferredWidth(280); // Announcement
-        columns.getColumn(2).setPreferredWidth(500); // Potential To-Do
+        columns.getColumn(2).setPreferredWidth(280); // Announcement
+        columns.getColumn(3).setPreferredWidth(500); // Potential To-Do
         details.setEditable(false);
         details.setLineWrap(true);
         details.setWrapStyleWord(true);
         analysisOutput.setEditable(false);
         analysisOutput.setLineWrap(true);
         analysisOutput.setWrapStyleWord(true);
-        javax.swing.JTabbedPane detailTabs = new javax.swing.JTabbedPane();
+        JTabbedPane detailTabs = new JTabbedPane();
         detailTabs.addTab("Announcement", new JScrollPane(details));
         detailTabs.addTab("Summary and suggestions", new JScrollPane(analysisOutput));
         potentialTodos.setLayout(new BoxLayout(potentialTodos, BoxLayout.Y_AXIS));
@@ -110,30 +140,9 @@ public final class AnnouncementsView extends JPanel {
         add(status, BorderLayout.SOUTH);
 
         refresh.addActionListener(event -> loadSelectedCourse());
-        summarizeAll.addActionListener(event -> {
-            if (announcements.isEmpty()) {
-                status.setText("Load a course with announcements first.");
-                return;
-            }
-            analysisOutput.setText("");
-            clearPotentialTodos();
-            detailTabs.setSelectedIndex(1);
-            status.setText("Summarizing " + announcements.size() + " announcement(s)…");
-            summarizeController.summarizeAll(announcementUrls());
-        });
-        summarizeSelected.addActionListener(event -> {
-            int selected = table.getSelectedRow();
-            if (selected < 0) {
-                status.setText("Select an announcement to summarize.");
-                return;
-            }
-            int modelRow = table.convertRowIndexToModel(selected);
-            analysisOutput.setText("");
-            clearPotentialTodos();
-            detailTabs.setSelectedIndex(1);
-            status.setText("Summarizing selected announcement…");
-            summarizeController.summarize(announcements.get(modelRow).url);
-        });
+        selectFirst.addActionListener(event -> selectFirstBatch());
+        summarizeSelected.addActionListener(event -> summarizeSelection(detailTabs));
+        updateBatchControls();
         addSelectedTodos.addActionListener(event -> addSelectedToDoItems());
         coursePicker.addActionListener(event -> {
             if (!updatingCourses) { loadSelectedCourse(); }
@@ -173,8 +182,65 @@ public final class AnnouncementsView extends JPanel {
         }
     }
 
-    private List<String> announcementUrls() {
-        return announcements.stream().map(row -> row.url).collect(Collectors.toList());
+    private int selectedCount() {
+        int selected = 0;
+        for (int row = 0; row < rows.getRowCount(); row++) {
+            if (Boolean.TRUE.equals(rows.getValueAt(row, SUMMARY_SELECTION))) { selected++; }
+        }
+        return selected;
+    }
+
+    private void updateBatchControls() {
+        int selected = selectedCount();
+        summarizeSelected.setText("Summarize selected (" + selected + "/" + MAX_BATCH_SIZE + ")");
+        summarizeSelected.setEnabled(!summarizing && selected > 0);
+        selectFirst.setEnabled(!summarizing && rows.getRowCount() > 0);
+        selectFirst.setText(selected > 0 ? "Clear selection" : "Select first " + MAX_BATCH_SIZE);
+    }
+
+    private void selectFirstBatch() {
+        if (selectedCount() > 0) {
+            for (int row = 0; row < rows.getRowCount(); row++) {
+                if (Boolean.TRUE.equals(rows.getValueAt(row, SUMMARY_SELECTION))) {
+                    rows.setValueAt(false, row, SUMMARY_SELECTION);
+                }
+            }
+            return;
+        }
+        for (int row = 0; row < Math.min(rows.getRowCount(), MAX_BATCH_SIZE); row++) {
+            rows.setValueAt(true, table.convertRowIndexToModel(row), SUMMARY_SELECTION);
+        }
+    }
+
+    private void summarizeSelection(JTabbedPane detailTabs) {
+        if (table.isEditing()) { table.getCellEditor().stopCellEditing(); }
+        List<AnnouncementsViewModel.Row> checked = new ArrayList<>();
+        for (int row = 0; row < announcements.size(); row++) {
+            if (Boolean.TRUE.equals(rows.getValueAt(row, SUMMARY_SELECTION))) { checked.add(announcements.get(row)); }
+        }
+        if (summarizing || checked.isEmpty() || checked.size() > MAX_BATCH_SIZE) { return; }
+        batch = List.copyOf(checked);
+        completed = 0;
+        succeeded = 0;
+        summarizing = true;
+        refresh.setEnabled(false);
+        coursePicker.setEnabled(false);
+        updateBatchControls();
+        analysisOutput.setText("");
+        clearPotentialTodos();
+        detailTabs.setSelectedIndex(1);
+        status.setText("Summarizing 0 / " + batch.size() + " announcements…");
+        summarizeController.summarizeAll(batch.stream().map(row -> row.url).collect(Collectors.toList()),
+                () -> SwingUtilities.invokeLater(this::finishBatch));
+    }
+
+    private void finishBatch() {
+        status.setText("Summarized " + succeeded + " / " + batch.size() + " announcements.");
+        summarizing = false;
+        batch = List.of();
+        refresh.setEnabled(true);
+        coursePicker.setEnabled(true);
+        updateBatchControls();
     }
 
     private void render(AnnouncementsViewModel.State state) {
@@ -184,15 +250,16 @@ public final class AnnouncementsView extends JPanel {
         details.setText("");
         for (AnnouncementsViewModel.Row row : state.rows) {
             rows.addRow(new Object[]{row.posted, row.title,
-                    taskMarkers.getOrDefault(row.url, "Not analyzed")});
+                    taskMarkers.getOrDefault(row.url, "Not analyzed"), false});
         }
         if (!announcements.isEmpty()) { table.setRowSelectionInterval(0, 0); }
+        updateBatchControls();
     }
 
     private void showSelectedAnnouncement() {
         int selected = table.getSelectedRow();
         if (selected < 0 || selected >= announcements.size()) { details.setText(""); return; }
-        AnnouncementsViewModel.Row row = announcements.get(selected);
+        AnnouncementsViewModel.Row row = announcements.get(table.convertRowIndexToModel(selected));
         details.setText(row.title + "\n\n" + row.plainText + "\n\nCanvas source: " + row.url);
         details.setCaretPosition(0);
     }
@@ -215,15 +282,25 @@ public final class AnnouncementsView extends JPanel {
             }
         }
         StringBuilder text = new StringBuilder();
-        if (!state.rows.isEmpty()) { text.append(state.rows.get(0).title).append("\n"); }
+        if (summarizing && completed < batch.size()) {
+            text.append(batch.get(completed).title).append("\n");
+            completed++;
+            if (!state.rows.isEmpty()) { succeeded++; }
+            status.setText("Summarizing " + completed + " / " + batch.size() + " announcements…");
+        } else if (!state.rows.isEmpty()) {
+            text.append(state.rows.get(0).title).append("\n");
+        }
         if (!state.message.isBlank()) { text.append(state.message).append("\n"); }
         if (!state.summary.isBlank()) { text.append("\nSummary\n").append(state.summary).append("\n"); }
         appendDeadlineCandidates(text, state.deadlineCandidates);
         if (!state.retrievalNote.isBlank()) { text.append("\n").append(state.retrievalNote); }
         if (text.length() > 0) {
-            if (analysisOutput.getText().isBlank()) { analysisOutput.setText(text.toString()); }
-            else { analysisOutput.append("\n\n--------------------\n\n" + text); }
-            analysisOutput.setCaretPosition(0);
+            if (analysisOutput.getText().isBlank()) {
+                analysisOutput.setText(text.toString());
+                analysisOutput.setCaretPosition(0);
+            } else {
+                analysisOutput.append("\n\n--------------------\n\n" + text);
+            }
         }
     }
 

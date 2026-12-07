@@ -31,7 +31,15 @@ public final class SummarizeAnnouncementsController {
 
     /** Analyzes the requested announcements sequentially on one worker task. */
     public void summarizeAll(List<String> announcementUrls) {
-        if (!running.compareAndSet(false, true)) { return; }
+        summarizeAll(announcementUrls, () -> { });
+    }
+
+    /** Runs the completion action after the selected batch has been processed. */
+    public void summarizeAll(List<String> announcementUrls, Runnable finished) {
+        if (!running.compareAndSet(false, true)) {
+            finished.run();
+            return;
+        }
         try {
             worker.execute(() -> {
                 try {
@@ -42,11 +50,15 @@ public final class SummarizeAnnouncementsController {
                             output.presentFailure(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
                         }
                     }
-                } finally { running.set(false); }
+                } finally {
+                    running.set(false);
+                    finished.run();
+                }
             });
         } catch (RejectedExecutionException exception) {
             running.set(false);
             output.presentFailure(SummarizeAnnouncementsException.Code.SERVICE_BUSY);
+            finished.run();
         }
     }
 }
