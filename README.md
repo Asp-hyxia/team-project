@@ -57,9 +57,27 @@ See [Shared Entities and Interfaces](docs/SHARED_ENTITIES_AND_INTERFACES.md) for
 
 ## Run and Test
 
+### Run the executable JAR
+
+With desktop Java 11 or later installed, run this command next to the downloaded JAR.
+
+```sh
+java -jar canvas-academic-assistant.jar
+```
+
+On the first launch, **Settings** opens for you to enter your Canvas base URL and access token. Add a DeepSeek API key to enable AI features, then click **Save and Apply**. You can reopen **Settings** from the workspace later. The app masks token fields and saves the settings in `~/.canvas-academic-assistant/settings.properties`.
+
+To build the JAR yourself, run `./mvnw clean package` on macOS or Linux, or `.\mvnw.cmd clean package` in Windows PowerShell. Share `target/canvas-academic-assistant.jar`, which contains the app and its runtime dependencies.
+
 ### Start the application after cloning
 
 Install a desktop **JDK 11 or later**. The first run downloads the pinned Maven version and the project dependencies, so it needs internet access. The [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/) manages Maven for the project.
+
+Run `./run.sh` on macOS or Linux, or `.\run.cmd` in Windows PowerShell, from the repository root. These launchers open the same Swing workspace and first-run Settings screen as the JAR. Once connected, choose a course from **Canvas favorites** in **Browse course**. The workspace also provides **Course questions**, **Saved**, **To-Do**, **Upcoming Deadlines**, and **Announcements**.
+
+### Optional manual API configuration
+
+For script-driven or existing setups, you can configure the same settings file before starting the app.
 
 Copy [settings.example.properties](settings.example.properties) to the `.canvas-academic-assistant` folder in your home directory and name the copy `settings.properties`.
 
@@ -87,8 +105,6 @@ Edit that copy and fill in your own values. Enter values without surrounding quo
 | `CANVAS_TOKEN` | Your Canvas access token |
 | `DEEPSEEK_API_KEY` | Your DeepSeek API key for course questions, announcement summaries, and calendar generation |
 | `DEEPSEEK_MODEL` | Optional model override. The default is `deepseek-flash`. |
-
-Run `./run.sh` on macOS or Linux, or `.\run.cmd` in Windows PowerShell, from the repository root. Both launchers build and open the live Swing workspace. In **Browse course**, select a course from **Canvas favorites**. The same window provides **Course questions**, **Saved**, **To-Do**, **Upcoming Deadlines**, and **Announcements**.
 
 You can also import `pom.xml` into IntelliJ and run `app.Main`. Any nonblank environment variable with a name from the table overrides the corresponding setting in the file. Keep credentials in your home directory or local environment.
 
