@@ -1,8 +1,9 @@
 package use_case.announcements;
 
-import entity.Announcement;
 import java.time.LocalDate;
 import java.util.List;
+
+import entity.Announcement;
 
 /** Loads announcements for one course and inclusive date range. */
 public interface AnnouncementGateway {

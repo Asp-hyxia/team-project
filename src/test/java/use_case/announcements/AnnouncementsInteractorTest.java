@@ -1,6 +1,10 @@
 package use_case.announcements;
 
-import entity.Announcement;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -8,9 +12,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import entity.Announcement;
 
 class AnnouncementsInteractorTest {
     private static final long COURSE = 42;
@@ -20,6 +25,56 @@ class AnnouncementsInteractorTest {
             Instant.parse("2026-12-01T15:00:00Z"), "Project update", "<p>Submit by December 15.</p>",
             URI.create("https://canvas.example.edu/courses/42/discussion_topics/1"));
 
+    @Test
+    void loadsTrailingYearCachesAnnouncementsAndPresentsPlainText() {
+        final Gateway gateway = new Gateway();
+        final Catalog catalog = new Catalog();
+        final OutputCapture output = new OutputCapture();
+
+        new AnnouncementsInteractor(gateway, catalog, new Extractor(), output, CLOCK)
+                .execute(new AnnouncementsInputData(COURSE));
+
+        assertTrue(output.loading);
+        assertNull(output.failure);
+        assertEquals(COURSE, gateway.courseId);
+        assertEquals(LocalDate.of(2026, 12, 5), gateway.end);
+        assertEquals(LocalDate.of(2025, 12, 5), gateway.start);
+        assertEquals(List.of(ANNOUNCEMENT), catalog.cached);
+
+        assertEquals(1, output.output.announcements.size());
+        final AnnouncementsOutputData.AnnouncementSummary summary = output.output.announcements.get(0);
+        assertEquals("Project update", summary.title);
+        assertEquals("https://canvas.example.edu/courses/42/discussion_topics/1", summary.url);
+        assertEquals(Instant.parse("2026-12-01T15:00:00Z"), summary.postedAt);
+        assertEquals("Submit by December 15.", summary.plainText);
+    }
+
+    @Test
+    void invalidCourseFailsBeforeCallingTheGateway() {
+        final Gateway gateway = new Gateway();
+        final OutputCapture output = new OutputCapture();
+
+        new AnnouncementsInteractor(gateway, new Catalog(), new Extractor(), output, CLOCK)
+                .execute(new AnnouncementsInputData(0));
+
+        assertEquals(AnnouncementsException.Code.INVALID_INPUT, output.failure);
+        assertFalse(output.loading);
+        assertNull(gateway.end);
+    }
+
+    @Test
+    void gatewayFailureCodeIsPreserved() {
+        final Gateway gateway = new Gateway();
+        gateway.failure = new AnnouncementsException(AnnouncementsException.Code.PERMISSION_DENIED);
+        final OutputCapture output = new OutputCapture();
+
+        new AnnouncementsInteractor(gateway, new Catalog(), new Extractor(), output, CLOCK)
+                .execute(new AnnouncementsInputData(COURSE));
+
+        assertEquals(AnnouncementsException.Code.PERMISSION_DENIED, output.failure);
+        assertNull(output.output);
+    }
+
     private static final class Gateway implements AnnouncementGateway {
         private long courseId;
         private LocalDate start;
@@ -28,12 +83,14 @@ class AnnouncementsInteractorTest {
         private AnnouncementsException failure;
 
         @Override
-        public List<Announcement> listAnnouncements(long courseId, LocalDate startDate, LocalDate endDate)
+        public List<Announcement> listAnnouncements(long requestedCourseId, LocalDate startDate, LocalDate endDate)
                 throws AnnouncementsException {
-            this.courseId = courseId;
+            this.courseId = requestedCourseId;
             this.start = startDate;
             this.end = endDate;
-            if (failure != null) { throw failure; }
+            if (failure != null) {
+                throw failure;
+            }
             return result;
         }
     }
@@ -66,58 +123,16 @@ class AnnouncementsInteractorTest {
         private AnnouncementsOutputData output;
         private AnnouncementsException.Code failure;
 
-        @Override public void presentLoading() { loading = true; }
-        @Override public void present(AnnouncementsOutputData output) { this.output = output; }
-        @Override public void presentFailure(AnnouncementsException.Code code) { this.failure = code; }
-    }
+        @Override public void presentLoading() {
+            loading = true;
+        }
 
-    @Test
-    void loadsTrailingYearCachesAnnouncementsAndPresentsPlainText() {
-        Gateway gateway = new Gateway();
-        Catalog catalog = new Catalog();
-        OutputCapture output = new OutputCapture();
+        @Override public void present(AnnouncementsOutputData presented) {
+            this.output = presented;
+        }
 
-        new AnnouncementsInteractor(gateway, catalog, new Extractor(), output, CLOCK)
-                .execute(new AnnouncementsInputData(COURSE));
-
-        assertTrue(output.loading);
-        assertNull(output.failure);
-        assertEquals(COURSE, gateway.courseId);
-        assertEquals(LocalDate.of(2026, 12, 5), gateway.end);
-        assertEquals(LocalDate.of(2025, 12, 5), gateway.start);
-        assertEquals(List.of(ANNOUNCEMENT), catalog.cached);
-
-        assertEquals(1, output.output.announcements.size());
-        AnnouncementsOutputData.AnnouncementSummary summary = output.output.announcements.get(0);
-        assertEquals("Project update", summary.title);
-        assertEquals("https://canvas.example.edu/courses/42/discussion_topics/1", summary.url);
-        assertEquals(Instant.parse("2026-12-01T15:00:00Z"), summary.postedAt);
-        assertEquals("Submit by December 15.", summary.plainText);
-    }
-
-    @Test
-    void invalidCourseFailsBeforeCallingTheGateway() {
-        Gateway gateway = new Gateway();
-        OutputCapture output = new OutputCapture();
-
-        new AnnouncementsInteractor(gateway, new Catalog(), new Extractor(), output, CLOCK)
-                .execute(new AnnouncementsInputData(0));
-
-        assertEquals(AnnouncementsException.Code.INVALID_INPUT, output.failure);
-        assertFalse(output.loading);
-        assertNull(gateway.end);
-    }
-
-    @Test
-    void gatewayFailureCodeIsPreserved() {
-        Gateway gateway = new Gateway();
-        gateway.failure = new AnnouncementsException(AnnouncementsException.Code.PERMISSION_DENIED);
-        OutputCapture output = new OutputCapture();
-
-        new AnnouncementsInteractor(gateway, new Catalog(), new Extractor(), output, CLOCK)
-                .execute(new AnnouncementsInputData(COURSE));
-
-        assertEquals(AnnouncementsException.Code.PERMISSION_DENIED, output.failure);
-        assertNull(output.output);
+        @Override public void presentFailure(AnnouncementsException.Code code) {
+            this.failure = code;
+        }
     }
 }

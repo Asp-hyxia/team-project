@@ -6,5 +6,7 @@ public interface ImportTasksOutputBoundary {
 
     void presentFailure(Failure failure);
 
-    enum Failure { INVALID_INPUT, SERVICE_BUSY, UNEXPECTED_FAILURE }
+    enum Failure {
+        INVALID_INPUT, SERVICE_BUSY, UNEXPECTED_FAILURE
+    }
 }

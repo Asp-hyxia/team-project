@@ -33,6 +33,11 @@ import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel
 
 /** Course selector and announcement list for UC5. */
 public final class AnnouncementsView extends JPanel {
+    private static final int COMPONENT_GAP = 8;
+    private static final int POSTED_WIDTH_PADDING = 16;
+    private static final int ANNOUNCEMENT_COLUMN_WIDTH = 280;
+    private static final int POTENTIAL_TODO_COLUMN_WIDTH = 500;
+    private static final double TABLE_RESIZE_WEIGHT = 0.55;
     private static final int MAX_BATCH_SIZE = 10;
     private static final int SUMMARY_SELECTION = 3;
     private static final int TASK_MARKER_COLUMN = 2;
@@ -90,7 +95,7 @@ public final class AnnouncementsView extends JPanel {
             SummarizeAnnouncementsController summarizeController,
             SummarizeAnnouncementsViewModel summarizeModel,
             AnnouncementTaskImportController taskImportController) {
-        super(new BorderLayout(8, 8));
+        super(new BorderLayout(COMPONENT_GAP, COMPONENT_GAP));
         this.controller = controller;
         this.announcementsModel = announcementsModel;
         this.importModel = importModel;
@@ -102,7 +107,7 @@ public final class AnnouncementsView extends JPanel {
         configureTable();
         final JTabbedPane detailTabs = createDetailTabs();
         final JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT, new JScrollPane(table), detailTabs);
-        content.setResizeWeight(0.55);
+        content.setResizeWeight(TABLE_RESIZE_WEIGHT);
         add(content, BorderLayout.CENTER);
         add(status, BorderLayout.SOUTH);
 
@@ -155,14 +160,15 @@ public final class AnnouncementsView extends JPanel {
             }
         });
 
-        final int postedWidth = table.getFontMetrics(table.getFont()).stringWidth("0000-00-00 00:00") + 16;
+        final int postedWidth = table.getFontMetrics(table.getFont()).stringWidth("0000-00-00 00:00")
+                + POSTED_WIDTH_PADDING;
         final var postedColumn = columns.getColumn(1);
         postedColumn.setMinWidth(postedWidth);
         postedColumn.setMaxWidth(postedWidth);
         postedColumn.setPreferredWidth(postedWidth);
 
-        columns.getColumn(2).setPreferredWidth(280);
-        columns.getColumn(3).setPreferredWidth(500);
+        columns.getColumn(2).setPreferredWidth(ANNOUNCEMENT_COLUMN_WIDTH);
+        columns.getColumn(3).setPreferredWidth(POTENTIAL_TODO_COLUMN_WIDTH);
     }
 
     private JTabbedPane createDetailTabs() {

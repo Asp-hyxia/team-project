@@ -3,6 +3,7 @@ package interface_adapter.announcements;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+
 import use_case.announcements.AnnouncementsException;
 import use_case.announcements.AnnouncementsInputBoundary;
 import use_case.announcements.AnnouncementsInputData;
@@ -23,7 +24,8 @@ public final class AnnouncementsController {
     public void load(long courseId) {
         try {
             worker.execute(() -> interactor.execute(new AnnouncementsInputData(courseId)));
-        } catch (RejectedExecutionException exception) {
+        }
+        catch (RejectedExecutionException exception) {
             onError.present(AnnouncementsException.Code.SERVICE_BUSY);
         }
     }

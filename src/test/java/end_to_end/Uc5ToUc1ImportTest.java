@@ -1,5 +1,16 @@
 package end_to_end;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
 import data_access.InMemoryAnnouncementCatalog;
 import data_access.InMemoryTaskRepository;
 import entity.Announcement;
@@ -7,16 +18,9 @@ import entity.Task;
 import interface_adapter.import_tasks.AnnouncementTaskImportController;
 import interface_adapter.import_tasks.ImportTasksPresenter;
 import interface_adapter.import_tasks.ImportTasksViewModel;
-import java.net.URI;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.List;
-import org.junit.jupiter.api.Test;
 import use_case.import_tasks.ImportTasksInteractor;
 import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskHandoffInteractor;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class Uc5ToUc1ImportTest {
     private static final Announcement ANNOUNCEMENT = new Announcement(

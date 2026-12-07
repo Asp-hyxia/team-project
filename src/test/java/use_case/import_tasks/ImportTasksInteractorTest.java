@@ -1,19 +1,22 @@
 package use_case.import_tasks;
 
-import data_access.InMemoryAnnouncementCatalog;
-import entity.Announcement;
-import entity.Task;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+
 import org.junit.jupiter.api.Test;
+
+import data_access.InMemoryAnnouncementCatalog;
+import entity.Announcement;
+import entity.Task;
 import use_case.manage_task.ManageTaskOutputBoundary;
 import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class ImportTasksInteractorTest {
     private static final Announcement ANNOUNCEMENT = new Announcement(
@@ -22,59 +25,10 @@ class ImportTasksInteractorTest {
             "Submit the project by December 15.",
             URI.create("https://canvas.example.edu/courses/42/discussion_topics/7"));
 
-    private static final class Handoff implements TaskHandoffInputBoundary {
-        private final TaskImportResult result;
-        private final RuntimeException error;
-        private TaskImportRequest request;
-
-        private Handoff(TaskImportResult result) {
-            this(result, null);
-        }
-
-        private Handoff(TaskImportResult result, RuntimeException error) {
-            this.result = result;
-            this.error = error;
-        }
-
-        @Override
-        public TaskImportResult importTask(TaskImportRequest request) {
-            this.request = request;
-            if (error != null) { throw error; }
-            return result;
-        }
-
-        @Override
-        public List<Task> listPersonalTasks() {
-            return List.of();
-        }
-    }
-
-    private static final class Capture implements ImportTasksOutputBoundary {
-        private ImportTasksOutputData output;
-        private Failure failure;
-
-        @Override
-        public void present(ImportTasksOutputData output) { this.output = output; }
-
-        @Override
-        public void presentFailure(Failure failure) { this.failure = failure; }
-    }
-
-    private static InMemoryAnnouncementCatalog catalogWith(Announcement... announcements) {
-        InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
-        catalog.replaceAll(List.of(announcements));
-        return catalog;
-    }
-
-    private static ImportTasksInputData.Candidate datedCandidate() {
-        return new ImportTasksInputData.Candidate(ANNOUNCEMENT.getSourceUrl().toString(),
-                "Submit project", "2026-12-15", LocalDate.of(2026, 12, 15), null);
-    }
-
     @Test
     void selectedCandidateIsMappedToUc1RequestWithStableImportKey() {
-        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
@@ -94,8 +48,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void alreadyExistingTaskIsReportedAsAlreadyExists() {
-        Handoff handoff = new Handoff(TaskImportResult.alreadyExists("task-1"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.alreadyExists("task-1"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
@@ -105,12 +59,12 @@ class ImportTasksInteractorTest {
 
     @Test
     void missingAnnouncementAndUndatedCandidateBothFailWithoutTouchingUc1() {
-        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
-        Capture output = new Capture();
-        ImportTasksInputData.Candidate missing = new ImportTasksInputData.Candidate(
+        final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        final Capture output = new Capture();
+        final ImportTasksInputData.Candidate missing = new ImportTasksInputData.Candidate(
                 "https://canvas.example.edu/courses/42/discussion_topics/99",
                 "Unknown", "2026-12-15", LocalDate.of(2026, 12, 15), null);
-        ImportTasksInputData.Candidate undated = new ImportTasksInputData.Candidate(
+        final ImportTasksInputData.Candidate undated = new ImportTasksInputData.Candidate(
                 ANNOUNCEMENT.getSourceUrl().toString(), "Soon", "", null, null);
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
@@ -123,8 +77,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void emptySelectionIsPresentedAsInvalidInput() {
-        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of()));
@@ -135,9 +89,9 @@ class ImportTasksInteractorTest {
     }
 
     @Test
-    void unexpectedUc1FailureBecomesAFailedOutcome() {
-        Handoff handoff = new Handoff(null, new RuntimeException("storage exploded"));
-        Capture output = new Capture();
+    void unexpectedUc1FailureBecomesFailedOutcome() {
+        final Handoff handoff = new Handoff(null, new RuntimeException("storage exploded"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
@@ -147,12 +101,67 @@ class ImportTasksInteractorTest {
 
     @Test
     void uc1StorageFailureIsReportedAsFailedOutcome() {
-        Handoff handoff = new Handoff(TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff::importTask, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
 
         assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
+    }
+
+    private static InMemoryAnnouncementCatalog catalogWith(Announcement... announcements) {
+        final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+        catalog.replaceAll(List.of(announcements));
+        return catalog;
+    }
+
+    private static ImportTasksInputData.Candidate datedCandidate() {
+        return new ImportTasksInputData.Candidate(ANNOUNCEMENT.getSourceUrl().toString(),
+                "Submit project", "2026-12-15", LocalDate.of(2026, 12, 15), null);
+    }
+
+    private static final class Handoff implements TaskHandoffInputBoundary {
+        private final TaskImportResult result;
+        private final RuntimeException error;
+        private TaskImportRequest request;
+
+        private Handoff(TaskImportResult importResult) {
+            this(importResult, null);
+        }
+
+        private Handoff(TaskImportResult importResult, RuntimeException importError) {
+            this.result = importResult;
+            this.error = importError;
+        }
+
+        @Override
+        public TaskImportResult importTask(TaskImportRequest taskRequest) {
+            this.request = taskRequest;
+            if (error != null) {
+                throw error;
+            }
+            return result;
+        }
+
+        @Override
+        public List<Task> listPersonalTasks() {
+            return List.of();
+        }
+    }
+
+    private static final class Capture implements ImportTasksOutputBoundary {
+        private ImportTasksOutputData output;
+        private Failure failure;
+
+        @Override
+        public void present(ImportTasksOutputData presented) {
+            this.output = presented;
+        }
+
+        @Override
+        public void presentFailure(Failure reason) {
+            this.failure = reason;
+        }
     }
 }

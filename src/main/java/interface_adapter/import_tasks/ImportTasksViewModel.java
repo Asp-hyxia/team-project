@@ -9,7 +9,9 @@ import java.util.Objects;
 
 /** Import outcomes shown next to the selected suggestions. */
 public final class ImportTasksViewModel {
-    public enum Status { CREATED, ALREADY_EXISTS, FAILED }
+    public enum Status {
+        CREATED, ALREADY_EXISTS, FAILED
+    }
 
     public static final class Outcome {
         public final String announcementUrl;
@@ -43,13 +45,17 @@ public final class ImportTasksViewModel {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state = new State("", List.of());
 
-    public State getState() { return state; }
+    public State getState() {
+        return state;
+    }
 
     public void setState(State next) {
-        State previous = state;
+        final State previous = state;
         state = next;
         changes.firePropertyChange("state", previous, next);
     }
 
-    public void addListener(PropertyChangeListener listener) { changes.addPropertyChangeListener(listener); }
+    public void addListener(PropertyChangeListener listener) {
+        changes.addPropertyChangeListener(listener);
+    }
 }

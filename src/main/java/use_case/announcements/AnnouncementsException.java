@@ -14,5 +14,7 @@ public final class AnnouncementsException extends Exception {
         this.code = code;
     }
 
-    public Code getCode() { return code; }
+    public Code getCode() {
+        return code;
+    }
 }

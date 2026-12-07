@@ -63,13 +63,17 @@ public final class SummarizeAnnouncementsViewModel {
     private volatile State state =
             new State(List.of(), "", "Select an announcement, then summarize it.", "", List.of());
 
-    public State getState() { return state; }
+    public State getState() {
+        return state;
+    }
 
     public void setState(State next) {
-        State previous = state;
+        final State previous = state;
         state = next;
         changes.firePropertyChange("state", previous, next);
     }
 
-    public void addListener(PropertyChangeListener listener) { changes.addPropertyChangeListener(listener); }
+    public void addListener(PropertyChangeListener listener) {
+        changes.addPropertyChangeListener(listener);
+    }
 }

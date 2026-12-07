@@ -1,8 +1,9 @@
 package use_case.announcements;
 
-import entity.Announcement;
 import java.util.List;
 import java.util.Optional;
+
+import entity.Announcement;
 
 /**
  * Port for the announcements currently loaded for the selected course.

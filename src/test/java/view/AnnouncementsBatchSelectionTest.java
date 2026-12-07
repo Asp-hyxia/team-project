@@ -51,7 +51,7 @@ final class AnnouncementsBatchSelectionTest {
         final Queue<Runnable> pending = new ArrayDeque<>();
         final List<String> requested = new ArrayList<>();
         final SummarizeAnnouncementsController summarize = new SummarizeAnnouncementsController(input -> {
-            final String url = input.announcementUrl;
+            final String url = input.getAnnouncementUrl();
             requested.add(url);
             final AnnouncementsViewModel.Row post = posts.stream().filter(row -> row.url.equals(url)).findFirst()
                     .orElseThrow();

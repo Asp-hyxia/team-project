@@ -13,7 +13,9 @@ public final class ImportTasksOutputData {
         this.outcomes = List.copyOf(Objects.requireNonNull(outcomes));
     }
 
-    public enum Status { CREATED, ALREADY_EXISTS, FAILED }
+    public enum Status {
+        CREATED, ALREADY_EXISTS, FAILED
+    }
 
     public static final class Outcome {
         public final String announcementUrl;

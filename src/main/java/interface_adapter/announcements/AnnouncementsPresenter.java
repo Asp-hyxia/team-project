@@ -6,6 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+
 import use_case.announcements.AnnouncementsException;
 import use_case.announcements.AnnouncementsOutputBoundary;
 import use_case.announcements.AnnouncementsOutputData;
@@ -29,16 +30,18 @@ public final class AnnouncementsPresenter implements AnnouncementsOutputBoundary
 
     @Override
     public void present(AnnouncementsOutputData output) {
-        List<AnnouncementsViewModel.Row> rows = output.announcements.stream()
+        final List<AnnouncementsViewModel.Row> rows = output.announcements.stream()
                 .sorted(Comparator.comparing(
                         (AnnouncementsOutputData.AnnouncementSummary summary) -> summary.postedAt).reversed())
-                .map(summary -> new AnnouncementsViewModel.Row(
-                        summary.url,
-                        summary.title,
-                        POSTED.format(summary.postedAt.atZone(zone)),
-                        summary.plainText))
+                .map(summary -> {
+                    return new AnnouncementsViewModel.Row(
+                            summary.url,
+                            summary.title,
+                            POSTED.format(summary.postedAt.atZone(zone)),
+                            summary.plainText);
+                })
                 .collect(Collectors.toList());
-        String message = rows.isEmpty()
+        final String message = rows.isEmpty()
                 ? "No announcements in the last year."
                 : rows.size() + " announcement(s), newest first.";
         model.setState(new AnnouncementsViewModel.State(rows, message));
