@@ -160,6 +160,9 @@ public final class AppBuilder {
             DeadlineGateway deadlines,
             AnnouncementGateway announcements) {
 
+        final ResourcesViewModel resourceModel = new ResourcesViewModel();
+        final Runnable reloadFavorites = favoritesLoader(resources, worker, resourceModel);
+
         JTabbedPane tabs = buildMcpWorkspace(
                 tools,
                 worker,
@@ -167,7 +170,9 @@ public final class AppBuilder {
                 questionModel,
                 initialCourse,
                 defaults,
-                new LocalSavedResourceGateway()
+                new LocalSavedResourceGateway(),
+                resourceModel,
+                reloadFavorites
         );
 
         // Shared task repository for UC1, UC5 and UC6
@@ -206,26 +211,6 @@ public final class AppBuilder {
                 );
 
         tabs.addTab("To-Do", taskView);
-
-        // Course list
-        ResourcesViewModel resourceModel =
-                new ResourcesViewModel();
-
-        FindResourcesPresenter resourcePresenter =
-                new FindResourcesPresenter(resourceModel);
-
-        FindResourcesInteractor resourceInteractor =
-                new FindResourcesInteractor(
-                        resources,
-                        resourcePresenter
-                );
-
-        FindResourcesController resourceController =
-                new FindResourcesController(
-                        resourceInteractor,
-                        worker,
-                        resourcePresenter::presentFailure
-                );
 
         // UC6 ViewModel
         DeadlineBriefingViewModel deadlineModel =
@@ -357,16 +342,32 @@ public final class AppBuilder {
         });
 
         // Load available courses
-        resourceController.search(null, "");
+        reloadFavorites.run();
         taskController.refresh();
 
         return tabs;
     }
 
 
+    private static Runnable favoritesLoader(ResourceGateway resources, Executor worker, ResourcesViewModel model) {
+        final FindResourcesPresenter presenter = new FindResourcesPresenter(model);
+        final FindResourcesInteractor interactor = new FindResourcesInteractor(resources, presenter);
+        final FindResourcesController controller = new FindResourcesController(interactor, worker, presenter::presentFailure);
+        return () -> controller.search(null, "");
+    }
+
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
-                                         QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
+                                         QuestionModelGateway questionModel, String initialCourse,
+                                         LongFunction<List<String>> defaults,
                                          SavedResourceGateway gateway) {
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults, gateway, null, null);
+    }
+
+    static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
+                                         QuestionModelGateway questionModel, String initialCourse,
+                                         LongFunction<List<String>> defaults,
+                                         SavedResourceGateway gateway, ResourcesViewModel favorites,
+                                         Runnable reloadFavorites) {
         JTabbedPane tabs = new JTabbedPane();
         JPanel course = new JPanel(new BorderLayout());
         JLabel saveStatus = new JLabel(" ");
@@ -375,7 +376,7 @@ public final class AppBuilder {
         var saved = new SavedWorkspace(worker, gateway,
                 selected -> useSavedReferences(selected, course, tabs, saveStatus));
         course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
-                initialCourse, saved.controller, defaults), BorderLayout.CENTER);
+                initialCourse, saved.controller, defaults, favorites, reloadFavorites), BorderLayout.CENTER);
         saved.model.addListener(event -> SwingUtilities.invokeLater(
                 () -> saveStatus.setText(saved.model.getState().getMessage())));
         course.add(saveStatus, BorderLayout.SOUTH);
@@ -464,17 +465,20 @@ public final class AppBuilder {
 
     public static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
             CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse) {
-        return buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse, null, ignored -> List.of());
+        return buildBrowseWorkspace(browse, worker, content, questionModel, initialCourse,
+                null, ignored -> List.of(), null, null);
     }
 
     private static JComponent buildBrowseWorkspace(BrowseCourseInputBoundary browse, Executor worker,
             CourseContentGateway content, QuestionModelGateway questionModel, String initialCourse,
-            SaveResourceController saveController, LongFunction<List<String>> defaults) {
+            SaveResourceController saveController, LongFunction<List<String>> defaults,
+            ResourcesViewModel favorites, Runnable reloadFavorites) {
         BrowseCourseViewModel model = new BrowseCourseViewModel();
         BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
         BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
                 SwingUtilities::invokeLater);
-        BrowseCourseView browser = new BrowseCourseView(controller, model, saveController);
+        final BrowseCourseView browser = new BrowseCourseView(
+                controller, model, saveController, favorites, reloadFavorites);
         JComponent workspace = content == null || questionModel == null ? browser
                 : courseWorkspace(browser, model, worker, content, questionModel, saveController, defaults);
         if (initialCourse != null) { browser.openCourse(initialCourse); }

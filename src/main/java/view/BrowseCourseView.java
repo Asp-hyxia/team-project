@@ -1,15 +1,18 @@
 package view;
 
-import interface_adapter.browse_course.BrowseCourseController;
-import interface_adapter.browse_course.BrowseCourseViewModel;
-import interface_adapter.saved_resources.SaveResourceController;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
+import java.awt.Point;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.function.Consumer;
+
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
@@ -20,29 +23,21 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.event.HyperlinkEvent;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
-import java.awt.Point;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
-import java.net.URISyntaxException;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.Element;
 import javax.swing.text.html.HTML;
 import javax.swing.text.html.HTMLDocument;
 
-public final class BrowseCourseView extends JPanel {
-    /** The href and visible text of a link in the preview. */
-    private static final class PreviewLink {
-        final String href;
-        final String text;
+import org.jsoup.Jsoup;
+import org.jsoup.safety.Safelist;
 
-        PreviewLink(String href, String text) {
-            this.href = href;
-            this.text = text;
-        }
-    }
+import interface_adapter.browse_course.BrowseCourseController;
+import interface_adapter.browse_course.BrowseCourseViewModel;
+import interface_adapter.find_resources.ResourcesViewModel;
+import interface_adapter.saved_resources.SaveResourceController;
+
+public final class BrowseCourseView extends JPanel {
     private final JTextField address = new JTextField(24);
     private final JButton open = new JButton("Open course");
     private final JButton original = new JButton("Open original in Canvas");
@@ -56,55 +51,44 @@ public final class BrowseCourseView extends JPanel {
     private long courseRevision;
 
     public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model) {
-        this(controller, model, null, null);
+        this(controller, model, null, null, null, null);
     }
 
     public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model,
             SaveResourceController saveController) {
-        this(controller, model, null, saveController);
+        this(controller, model, null, saveController, null, null);
     }
 
     BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser) {
-        this(controller, model, browser, null);
+        this(controller, model, browser, null, null, null);
+    }
+
+    public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model,
+            SaveResourceController saveController, ResourcesViewModel favorites, Runnable reloadFavorites) {
+        this(controller, model, null, saveController, favorites, reloadFavorites);
     }
 
     private BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser,
-            SaveResourceController saveController) {
+            SaveResourceController saveController, ResourcesViewModel favorites, Runnable reloadFavorites) {
         super(new BorderLayout(8, 8));
-        Consumer<URI> openLink = browser == null ? this::openExternal : browser;
-        JLabel label = new JLabel("Canvas course URL");
-        label.setLabelFor(address);
-        JPanel linkRow = new JPanel(new BorderLayout(6, 0));
-        linkRow.add(label, BorderLayout.WEST);
-        linkRow.add(address, BorderLayout.CENTER);
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
-        actions.add(open);
-        actions.add(recent);
-        actions.add(original);
-        JPanel controls = new JPanel(new BorderLayout());
-        controls.add(linkRow, BorderLayout.NORTH);
-        controls.add(actions, BorderLayout.SOUTH);
-        JPanel header = new JPanel(new BorderLayout());
-        title.putClientProperty("html.disable", Boolean.TRUE);
-        header.add(controls, BorderLayout.NORTH);
-        header.add(title, BorderLayout.SOUTH);
-        add(header, BorderLayout.NORTH);
-        CourseDirectoryTree directory = new CourseDirectoryTree(controller, openLink);
-        JButton save = new JButton("Save selected resource");
-        if (saveController != null) {
-            save.setEnabled(false);
-            save.setToolTipText("Right-click an item to select it without opening it, then click Save.");
-            actions.add(save);
-            save.addActionListener(event -> {
-                var state = model.state();
-                var resource = directory.selectedResource();
-                if (!state.loading && state.courseId > 0 && resource != null) {
-                    saveController.save(resource.title, resource.source.toASCIIString(),
-                            state.courseId, state.courseName);
-                }
-            });
+        final Consumer<URI> openLink = browser == null ? this::openExternal : browser;
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
+        final JComponent selector;
+        if (favorites == null) {
+            selector = addressRow();
+            actions.add(open);
+            actions.add(recent);
         }
-        JButton findAttachments = new JButton("Find module PDFs");
+        else {
+            selector = new CanvasFavoritesPicker(controller, model, favorites, reloadFavorites);
+        }
+        addHeader(selector, actions);
+        final CourseDirectoryTree directory = new CourseDirectoryTree(controller, openLink);
+        final JButton save = resourceSaveButton(model, directory, saveController);
+        if (saveController != null) {
+            actions.add(save);
+        }
+        final JButton findAttachments = new JButton("Find module PDFs");
         findAttachments.setToolTipText("Select a module to check its Pages for linked PDFs.");
         findAttachments.setEnabled(false);
         actions.add(findAttachments);
@@ -114,8 +98,9 @@ public final class BrowseCourseView extends JPanel {
         });
         findAttachments.addActionListener(event ->
                 controller.discoverModuleAttachments(model.state().courseId, directory.selectedModule()));
-        JScrollPane directoryPane = new JScrollPane(directory);
-        JSplitPane previewLayout = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, directoryPane, new JScrollPane(preview));
+        final JScrollPane directoryPane = new JScrollPane(directory);
+        final JSplitPane previewLayout =
+                new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, directoryPane, new JScrollPane(preview));
         previewLayout.setDividerLocation(230);
         courseContent.add(previewLayout, BorderLayout.CENTER);
         add(courseContent, BorderLayout.CENTER);
@@ -125,15 +110,72 @@ public final class BrowseCourseView extends JPanel {
         open.addActionListener(event -> controller.open(address.getText()));
         address.addActionListener(event -> open.doClick());
         original.addActionListener(event -> {
-            var state = model.state();
+            final var state = model.state();
             openLink.accept(state.pageSource == null ? state.source : state.pageSource);
         });
+        bindPreviewLinks(controller, model, directory, openLink);
+        if (saveController != null) {
+            bindPreviewSave(model, saveController);
+        }
+        bindRecentCourses(controller);
+        model.addListener(event -> {
+            final var state = model.state();
+            findAttachments.setEnabled(!state.loading && directory.selectedModule() > 0);
+            updateDirectory(model, directory, directoryPane, previewLayout);
+            save.setEnabled(!state.loading && directory.selectedResource() != null);
+            render(state);
+        });
+        render(model.state());
+    }
+
+    private JButton resourceSaveButton(BrowseCourseViewModel model, CourseDirectoryTree directory,
+            SaveResourceController saveController) {
+        final JButton save = new JButton("Save selected resource");
+        if (saveController != null) {
+            save.setEnabled(false);
+            save.setToolTipText("Right-click an item to select it without opening it, then click Save.");
+            save.addActionListener(event -> {
+                final var state = model.state();
+                final var resource = directory.selectedResource();
+                if (!state.loading && state.courseId > 0 && resource != null) {
+                    saveController.save(resource.title, resource.source.toASCIIString(), state.courseId, state.courseName);
+                }
+            });
+        }
+        return save;
+    }
+
+    private JPanel addressRow() {
+        final JLabel label = new JLabel("Canvas course URL");
+        label.setLabelFor(address);
+        final JPanel row = new JPanel(new BorderLayout(6, 0));
+        row.add(label, BorderLayout.WEST);
+        row.add(address, BorderLayout.CENTER);
+        return row;
+    }
+
+    private void addHeader(JComponent selector, JPanel actions) {
+        actions.add(original);
+        final JPanel controls = new JPanel(new BorderLayout());
+        controls.add(selector, BorderLayout.NORTH);
+        controls.add(actions, BorderLayout.SOUTH);
+        final JPanel header = new JPanel(new BorderLayout());
+        title.putClientProperty("html.disable", Boolean.TRUE);
+        header.add(controls, BorderLayout.NORTH);
+        header.add(title, BorderLayout.SOUTH);
+        add(header, BorderLayout.NORTH);
+    }
+
+    private void bindPreviewLinks(BrowseCourseController controller, BrowseCourseViewModel model,
+            CourseDirectoryTree directory, Consumer<URI> openLink) {
         preview.addHyperlinkListener(event -> {
-            var state = model.state();
+            final var state = model.state();
             if (event.getEventType() != HyperlinkEvent.EventType.ACTIVATED || state.loading
-                    || state.pageSource == null || event.getDescription() == null) { return; }
+                    || state.pageSource == null || event.getDescription() == null) {
+                return;
+            }
             try {
-                URI target = state.pageSource.resolve(event.getDescription().replace(" ", "%20"));
+                final URI target = state.pageSource.resolve(event.getDescription().replace(" ", "%20"));
                 if (controller.isModulesLink(state.courseId, target)) {
                     directory.showModules();
                     return;
@@ -141,45 +183,50 @@ public final class BrowseCourseView extends JPanel {
                 if (!controller.follow(state.courseId, target, () -> openLink.accept(target))) {
                     openLink.accept(target);
                 }
-            } catch (IllegalArgumentException exception) {
+            }
+            catch (IllegalArgumentException exception) {
                 status.setText("This link could not be opened.");
             }
         });
-        if (saveController != null) {
-            preview.setToolTipText("Right-click a link to save it.");
-            preview.addMouseListener(new MouseAdapter() {
-                @Override public void mousePressed(MouseEvent event) { showSaveMenu(event); }
-                @Override public void mouseReleased(MouseEvent event) { showSaveMenu(event); }
+    }
 
-                private void showSaveMenu(MouseEvent event) {
-                    if (!event.isPopupTrigger()) { return; }
-                    var state = model.state();
-                    if (state.loading || state.courseId <= 0 || state.pageSource == null) { return; }
-                    PreviewLink link = linkAt(event.getPoint());
-                    if (link == null) { return; }
-                    URI target;
-                    try {
-                        target = savableLink(state.pageSource, link.href);
-                    } catch (IllegalArgumentException | URISyntaxException exception) {
-                        status.setText("This link could not be saved.");
-                        return;
-                    }
-                    if (target == null) { return; }
-                    String name = link.text.isEmpty() ? target.toASCIIString() : link.text;
-                    JMenuItem item = new JMenuItem("Save link \"" + shorten(name) + "\"");
-                    item.putClientProperty("html.disable", Boolean.TRUE);
-                    item.addActionListener(choice ->
-                            saveController.save(name, target.toASCIIString(), state.courseId, state.courseName));
-                    JPopupMenu menu = new JPopupMenu();
-                    menu.add(item);
-                    menu.show(preview, event.getX(), event.getY());
+    private void bindPreviewSave(BrowseCourseViewModel model, SaveResourceController saveController) {
+        preview.setToolTipText("Right-click a link to save it.");
+        preview.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent event) { showSaveMenu(event); }
+            @Override public void mouseReleased(MouseEvent event) { showSaveMenu(event); }
+
+            private void showSaveMenu(MouseEvent event) {
+                if (!event.isPopupTrigger()) { return; }
+                final var state = model.state();
+                if (state.loading || state.courseId <= 0 || state.pageSource == null) { return; }
+                final PreviewLink link = linkAt(event.getPoint());
+                if (link == null) { return; }
+                URI target;
+                try {
+                    target = savableLink(state.pageSource, link.href);
+                } catch (IllegalArgumentException | URISyntaxException exception) {
+                    status.setText("This link could not be saved.");
+                    return;
                 }
-            });
-        }
+                if (target == null) { return; }
+                final String name = link.text.isEmpty() ? target.toASCIIString() : link.text;
+                final JMenuItem item = new JMenuItem("Save link \"" + shorten(name) + "\"");
+                item.putClientProperty("html.disable", Boolean.TRUE);
+                item.addActionListener(choice ->
+                        saveController.save(name, target.toASCIIString(), state.courseId, state.courseName));
+                final JPopupMenu menu = new JPopupMenu();
+                menu.add(item);
+                menu.show(preview, event.getX(), event.getY());
+            }
+        });
+    }
+
+    private void bindRecentCourses(BrowseCourseController controller) {
         recent.addActionListener(event -> {
-            JPopupMenu menu = new JPopupMenu();
+            final JPopupMenu menu = new JPopupMenu();
             for (String link : controller.recentCourses()) {
-                JMenuItem item = new JMenuItem(link);
+                final JMenuItem item = new JMenuItem(link);
                 item.addActionListener(choice -> {
                     address.setText(link);
                     controller.open(link);
@@ -187,34 +234,34 @@ public final class BrowseCourseView extends JPanel {
                 menu.add(item);
             }
             if (menu.getComponentCount() == 0) {
-                JMenuItem empty = new JMenuItem("No recent courses");
+                final JMenuItem empty = new JMenuItem("No recent courses");
                 empty.setEnabled(false);
                 menu.add(empty);
             }
             menu.show(recent, 0, recent.getHeight());
         });
-        model.addListener(event -> {
-            var state = model.state();
-            findAttachments.setEnabled(!state.loading && directory.selectedModule() > 0);
-            if (state.courseId > 0 && !state.loading && model.courseRevision() != courseRevision) {
-                courseRevision = model.courseRevision();
-                directory.showCourse(state.courseId, model.modulesHome(), model.tabs(), model.navigationWarning());
-                if (state.pageSource == null && previewLayout.getParent() == courseContent) {
-                    previewLayout.setLeftComponent(null);
-                    courseContent.remove(previewLayout);
-                    courseContent.add(directoryPane, BorderLayout.CENTER);
-                } else if (state.pageSource != null && directoryPane.getParent() == courseContent) {
-                    courseContent.remove(directoryPane);
-                    previewLayout.setLeftComponent(directoryPane);
-                    courseContent.add(previewLayout, BorderLayout.CENTER);
-                }
-                courseContent.revalidate();
-                courseContent.repaint();
-            }
-            save.setEnabled(!state.loading && directory.selectedResource() != null);
-            render(state);
-        });
-        render(model.state());
+    }
+
+    private void updateDirectory(BrowseCourseViewModel model, CourseDirectoryTree directory,
+            JScrollPane directoryPane, JSplitPane previewLayout) {
+        final var state = model.state();
+        if (state.courseId <= 0 || state.loading || model.courseRevision() == courseRevision) {
+            return;
+        }
+        courseRevision = model.courseRevision();
+        directory.showCourse(state.courseId, model.modulesHome(), model.tabs(), model.navigationWarning());
+        if (state.pageSource == null && previewLayout.getParent() == courseContent) {
+            previewLayout.setLeftComponent(null);
+            courseContent.remove(previewLayout);
+            courseContent.add(directoryPane, BorderLayout.CENTER);
+        }
+        else if (state.pageSource != null && directoryPane.getParent() == courseContent) {
+            courseContent.remove(directoryPane);
+            previewLayout.setLeftComponent(directoryPane);
+            courseContent.add(previewLayout, BorderLayout.CENTER);
+        }
+        courseContent.revalidate();
+        courseContent.repaint();
     }
 
     private void render(BrowseCourseViewModel.State state) {
@@ -374,6 +421,17 @@ public final class BrowseCourseView extends JPanel {
             url.setEditable(false);
             JOptionPane.showMessageDialog(this, url, "Open this address in your browser",
                     JOptionPane.INFORMATION_MESSAGE);
+        }
+    }
+
+    /** The href and visible text of a link in the preview. */
+    private static final class PreviewLink {
+        final String href;
+        final String text;
+
+        PreviewLink(String href, String text) {
+            this.href = href;
+            this.text = text;
         }
     }
 }

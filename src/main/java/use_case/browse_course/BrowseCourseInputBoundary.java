@@ -18,6 +18,15 @@ public interface BrowseCourseInputBoundary {
     BrowseCourseHome open(String address) throws DiscoveryException;
 
     /**
+     * Opens a course selected from the Canvas course list.
+     *
+     * @param courseId Canvas course ID
+     * @return course information for the browser
+     * @throws DiscoveryException if the requested Canvas data cannot be read
+     */
+    BrowseCourseHome open(long courseId) throws DiscoveryException;
+
+    /**
      * Reads the destination Page within the selected course.
      *
      * @param courseId Canvas course ID
