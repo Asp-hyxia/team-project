@@ -31,22 +31,22 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
     @Override
     public void present(SummarizeAnnouncementsOutputData output) {
         final List<SummarizeAnnouncementsViewModel.Row> rows = List.of(new SummarizeAnnouncementsViewModel.Row(
-                output.announcementTitle,
-                DATE.format(output.postedAt.atZone(zone).toLocalDate()),
-                output.announcementUrl));
-        final List<SummarizeAnnouncementsViewModel.DeadlineCandidate> candidates = output.candidates.stream()
+                output.getAnnouncementTitle(),
+                DATE.format(output.getPostedAt().atZone(zone).toLocalDate()),
+                output.getAnnouncementUrl()));
+        final List<SummarizeAnnouncementsViewModel.DeadlineCandidate> candidates = output.getCandidates().stream()
                 .map(candidate -> {
                     return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
-                            candidate.title,
-                            candidate.due,
-                            candidate.evidence,
-                            candidate.dueDate,
-                            candidate.dueAt,
-                            output.announcementUrl);
+                            candidate.getTitle(),
+                            candidate.getDue(),
+                            candidate.getEvidence(),
+                            candidate.getDueDate(),
+                            candidate.getDueAt(),
+                            output.getAnnouncementUrl());
                 })
                 .collect(Collectors.toList());
-        model.setState(new SummarizeAnnouncementsViewModel.State(rows, output.summary,
-                "Announcement analyzed.", "Analyzed " + RETRIEVED.format(output.retrievedAt.atZone(zone)),
+        model.setState(new SummarizeAnnouncementsViewModel.State(rows, output.getSummary(),
+                "Announcement analyzed.", "Analyzed " + RETRIEVED.format(output.getRetrievedAt().atZone(zone)),
                 candidates));
     }
 

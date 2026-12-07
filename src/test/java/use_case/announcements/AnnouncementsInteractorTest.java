@@ -1,6 +1,9 @@
 package use_case.announcements;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.time.Clock;
@@ -21,65 +24,6 @@ class AnnouncementsInteractorTest {
     private static final Announcement ANNOUNCEMENT = new Announcement("a1", COURSE, "STA237", "STA237",
             Instant.parse("2026-12-01T15:00:00Z"), "Project update", "<p>Submit by December 15.</p>",
             URI.create("https://canvas.example.edu/courses/42/discussion_topics/1"));
-
-    private static final class Gateway implements AnnouncementGateway {
-        private long courseId;
-        private LocalDate start;
-        private LocalDate end;
-        private List<Announcement> result = List.of(ANNOUNCEMENT);
-        private AnnouncementsException failure;
-
-        @Override
-        public List<Announcement> listAnnouncements(long courseId, LocalDate startDate, LocalDate endDate)
-                throws AnnouncementsException {
-            this.courseId = courseId;
-            this.start = startDate;
-            this.end = endDate;
-            if (failure != null) {
-                throw failure;
-            }
-            return result;
-        }
-    }
-
-    private static final class Catalog implements AnnouncementCatalog {
-        private List<Announcement> cached = List.of();
-
-        @Override
-        public void replaceAll(List<Announcement> announcements) {
-            cached = List.copyOf(announcements);
-        }
-
-        @Override
-        public Optional<Announcement> findBySourceUrl(String sourceUrl) {
-            return cached.stream()
-                    .filter(announcement -> announcement.getSourceUrl().toString().equals(sourceUrl))
-                    .findFirst();
-        }
-    }
-
-    private static final class Extractor implements AnnouncementTextExtractor {
-        @Override
-        public String plainText(String html) {
-            return html.replace("<p>", "").replace("</p>", "");
-        }
-    }
-
-    private static final class OutputCapture implements AnnouncementsOutputBoundary {
-        private boolean loading;
-        private AnnouncementsOutputData output;
-        private AnnouncementsException.Code failure;
-
-        @Override public void presentLoading() {
-            loading = true;
-        }
-        @Override public void present(AnnouncementsOutputData output) {
-            this.output = output;
-        }
-        @Override public void presentFailure(AnnouncementsException.Code code) {
-            this.failure = code;
-        }
-    }
 
     @Test
     void loadsTrailingYearCachesAnnouncementsAndPresentsPlainText() {
@@ -129,5 +73,66 @@ class AnnouncementsInteractorTest {
 
         assertEquals(AnnouncementsException.Code.PERMISSION_DENIED, output.failure);
         assertNull(output.output);
+    }
+
+    private static final class Gateway implements AnnouncementGateway {
+        private long courseId;
+        private LocalDate start;
+        private LocalDate end;
+        private List<Announcement> result = List.of(ANNOUNCEMENT);
+        private AnnouncementsException failure;
+
+        @Override
+        public List<Announcement> listAnnouncements(long requestedCourseId, LocalDate startDate, LocalDate endDate)
+                throws AnnouncementsException {
+            this.courseId = requestedCourseId;
+            this.start = startDate;
+            this.end = endDate;
+            if (failure != null) {
+                throw failure;
+            }
+            return result;
+        }
+    }
+
+    private static final class Catalog implements AnnouncementCatalog {
+        private List<Announcement> cached = List.of();
+
+        @Override
+        public void replaceAll(List<Announcement> announcements) {
+            cached = List.copyOf(announcements);
+        }
+
+        @Override
+        public Optional<Announcement> findBySourceUrl(String sourceUrl) {
+            return cached.stream()
+                    .filter(announcement -> announcement.getSourceUrl().toString().equals(sourceUrl))
+                    .findFirst();
+        }
+    }
+
+    private static final class Extractor implements AnnouncementTextExtractor {
+        @Override
+        public String plainText(String html) {
+            return html.replace("<p>", "").replace("</p>", "");
+        }
+    }
+
+    private static final class OutputCapture implements AnnouncementsOutputBoundary {
+        private boolean loading;
+        private AnnouncementsOutputData output;
+        private AnnouncementsException.Code failure;
+
+        @Override public void presentLoading() {
+            loading = true;
+        }
+
+        @Override public void present(AnnouncementsOutputData presented) {
+            this.output = presented;
+        }
+
+        @Override public void presentFailure(AnnouncementsException.Code code) {
+            this.failure = code;
+        }
     }
 }

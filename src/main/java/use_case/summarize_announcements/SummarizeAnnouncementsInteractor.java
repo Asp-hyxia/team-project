@@ -41,12 +41,12 @@ public final class SummarizeAnnouncementsInteractor implements SummarizeAnnounce
 
     @Override
     public void execute(SummarizeAnnouncementsInputData input) {
-        if (input == null || input.announcementUrl == null || input.announcementUrl.isBlank()) {
+        if (input == null || input.getAnnouncementUrl() == null || input.getAnnouncementUrl().isBlank()) {
             presenter.presentFailure(SummarizeAnnouncementsException.Code.INVALID_INPUT);
             return;
         }
 
-        final Announcement announcement = catalog.findBySourceUrl(input.announcementUrl).orElse(null);
+        final Announcement announcement = catalog.findBySourceUrl(input.getAnnouncementUrl()).orElse(null);
         if (announcement == null) {
             presenter.presentFailure(SummarizeAnnouncementsException.Code.ANNOUNCEMENT_NOT_LOADED);
             return;

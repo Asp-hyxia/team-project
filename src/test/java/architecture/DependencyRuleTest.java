@@ -1,10 +1,16 @@
 package architecture;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.*;
-import java.util.*;
-import java.util.regex.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
@@ -21,9 +27,9 @@ class DependencyRuleTest {
                 "infrastructure", Set.of("java", "com", "entity", "use_case", "infrastructure"));
         final Pattern imports = Pattern.compile("(?m)^import (?:static )?([a-zA-Z_][\\w]*)\\.");
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
-            for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".java"))::iterator) {
+            for (Path file : (Iterable<Path>) files.filter(path -> path.toString().endsWith(".java"))::iterator) {
                 final String layer = Path.of("src/main/java").relativize(file).getName(0).toString();
-                if (layer.equals("app")) {
+                if ("app".equals(layer)) {
                     continue;
                 }
                 assertTrue(allowed.containsKey(layer), "Unknown layer: " + file);

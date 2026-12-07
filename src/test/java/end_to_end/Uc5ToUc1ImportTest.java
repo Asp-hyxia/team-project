@@ -1,6 +1,8 @@
 package end_to_end;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.URI;
 import java.time.Instant;
@@ -27,27 +29,6 @@ class Uc5ToUc1ImportTest {
             Instant.parse("2026-12-01T15:00:00Z"), "Project update",
             "Submit the project by December 15.",
             URI.create("https://canvas.example.edu/courses/42/discussion_topics/7"));
-
-    private static final class Fixture {
-        private final InMemoryTaskRepository repository = new InMemoryTaskRepository();
-        private final ImportTasksViewModel model = new ImportTasksViewModel();
-        private final AnnouncementTaskImportController controller;
-
-        private Fixture() {
-            final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
-            catalog.replaceAll(List.of(ANNOUNCEMENT));
-            final TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
-            final ImportTasksInteractor interactor = new ImportTasksInteractor(
-                    catalog, uc1, new ImportTasksPresenter(model));
-            controller = new AnnouncementTaskImportController(interactor, Runnable::run, failure -> { });
-        }
-    }
-
-    private static SummarizeAnnouncementsViewModel.DeadlineCandidate datedCandidate() {
-        return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
-                "Submit project", "2026-12-15", "by December 15",
-                LocalDate.of(2026, 12, 15), null, ANNOUNCEMENT.getSourceUrl().toString());
-    }
 
     @Test
     void selectedCandidateFlowsThroughUc5ImportUseCaseIntoUc1AndDeduplicates() {
@@ -90,5 +71,26 @@ class Uc5ToUc1ImportTest {
         assertEquals(ImportTasksViewModel.Status.FAILED, fixture.model.getState().outcomes.get(0).status);
         assertEquals("Added 0, already in To-Do 0, failed 1.", fixture.model.getState().message);
         assertTrue(fixture.repository.findAll().isEmpty());
+    }
+
+    private static SummarizeAnnouncementsViewModel.DeadlineCandidate datedCandidate() {
+        return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
+                "Submit project", "2026-12-15", "by December 15",
+                LocalDate.of(2026, 12, 15), null, ANNOUNCEMENT.getSourceUrl().toString());
+    }
+
+    private static final class Fixture {
+        private final InMemoryTaskRepository repository = new InMemoryTaskRepository();
+        private final ImportTasksViewModel model = new ImportTasksViewModel();
+        private final AnnouncementTaskImportController controller;
+
+        private Fixture() {
+            final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+            catalog.replaceAll(List.of(ANNOUNCEMENT));
+            final TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
+            final ImportTasksInteractor interactor = new ImportTasksInteractor(
+                    catalog, uc1, new ImportTasksPresenter(model));
+            controller = new AnnouncementTaskImportController(interactor, Runnable::run, failure -> { });
+        }
     }
 }

@@ -1,6 +1,8 @@
 package interface_adapter.summarize_announcements;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -15,31 +17,6 @@ import use_case.import_tasks.ImportTasksInputData;
 import use_case.import_tasks.ImportTasksOutputBoundary;
 
 class AnnouncementTaskImportControllerTest {
-    private static final class RecordingInteractor implements ImportTasksInputBoundary {
-        private final List<ImportTasksInputData> inputs = new ArrayList<>();
-
-        @Override
-        public void execute(ImportTasksInputData input) {
-            inputs.add(input);
-        }
-    }
-
-    private static final class RecordingError implements ImportTasksErrorCallback {
-        private ImportTasksOutputBoundary.Failure failure;
-
-        @Override
-        public void present(ImportTasksOutputBoundary.Failure failure) {
-            this.failure = failure;
-        }
-    }
-
-    private static SummarizeAnnouncementsViewModel.DeadlineCandidate candidate() {
-        return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
-                "Submit project", "2026-12-15", "by December 15",
-                LocalDate.of(2026, 12, 15), null,
-                "https://canvas.example.edu/courses/42/discussion_topics/7");
-    }
-
     @Test
     void rejectedSchedulingPresentsServiceBusyThroughTheCallback() {
         final RecordingInteractor interactor = new RecordingInteractor();
@@ -70,5 +47,30 @@ class AnnouncementTaskImportControllerTest {
         assertEquals("2026-12-15", mapped.due);
         assertEquals(LocalDate.of(2026, 12, 15), mapped.dueDate);
         assertNull(mapped.dueAt);
+    }
+
+    private static SummarizeAnnouncementsViewModel.DeadlineCandidate candidate() {
+        return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
+                "Submit project", "2026-12-15", "by December 15",
+                LocalDate.of(2026, 12, 15), null,
+                "https://canvas.example.edu/courses/42/discussion_topics/7");
+    }
+
+    private static final class RecordingInteractor implements ImportTasksInputBoundary {
+        private final List<ImportTasksInputData> inputs = new ArrayList<>();
+
+        @Override
+        public void execute(ImportTasksInputData input) {
+            inputs.add(input);
+        }
+    }
+
+    private static final class RecordingError implements ImportTasksErrorCallback {
+        private ImportTasksOutputBoundary.Failure failure;
+
+        @Override
+        public void present(ImportTasksOutputBoundary.Failure reason) {
+            this.failure = reason;
+        }
     }
 }
