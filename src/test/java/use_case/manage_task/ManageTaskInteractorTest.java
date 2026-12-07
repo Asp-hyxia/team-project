@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
 import java.time.LocalDate;
+import java.time.Instant;
 
 import org.junit.jupiter.api.Test;
 
@@ -175,5 +176,48 @@ class ManageTaskInteractorTest {
                 ManageTaskOutputData.Outcome.ALREADY_EXISTS,
                 capture.output.outcome);
         assertEquals(1, capture.output.tasks.size());
+    }
+
+    @Test
+    void rejectsInvalidTaskCommands() {
+        Capture capture = new Capture();
+        ManageTaskInteractor interactor = new ManageTaskInteractor(
+                new InMemoryTaskRepository(), capture);
+
+        interactor.execute(null);
+        assertEquals(ManageTaskOutputBoundary.Failure.INVALID_INPUT,
+                capture.failure);
+
+        interactor.execute(ManageTaskInputData.complete(null));
+        assertEquals(ManageTaskOutputBoundary.Failure.INVALID_INPUT,
+                capture.failure);
+
+        interactor.execute(ManageTaskInputData.delete(" "));
+        assertEquals(ManageTaskOutputBoundary.Failure.INVALID_INPUT,
+                capture.failure);
+
+        interactor.execute(ManageTaskInputData.delete("missing-id"));
+        assertEquals(ManageTaskOutputBoundary.Failure.TASK_NOT_FOUND,
+                capture.failure);
+    }
+
+    @Test
+    void createTimedInputDataIsSupported() {
+        final Instant due = Instant.parse("2026-12-10T15:00:00Z");
+        final ManageTaskInputData input =
+                ManageTaskInputData.createTimed("Study Java", due);
+
+        assertEquals(ManageTaskInputData.Action.CREATE, input.action);
+        assertEquals("Study Java", input.title);
+        assertEquals(due, input.dueAt);
+        assertNull(input.dueDate);
+    }
+
+    @Test
+    void taskStorageExceptionPreservesMessage() {
+        final TaskStorageException exception =
+                new TaskStorageException("Storage unavailable");
+
+        assertEquals("Storage unavailable", exception.getMessage());
     }
 }

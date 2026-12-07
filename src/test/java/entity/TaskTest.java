@@ -83,4 +83,23 @@ class TaskTest {
                         null, null, null
                 ));
     }
+    @Test
+    void rejectsInvalidImportMetadata() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, null, " ", null, null));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, null, null, " ", null));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, null, null, null, " "));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> new Task("1", "Test", false,
+                        null, null, URI.create("http://example.com"),
+                        null, null, null));
+    }
 }

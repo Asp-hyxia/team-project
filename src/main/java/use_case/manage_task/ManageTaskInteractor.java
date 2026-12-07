@@ -54,9 +54,6 @@ public final class ManageTaskInteractor
                 case DELETE:
                     deleteTask(input.taskId);
                     break;
-                default:
-                    presenter.presentFailure(
-                            Failure.INVALID_INPUT);
             }
         }
         catch (TaskStorageException exception) {
