@@ -23,7 +23,7 @@ class ManageTaskViewTest {
             ManageTaskPresenter presenter = new ManageTaskPresenter(model);
             ManageTaskController controller = new ManageTaskController(
                     new ManageTaskInteractor(new InMemoryTaskRepository(), presenter),
-                    Runnable::run, presenter);
+                    Runnable::run, presenter::invalidInput, presenter::storageFailure);
             ManageTaskView view = new ManageTaskView(controller, model);
             controller.refresh();
 

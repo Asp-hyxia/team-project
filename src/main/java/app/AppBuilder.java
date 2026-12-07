@@ -77,16 +77,15 @@ import interface_adapter.deadline_briefing.DeadlineBriefingViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsPresenter;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
-import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
-import interface_adapter.summarize_announcements.ImportTasksPresenter;
-import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.import_tasks.AnnouncementTaskImportController;
+import interface_adapter.import_tasks.ImportTasksPresenter;
+import interface_adapter.import_tasks.ImportTasksViewModel;
 import interface_adapter.announcements.AnnouncementsController;
 import interface_adapter.announcements.AnnouncementsPresenter;
 import interface_adapter.announcements.AnnouncementsViewModel;
 
 import use_case.deadline_briefing.DeadlineGateway;
 import use_case.deadline_briefing.DeadlineTaskGateway;
-import data_access.DeadlineTaskAdapter;
 import use_case.deadline_briefing.CalendarSourceGateway;
 import use_case.deadline_briefing.CalendarSourceCollector;
 import use_case.academic_analysis.CalendarGeneration;
@@ -197,7 +196,7 @@ public final class AppBuilder {
                 new ManageTaskController(
                         taskInteractor,
                         worker,
-                        taskPresenter
+                        taskPresenter::invalidInput, taskPresenter::storageFailure
                 );
 
         ManageTaskView taskView =
@@ -225,7 +224,7 @@ public final class AppBuilder {
                 new FindResourcesController(
                         resourceInteractor,
                         worker,
-                        resourcePresenter
+                        resourcePresenter::presentFailure
                 );
 
         // UC6 ViewModel
@@ -333,15 +332,15 @@ public final class AppBuilder {
             SummarizeAnnouncementsInteractor analysisInteractor = new SummarizeAnnouncementsInteractor(
                     announcementAnalysis(academicGateway), catalog, textExtractor, analysisPresenter, zone);
             SummarizeAnnouncementsController analysisController = new SummarizeAnnouncementsController(
-                    analysisInteractor, worker, analysisPresenter);
+                    analysisInteractor, worker, analysisPresenter::presentFailure);
 
             ImportTasksViewModel importModel = new ImportTasksViewModel();
             ImportTasksPresenter announcementImportPresenter = new ImportTasksPresenter(importModel);
             ImportTasksInteractor announcementImportInteractor =
-                    new ImportTasksInteractor(catalog, taskHandoff, announcementImportPresenter);
+                    new ImportTasksInteractor(catalog, taskHandoff::importTask, announcementImportPresenter);
             AnnouncementTaskImportController taskImportController =
                     new AnnouncementTaskImportController(
-                            announcementImportInteractor, worker, announcementImportPresenter::presentFailure);
+                            announcementImportInteractor, worker, announcementImportPresenter::schedulingRejected);
 
             tabs.addTab("Announcements", new AnnouncementsView(
                     announcementsController, announcementsModel, importModel, resourceModel,
@@ -439,14 +438,14 @@ public final class AppBuilder {
         ResourcesViewModel resourceModel = new ResourcesViewModel();
         FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
         FindResourcesController resourceController = new FindResourcesController(
-                new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter);
+                new FindResourcesInteractor(resources, resourcePresenter), worker, resourcePresenter::presentFailure);
         var saved = new SavedWorkspace(worker, new LocalSavedResourceGateway());
 
         ResourcesView resourceView = new ResourcesView(resourceController, resourceModel, "Canvas", row -> {
             AskPageViewModel model = new AskPageViewModel();
             AskPagePresenter presenter = new AskPagePresenter(model);
             AskPageController controller = new AskPageController(
-                    new AskPageInteractor(pages, agent, presenter), worker, presenter);
+                    new AskPageInteractor(pages, agent, presenter), worker, presenter::presentFailure);
             tabs.setComponentAt(1, new AskPageView(controller, model, row.courseId, row.resourceId));
             tabs.setSelectedIndex(1);
         }, saved.controller, saved.model);
@@ -547,14 +546,14 @@ public final class AppBuilder {
         SavedWorkspace(Executor worker, SavedResourceGateway gateway, SavedReferenceHandoff handoff){
             var savePresenter = new SaveResourcePresenter(model);
             controller = new SaveResourceController(new SaveResourceInteractor(gateway, savePresenter),
-                    worker, savePresenter);
+                    worker, savePresenter::presentFailure);
             var savedModel = new SavedResourcesViewModel();
             var savedPresenter = new SavedResourcesPresenter(savedModel);
             var savedController = new SavedResourcesController(
                     new ViewSavedResourcesInteractor(gateway, savedPresenter),
                     new RemoveSavedResourceInteractor(gateway, savedPresenter),
                     new UpdateSavedNoteInteractor(gateway, savedPresenter),
-                    worker, savedPresenter, savedPresenter, savedPresenter);
+                    worker, savedPresenter::searchRejected, savedPresenter::removeRejected, savedPresenter::noteRejected);
             view = new SavedResourcesView(savedController, savedModel, handoff);
             model.addListener(event -> {
                 var state = (SaveResourceViewModel.State) event.getNewValue();
@@ -578,7 +577,7 @@ public final class AppBuilder {
                         new ManageTaskInteractor(
                                 new JsonTaskRepository(), presenter),
                         worker,
-                        presenter);
+                        presenter::invalidInput, presenter::storageFailure);
 
         ManageTaskView view =
                 new ManageTaskView(controller, model);

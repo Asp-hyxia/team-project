@@ -150,7 +150,7 @@ class Uc1TaskEndToEndTest {
             ManageTaskPresenter presenter = new ManageTaskPresenter(model);
             controller = new ManageTaskController(
                     new ManageTaskInteractor(new JsonTaskRepository(file), presenter),
-                    worker, presenter);
+                    worker, presenter::invalidInput, presenter::storageFailure);
             view = onEdt(() -> new ManageTaskView(controller, model));
             onEdt(() -> { controller.refresh(); return null; });
             awaitUi();

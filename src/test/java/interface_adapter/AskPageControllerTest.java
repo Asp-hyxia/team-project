@@ -10,7 +10,7 @@ class AskPageControllerTest {
         AskPageViewModel model = new AskPageViewModel();
         AskPagePresenter presenter = new AskPagePresenter(model);
         AskPageController controller = new AskPageController(input -> fail("Never scheduled"),
-                task -> { throw new RejectedExecutionException(); }, presenter);
+                task -> { throw new RejectedExecutionException(); }, presenter::presentFailure);
         controller.ask(1, "page", "Question");
         assertTrue(model.getState().message.contains("could not start"));
         controller.ask(1, "page", "Retry");
@@ -23,7 +23,7 @@ class AskPageControllerTest {
         java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
         AskPageController controller = new AskPageController(input -> {
             calls.incrementAndGet(); throw new IllegalStateException("private details");
-        }, Runnable::run, presenter);
+        }, Runnable::run, presenter::presentFailure);
         controller.ask(1, "page", "Question");
         assertTrue(model.getState().message.contains("unexpectedly"));
         assertFalse(model.getState().message.contains("private"));

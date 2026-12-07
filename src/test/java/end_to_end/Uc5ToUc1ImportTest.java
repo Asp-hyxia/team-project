@@ -4,10 +4,9 @@ import data_access.InMemoryAnnouncementCatalog;
 import data_access.InMemoryTaskRepository;
 import entity.Announcement;
 import entity.Task;
-import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
-import interface_adapter.summarize_announcements.ImportTasksPresenter;
-import interface_adapter.summarize_announcements.ImportTasksViewModel;
-import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
+import interface_adapter.import_tasks.AnnouncementTaskImportController;
+import interface_adapter.import_tasks.ImportTasksPresenter;
+import interface_adapter.import_tasks.ImportTasksViewModel;
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -36,15 +35,15 @@ class Uc5ToUc1ImportTest {
             catalog.replaceAll(List.of(ANNOUNCEMENT));
             TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
             ImportTasksInteractor interactor = new ImportTasksInteractor(
-                    catalog, uc1, new ImportTasksPresenter(model));
-            controller = new AnnouncementTaskImportController(interactor, Runnable::run, failure -> { });
+                    catalog, uc1::importTask, new ImportTasksPresenter(model));
+            controller = new AnnouncementTaskImportController(interactor, Runnable::run, () -> { });
         }
     }
 
-    private static SummarizeAnnouncementsViewModel.DeadlineCandidate datedCandidate() {
-        return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
-                "Submit project", "2026-12-15", "by December 15",
-                LocalDate.of(2026, 12, 15), null, ANNOUNCEMENT.getSourceUrl().toString());
+    private static AnnouncementTaskImportController.Candidate datedCandidate() {
+        return new AnnouncementTaskImportController.Candidate(
+                ANNOUNCEMENT.getSourceUrl().toString(), "Submit project", "2026-12-15",
+                LocalDate.of(2026, 12, 15), null);
     }
 
     @Test
@@ -78,10 +77,9 @@ class Uc5ToUc1ImportTest {
     @Test
     void candidateWithoutDueDateIsRejectedByTheImportUseCase() {
         Fixture fixture = new Fixture();
-        SummarizeAnnouncementsViewModel.DeadlineCandidate undated =
-                new SummarizeAnnouncementsViewModel.DeadlineCandidate(
-                        "Submit project", "", "Submit the project soon", null, null,
-                        ANNOUNCEMENT.getSourceUrl().toString());
+        AnnouncementTaskImportController.Candidate undated =
+                new AnnouncementTaskImportController.Candidate(
+                        ANNOUNCEMENT.getSourceUrl().toString(), "Submit project", "", null, null);
 
         fixture.controller.importSelected(List.of(undated));
 
