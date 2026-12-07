@@ -541,28 +541,13 @@ public final class DeadlineBriefingView extends JPanel {
         }
 
         if (!state.getWarnings().isEmpty()) {
-            String warning = String.join(
-                    "\n", state.getWarnings());
-
             status.setText(entries.size()
                     + " item(s). AI/source warnings available.");
 
             status.setToolTipText(
                     String.join(" | ", state.getWarnings()));
 
-            JTextArea warningArea = new JTextArea(warning);
-            warningArea.setEditable(false);
-            warningArea.setLineWrap(true);
-            warningArea.setWrapStyleWord(true);
-            warningArea.setRows(6);
-            warningArea.setColumns(45);
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    new JScrollPane(warningArea),
-                    "Calendar Warnings",
-                    JOptionPane.WARNING_MESSAGE
-            );
+            showWarnings(state.getWarnings());
         } else {
             status.setToolTipText(null);
         }
@@ -570,6 +555,20 @@ public final class DeadlineBriefingView extends JPanel {
         renderCalendar();
         updateControls();
         runPendingRefresh();
+    }
+
+    private void showWarnings(List<String> warnings) {
+        if (!isShowing()) {
+            return;
+        }
+        final JTextArea warningArea = new JTextArea(String.join("\n", warnings));
+        warningArea.setEditable(false);
+        warningArea.setLineWrap(true);
+        warningArea.setWrapStyleWord(true);
+        warningArea.setRows(6);
+        warningArea.setColumns(45);
+        JOptionPane.showMessageDialog(this, new JScrollPane(warningArea), "Calendar Warnings",
+                JOptionPane.WARNING_MESSAGE);
     }
 
     private String formatDueDate(Row entry) {
