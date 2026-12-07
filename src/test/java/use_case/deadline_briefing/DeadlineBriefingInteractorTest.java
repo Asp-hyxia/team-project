@@ -1,26 +1,28 @@
 
 package use_case.deadline_briefing;
 
-import entity.AcademicDeadline;
-import use_case.academic_analysis.CalendarGeneration;
-import use_case.academic_analysis.AcademicDueDate;
-import use_case.academic_analysis.AcademicAnalysisException;
-import entity.Course;
-import entity.Task;
-
-import org.junit.jupiter.api.Test;
-
-import use_case.find_resources.ResourceGateway;
-import use_case.find_resources.ResourceListing;
-import use_case.manage_task.TaskImportRequest;
-import use_case.manage_task.TaskImportResult;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import entity.AcademicDeadline;
+import entity.Course;
+import entity.Task;
+import use_case.academic_analysis.AcademicAnalysisException;
+import use_case.academic_analysis.AcademicDueDate;
+import use_case.academic_analysis.CalendarGeneration;
+import use_case.find_resources.DiscoveryException;
+import use_case.find_resources.ResourceGateway;
+import use_case.find_resources.ResourceListing;
+import use_case.manage_task.TaskImportRequest;
+import use_case.manage_task.TaskImportResult;
 
 class DeadlineBriefingInteractorTest {
 
@@ -155,9 +157,9 @@ class DeadlineBriefingInteractorTest {
             LocalDate startDate,
             LocalDate endDate) {
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineBriefingInteractor interactor =
+        final DeadlineBriefingInteractor interactor =
                 new DeadlineBriefingInteractor(
                         gateway,
                         createResourceGateway(courses),
@@ -178,19 +180,19 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testValidDateRange() {
 
-        AcademicDeadline before = createDeadline(
+        final AcademicDeadline before = createDeadline(
                 1, "2026-11-30T15:00:00Z");
 
-        AcademicDeadline inside = createDeadline(
+        final AcademicDeadline inside = createDeadline(
                 2, "2026-12-05T15:00:00Z");
 
-        AcademicDeadline after = createDeadline(
+        final AcademicDeadline after = createDeadline(
                 3, "2026-12-15T15:00:00Z");
 
-        DeadlineGateway gateway = courseId ->
+        final DeadlineGateway gateway = courseId ->
                 List.of(before, inside, after);
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 gateway,
                 defaultCourses(),
                 List.of(),
@@ -250,19 +252,19 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testInclusiveDateRange() {
 
-        AcademicDeadline first = createDeadline(
+        final AcademicDeadline first = createDeadline(
                 1, "2026-12-01T05:00:00Z");
 
-        AcademicDeadline last = createDeadline(
+        final AcademicDeadline last = createDeadline(
                 2, "2026-12-11T04:59:00Z");
 
-        AcademicDeadline before = createDeadline(
+        final AcademicDeadline before = createDeadline(
                 3, "2026-12-01T04:59:59Z");
 
-        AcademicDeadline after = createDeadline(
+        final AcademicDeadline after = createDeadline(
                 4, "2026-12-11T05:00:00Z");
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(first, last, before, after),
                 defaultCourses(),
                 List.of(),
@@ -282,7 +284,7 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testEmptyDeadlines() {
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(),
                 defaultCourses(),
                 List.of(),
@@ -301,16 +303,16 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testDeadlineSorting() {
 
-        AcademicDeadline first = createDeadline(
+        final AcademicDeadline first = createDeadline(
                 1, "2026-12-02T15:00:00Z");
 
-        AcademicDeadline second = createDeadline(
+        final AcademicDeadline second = createDeadline(
                 2, "2026-12-05T15:00:00Z");
 
-        AcademicDeadline third = createDeadline(
+        final AcademicDeadline third = createDeadline(
                 3, "2026-12-08T15:00:00Z");
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(third, first, second),
                 defaultCourses(),
                 List.of(),
@@ -330,14 +332,14 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testGatewayFailure() {
 
-        DeadlineGateway gateway = courseId -> {
+        final DeadlineGateway gateway = courseId -> {
             throw new DeadlineReadException(
                     DeadlineReadException.Code
                             .ASSIGNMENTS_UNAVAILABLE
             );
         };
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 gateway,
                 defaultCourses(),
                 List.of(),
@@ -356,31 +358,31 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testMultipleCourses() {
 
-        Course firstCourse = new Course(
+        final Course firstCourse = new Course(
                 COURSE_ID,
                 "Software Design",
                 "CSC207"
         );
 
-        Course secondCourse = new Course(
+        final Course secondCourse = new Course(
                 SECOND_COURSE_ID,
                 "Introduction to Computer Science",
                 "CSC148"
         );
 
-        AcademicDeadline first = createDeadline(
+        final AcademicDeadline first = createDeadline(
                 1,
                 COURSE_ID,
                 "2026-12-02T15:00:00Z"
         );
 
-        AcademicDeadline second = createDeadline(
+        final AcademicDeadline second = createDeadline(
                 2,
                 SECOND_COURSE_ID,
                 "2026-12-05T15:00:00Z"
         );
 
-        DeadlineGateway gateway = courseId -> {
+        final DeadlineGateway gateway = courseId -> {
 
             if (courseId == COURSE_ID) {
                 return List.of(first);
@@ -393,7 +395,7 @@ class DeadlineBriefingInteractorTest {
             return List.of();
         };
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 gateway,
                 List.of(firstCourse, secondCourse),
                 List.of(),
@@ -426,14 +428,14 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testPersonalTaskIncluded() {
 
-        Task task = createPersonalTask(
+        final Task task = createPersonalTask(
                 "task-1",
                 "Review Java",
                 LocalDate.of(2026, 12, 4),
                 false
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(),
                 defaultCourses(),
                 List.of(task),
@@ -449,7 +451,7 @@ class DeadlineBriefingInteractorTest {
                 presenter.outputData.getEntries().size()
         );
 
-        DeadlineBriefingOutputData.CalendarEntryData entry =
+        final DeadlineBriefingOutputData.CalendarEntryData entry =
                 presenter.outputData.getEntries().get(0);
 
         assertEquals("Review Java", entry.title);
@@ -464,21 +466,21 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testPersonalTaskOutsideDateRange() {
 
-        Task before = createPersonalTask(
+        final Task before = createPersonalTask(
                 "task-1",
                 "Previous task",
                 START.minusDays(1),
                 false
         );
 
-        Task after = createPersonalTask(
+        final Task after = createPersonalTask(
                 "task-2",
                 "Future task",
                 END.plusDays(1),
                 false
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(),
                 defaultCourses(),
                 List.of(before, after),
@@ -498,14 +500,14 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testUndatedTaskExcluded() {
 
-        Task task = createPersonalTask(
+        final Task task = createPersonalTask(
                 "task-1",
                 "Read textbook",
                 null,
                 false
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(),
                 defaultCourses(),
                 List.of(task),
@@ -525,14 +527,14 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testCompletedTaskStatus() {
 
-        Task task = createPersonalTask(
+        final Task task = createPersonalTask(
                 "task-1",
                 "Finish assignment",
                 START,
                 true
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(),
                 defaultCourses(),
                 List.of(task),
@@ -554,14 +556,14 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testPersonalTasksWithoutCourses() {
 
-        Task task = createPersonalTask(
+        final Task task = createPersonalTask(
                 "task-1",
                 "Personal reminder",
                 START,
                 false
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> {
                     fail("Assignment gateway should not be called.");
                     return List.of();
@@ -581,13 +583,13 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testImportedAssignmentNotDuplicated() {
 
-        AcademicDeadline deadline = createDeadline(
+        final AcademicDeadline deadline = createDeadline(
                 1, "2026-12-05T15:00:00Z"
         );
 
-        String deadlineId = "canvas:assignment:1";
+        final String deadlineId = "canvas:assignment:1";
 
-        Task importedTask = new Task(
+        final Task importedTask = new Task(
                 "task-1",
                 deadline.getTitle(),
                 false,
@@ -599,7 +601,7 @@ class DeadlineBriefingInteractorTest {
                 "CSC207"
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(deadline),
                 defaultCourses(),
                 List.of(importedTask),
@@ -615,7 +617,7 @@ class DeadlineBriefingInteractorTest {
                 presenter.outputData.getEntries().size()
         );
 
-        DeadlineBriefingOutputData.CalendarEntryData entry =
+        final DeadlineBriefingOutputData.CalendarEntryData entry =
                 presenter.outputData.getEntries().get(0);
 
         assertEquals("CANVAS_ASSIGNMENT", entry.source);
@@ -628,13 +630,13 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testImportedAssignmentCompleted() {
 
-        AcademicDeadline deadline = createDeadline(
+        final AcademicDeadline deadline = createDeadline(
                 1, "2026-12-05T15:00:00Z"
         );
 
-        String deadlineId = "canvas:assignment:1";
+        final String deadlineId = "canvas:assignment:1";
 
-        Task importedTask = new Task(
+        final Task importedTask = new Task(
                 "task-1",
                 deadline.getTitle(),
                 true,
@@ -646,7 +648,7 @@ class DeadlineBriefingInteractorTest {
                 "CSC207"
         );
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 courseId -> List.of(deadline),
                 defaultCourses(),
                 List.of(importedTask),
@@ -658,7 +660,7 @@ class DeadlineBriefingInteractorTest {
         assertNull(presenter.errorMessage);
         assertEquals(1, presenter.outputData.getEntries().size());
 
-        DeadlineBriefingOutputData.CalendarEntryData entry =
+        final DeadlineBriefingOutputData.CalendarEntryData entry =
                 presenter.outputData.getEntries().get(0);
 
         assertTrue(entry.completed);
@@ -671,12 +673,12 @@ class DeadlineBriefingInteractorTest {
             LocalDate endDate,
             String expectedError) {
 
-        DeadlineGateway gateway = courseId -> {
+        final DeadlineGateway gateway = courseId -> {
             fail("Gateway should not be called.");
             return List.of();
         };
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 gateway,
                 defaultCourses(),
                 List.of(),
@@ -701,10 +703,10 @@ class DeadlineBriefingInteractorTest {
 
         for (int i = 0; i < expected.size(); i++) {
 
-            AcademicDeadline expectedDeadline =
+            final AcademicDeadline expectedDeadline =
                     expected.get(i);
 
-            DeadlineBriefingOutputData.CalendarEntryData actualDeadline =
+            final DeadlineBriefingOutputData.CalendarEntryData actualDeadline =
                     actual.get(i);
 
             assertEquals(
@@ -754,7 +756,7 @@ class DeadlineBriefingInteractorTest {
             public List<SourceRecord> listSyllabusSources(
                     long courseId) {
 
-                CalendarGeneration.Source source =
+                final CalendarGeneration.Source source =
                         new CalendarGeneration.Source(
                                 SYLLABUS_ID,
                                 CalendarGeneration.SourceKind.SYLLABUS,
@@ -799,7 +801,7 @@ class DeadlineBriefingInteractorTest {
             TestPresenter presenter,
             List<Task> tasks) {
 
-        CalendarSourceCollector collector =
+        final CalendarSourceCollector collector =
                 new CalendarSourceCollector(
                         null,
                         createCalendarSourceGateway()
@@ -820,9 +822,9 @@ class DeadlineBriefingInteractorTest {
             CalendarGeneration ai,
             List<Task> tasks) {
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineBriefingInteractor interactor =
+        final DeadlineBriefingInteractor interactor =
                 createAiInteractor(
                         gateway,
                         ai,
@@ -847,7 +849,7 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiSyllabusEventIncluded() {
 
-        CalendarGeneration ai = request -> {
+        final CalendarGeneration ai = request -> {
 
             assertTrue(request.sources.stream().anyMatch(
                     source -> SYLLABUS_ID.equals(source.id)
@@ -862,7 +864,7 @@ class DeadlineBriefingInteractorTest {
             );
         };
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(),
                 ai,
                 List.of()
@@ -873,7 +875,7 @@ class DeadlineBriefingInteractorTest {
                 presenter.outputData.getEntries().size()
         );
 
-        var entry = presenter.outputData.getEntries().get(0);
+        final var entry = presenter.outputData.getEntries().get(0);
 
         assertEquals("Final Exam", entry.title);
         assertEquals("CSC207", entry.courseCode);
@@ -891,7 +893,7 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiSourceLinkPreserved() {
 
-        CalendarGeneration ai = request -> List.of(
+        final CalendarGeneration ai = request -> List.of(
                 createAiEntry(
                         "Final Exam",
                         START.plusDays(7),
@@ -899,13 +901,13 @@ class DeadlineBriefingInteractorTest {
                 )
         );
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(),
                 ai,
                 List.of()
         );
 
-        var entry = presenter.outputData.getEntries().get(0);
+        final var entry = presenter.outputData.getEntries().get(0);
 
         assertEquals(SYLLABUS_URL, entry.sourceUrl);
         assertTrue(entry.sourceUrls.contains(SYLLABUS_URL));
@@ -915,7 +917,7 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiUnknownSourceRejected() {
 
-        CalendarGeneration ai = request -> List.of(
+        final CalendarGeneration ai = request -> List.of(
                 createAiEntry(
                         "Unknown Event",
                         START,
@@ -923,7 +925,7 @@ class DeadlineBriefingInteractorTest {
                 )
         );
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(),
                 ai,
                 List.of()
@@ -937,7 +939,7 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiOutsideDateRangeRejected() {
 
-        CalendarGeneration ai = request -> List.of(
+        final CalendarGeneration ai = request -> List.of(
                 createAiEntry(
                         "Final Exam",
                         END.plusDays(1),
@@ -945,7 +947,7 @@ class DeadlineBriefingInteractorTest {
                 )
         );
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(),
                 ai,
                 List.of()
@@ -959,13 +961,13 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiDuplicateEntriesRemoved() {
 
-        CalendarGeneration.Entry event = createAiEntry(
+        final CalendarGeneration.Entry event = createAiEntry(
                 "Final Exam",
                 START.plusDays(7),
                 SYLLABUS_ID
         );
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(),
                 request -> List.of(event, event),
                 List.of()
@@ -980,12 +982,12 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiConflictingDatesMarked() {
 
-        AcademicDeadline deadline = createDeadline(
+        final AcademicDeadline deadline = createDeadline(
                 1,
                 "2026-12-05T15:00:00Z"
         );
 
-        CalendarGeneration ai = request -> List.of(
+        final CalendarGeneration ai = request -> List.of(
                 createAiEntry(
                         "Assignment 1",
                         LocalDate.of(2026, 12, 7),
@@ -993,13 +995,13 @@ class DeadlineBriefingInteractorTest {
                 )
         );
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(deadline),
                 ai,
                 List.of()
         );
 
-        var entries = presenter.outputData.getEntries();
+        final var entries = presenter.outputData.getEntries();
 
         assertEquals(2, entries.size());
 
@@ -1018,31 +1020,31 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiFailurePreservesExistingItems() {
 
-        AcademicDeadline deadline = createDeadline(
+        final AcademicDeadline deadline = createDeadline(
                 1,
                 "2026-12-05T15:00:00Z"
         );
 
-        Task task = createPersonalTask(
+        final Task task = createPersonalTask(
                 "task-1",
                 "Review Java",
                 START,
                 false
         );
 
-        CalendarGeneration ai = request -> {
+        final CalendarGeneration ai = request -> {
             throw new AcademicAnalysisException(
                     AcademicAnalysisException.Code.MODEL_UNAVAILABLE
             );
         };
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(deadline),
                 ai,
                 List.of(task)
         );
 
-        var entries = presenter.outputData.getEntries();
+        final var entries = presenter.outputData.getEntries();
 
         assertEquals(2, entries.size());
 
@@ -1065,14 +1067,14 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testNormalRefreshDoesNotCallAi() {
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        CalendarGeneration ai = request -> {
+        final CalendarGeneration ai = request -> {
             fail("Normal refresh must not call AI.");
             return List.of();
         };
 
-        DeadlineBriefingInteractor interactor =
+        final DeadlineBriefingInteractor interactor =
                 createAiInteractor(
                         courseId -> List.of(),
                         ai,
@@ -1095,12 +1097,12 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiResultsRetainedAfterRefresh() {
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        java.util.concurrent.atomic.AtomicInteger calls =
+        final java.util.concurrent.atomic.AtomicInteger calls =
                 new java.util.concurrent.atomic.AtomicInteger();
 
-        CalendarGeneration ai = request -> {
+        final CalendarGeneration ai = request -> {
 
             calls.incrementAndGet();
 
@@ -1113,7 +1115,7 @@ class DeadlineBriefingInteractorTest {
             );
         };
 
-        DeadlineBriefingInteractor interactor =
+        final DeadlineBriefingInteractor interactor =
                 createAiInteractor(
                         courseId -> List.of(),
                         ai,
@@ -1158,7 +1160,7 @@ class DeadlineBriefingInteractorTest {
     @Test
     void testAiWrongCourseRejected() {
 
-        CalendarGeneration ai = request -> List.of(
+        final CalendarGeneration ai = request -> List.of(
                 new CalendarGeneration.Entry(
                         "Final Exam",
                         SECOND_COURSE_ID,
@@ -1167,7 +1169,7 @@ class DeadlineBriefingInteractorTest {
                 )
         );
 
-        TestPresenter presenter = executeAi(
+        final TestPresenter presenter = executeAi(
                 courseId -> List.of(),
                 ai,
                 List.of()
@@ -1180,16 +1182,16 @@ class DeadlineBriefingInteractorTest {
 
     @Test
     void testOneCourseFailurePreservesOtherCourses() {
-        Course firstCourse = new Course(
+        final Course firstCourse = new Course(
                 COURSE_ID, "Software Design", "CSC207");
 
-        Course secondCourse = new Course(
+        final Course secondCourse = new Course(
                 SECOND_COURSE_ID, "Computer Science", "CSC148");
 
-        AcademicDeadline deadline = createDeadline(
+        final AcademicDeadline deadline = createDeadline(
                 2, SECOND_COURSE_ID, "2026-12-05T15:00:00Z");
 
-        DeadlineGateway gateway = courseId -> {
+        final DeadlineGateway gateway = courseId -> {
             if (courseId == COURSE_ID) {
                 throw new DeadlineReadException(
                         DeadlineReadException.Code.ASSIGNMENTS_UNAVAILABLE);
@@ -1197,7 +1199,7 @@ class DeadlineBriefingInteractorTest {
             return List.of(deadline);
         };
 
-        TestPresenter presenter = execute(
+        final TestPresenter presenter = execute(
                 gateway,
                 List.of(firstCourse, secondCourse),
                 List.of(),
@@ -1215,8 +1217,126 @@ class DeadlineBriefingInteractorTest {
                 "Assignments unavailable: CSC207"));
     }
 
+    @Test
+    void unavailableDiscoveryReportsCalendarLoadFailure() {
+        final ResourceGateway resourceGateway = new ResourceGateway() {
+            @Override
+            public List<Course> listCourses() throws DiscoveryException {
+                throw new DiscoveryException(DiscoveryException.Code.UNAVAILABLE);
+            }
+
+            @Override
+            public ResourceListing listResources(long courseId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final TestPresenter presenter = new TestPresenter();
+        final DeadlineBriefingInteractor interactor = new DeadlineBriefingInteractor(
+                courseId -> List.of(), resourceGateway, createTaskHandoff(List.of()), presenter);
+
+        interactor.execute(new DeadlineBriefingInputData(START, END, false));
+
+        assertEquals("Unable to load calendar items.", presenter.errorMessage);
+        assertNull(presenter.outputData);
+    }
+
+    @Test
+    void unavailableAiStillShowsTheNormalCalendar() {
+        final TestPresenter presenter = new TestPresenter();
+        final AcademicDeadline assignment = createDeadline(1, "2026-12-05T15:00:00Z");
+        final DeadlineBriefingInteractor interactor = new DeadlineBriefingInteractor(
+                courseId -> List.of(assignment), createResourceGateway(defaultCourses()),
+                createTaskHandoff(List.of()), presenter);
+
+        interactor.execute(new DeadlineBriefingInputData(START, END, true));
+
+        assertDeadlines(List.of(assignment), presenter.outputData.getEntries());
+        assertTrue(presenter.outputData.getWarnings().contains("AI calendar generation is unavailable."));
+    }
+
+    @Test
+    void failedRegenerationKeepsCachedEventAndItsImportedTaskState() {
+        final AtomicBoolean failGeneration = new AtomicBoolean();
+        final List<Task> tasks = new ArrayList<>();
+        final TestPresenter presenter = new TestPresenter();
+        final LocalDate examDate = START.plusDays(4);
+        final DeadlineBriefingInteractor interactor = createAiInteractor(courseId -> List.of(), request -> {
+            if (failGeneration.get()) {
+                throw new AcademicAnalysisException(AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
+            }
+            return List.of(createAiEntry("Final Exam", examDate, SYLLABUS_ID));
+        }, presenter, tasks);
+        final DeadlineBriefingInputData generate = new DeadlineBriefingInputData(START, END, true);
+
+        interactor.execute(generate);
+        final String eventId = presenter.outputData.getEntries().get(0).deadlineId;
+        tasks.add(new Task("exam-task", "Final Exam", true, examDate, null, SYLLABUS_URL, null, eventId));
+        failGeneration.set(true);
+
+        interactor.execute(generate);
+
+        final List<DeadlineBriefingOutputData.CalendarEntryData> entries = presenter.outputData.getEntries();
+        assertEquals(1, entries.size());
+        assertEquals(eventId, entries.get(0).deadlineId);
+        assertEquals("exam-task", entries.get(0).taskId);
+        assertTrue(entries.get(0).completed);
+        assertTrue(presenter.outputData.getWarnings()
+                .contains("AI generation failed. Existing calendar items were retained."));
+    }
+
+    @Test
+    void generationKeepsDatedTodoAndOnlyAddsSupportedNewEntries() {
+        final Course second = new Course(SECOND_COURSE_ID, "Second Course", "CSC148");
+        final List<Course> courses = List.of(defaultCourses().get(0), second);
+        final CalendarSourceGateway sourceGateway = new CalendarSourceGateway() {
+            @Override
+            public List<SourceRecord> listSyllabusSources(long courseId) {
+                return courseId == SECOND_COURSE_ID ? List.of(
+                        new SourceRecord(new CalendarGeneration.Source("syllabus", CalendarGeneration.SourceKind.SYLLABUS,
+                                courseId, "Course syllabus", "Review lecture on December 3.", null, null), SYLLABUS_URL)
+                ) : List.of();
+            }
+
+            @Override
+            public List<SourceRecord> listCanvasTodoSources(long courseId) {
+                return courseId == SECOND_COURSE_ID ? List.of(
+                        todo("dated", courseId, "Review lecture", AcademicDueDate.on(START.plusDays(2))),
+                        todo("undated", courseId, "Practice", null),
+                        todo("outside", courseId, "Future work", AcademicDueDate.on(END.plusDays(1)))
+                ) : List.of();
+            }
+
+            private SourceRecord todo(String id, long courseId, String title, AcademicDueDate due) {
+                return new SourceRecord(new CalendarGeneration.Source(id, CalendarGeneration.SourceKind.CANVAS_TODO,
+                        courseId, title, "Details", due, null), SYLLABUS_URL);
+            }
+        };
+        final Instant practice = Instant.parse("2026-12-04T15:00:00Z");
+        final Task personal = createPersonalTask("study", "Study", START.plusDays(1), false);
+        final CalendarGeneration ai = request -> List.of(
+                new CalendarGeneration.Entry("Review lecture", SECOND_COURSE_ID,
+                        AcademicDueDate.on(START.plusDays(2)), List.of("syllabus")),
+                new CalendarGeneration.Entry("Practice", SECOND_COURSE_ID,
+                        AcademicDueDate.at(practice.atOffset(java.time.ZoneOffset.UTC)), List.of("undated")),
+                new CalendarGeneration.Entry("Study", null, AcademicDueDate.on(START.plusDays(1)),
+                        List.of("personal:study")));
+        final TestPresenter presenter = new TestPresenter();
+        final DeadlineBriefingInteractor interactor = new DeadlineBriefingInteractor(
+                courseId -> List.of(), createResourceGateway(courses), createTaskHandoff(List.of(personal)),
+                presenter, new CalendarSourceCollector(null, sourceGateway), ai);
+
+        interactor.execute(new DeadlineBriefingInputData(START, END, true));
+
+        final List<DeadlineBriefingOutputData.CalendarEntryData> entries = presenter.outputData.getEntries();
+        assertEquals(List.of("Study", "Review lecture", "Practice"),
+                entries.stream().map(entry -> entry.title).collect(java.util.stream.Collectors.toList()));
+        assertEquals("CANVAS_TODO", entries.get(1).source);
+        assertEquals(practice, entries.get(2).dueAt);
+        assertTrue(entries.get(2).requiresReview);
+    }
+
     private TestPresenter executeWithCanvasTodo(CalendarGeneration ai) {
-        CalendarSourceGateway sourceGateway =
+        final CalendarSourceGateway sourceGateway =
                 new CalendarSourceGateway() {
                     @Override
                     public List<SourceRecord> listSyllabusSources(
@@ -1228,7 +1348,7 @@ class DeadlineBriefingInteractorTest {
                     public List<SourceRecord> listCanvasTodoSources(
                             long courseId) {
 
-                        CalendarGeneration.Source source =
+                        final CalendarGeneration.Source source =
                                 new CalendarGeneration.Source(
                                         "canvas:todo:123",
                                         CalendarGeneration.SourceKind.CANVAS_TODO,
@@ -1244,9 +1364,9 @@ class DeadlineBriefingInteractorTest {
                     }
                 };
 
-        TestPresenter presenter = new TestPresenter();
+        final TestPresenter presenter = new TestPresenter();
 
-        DeadlineBriefingInteractor interactor =
+        final DeadlineBriefingInteractor interactor =
                 new DeadlineBriefingInteractor(
                         courseId -> List.of(),
                         createResourceGateway(defaultCourses()),
@@ -1266,14 +1386,14 @@ class DeadlineBriefingInteractorTest {
 
     @Test
     void testAiFailurePreservesKnownCanvasTodo() {
-        CalendarGeneration ai = request -> {
+        final CalendarGeneration ai = request -> {
             throw new AcademicAnalysisException(
                     AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
         };
 
-        TestPresenter presenter = executeWithCanvasTodo(ai);
+        final TestPresenter presenter = executeWithCanvasTodo(ai);
 
-        var entries = presenter.outputData.getEntries();
+        final var entries = presenter.outputData.getEntries();
 
         assertEquals(1, entries.size());
         assertEquals("Review Lecture", entries.get(0).title);
@@ -1288,16 +1408,16 @@ class DeadlineBriefingInteractorTest {
 
     @Test
     void testKnownCanvasTodoNotDuplicatedByAi() {
-        CalendarGeneration ai = request -> List.of(
+        final CalendarGeneration ai = request -> List.of(
                 new CalendarGeneration.Entry(
                         "Review Lecture Notes",
                         COURSE_ID,
                         AcademicDueDate.on(START.plusDays(2)),
                         List.of("canvas:todo:123")));
 
-        TestPresenter presenter = executeWithCanvasTodo(ai);
+        final TestPresenter presenter = executeWithCanvasTodo(ai);
 
-        var entries = presenter.outputData.getEntries();
+        final var entries = presenter.outputData.getEntries();
 
         assertEquals(1, entries.size());
         assertEquals("canvas:todo:123", entries.get(0).id);

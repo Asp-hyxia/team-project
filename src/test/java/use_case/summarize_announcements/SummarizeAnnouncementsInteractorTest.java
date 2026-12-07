@@ -102,6 +102,41 @@ class SummarizeAnnouncementsInteractorTest {
         assertEquals(SummarizeAnnouncementsException.Code.SUMMARIZER_UNAVAILABLE, output.failure);
     }
 
+    @Test
+    void invalidModelResponseIsPresentedAsARecoverableFailure() {
+        final OutputCapture output = new OutputCapture();
+        final AnnouncementAnalysis invalid = (announcement, zone) -> {
+            throw new AcademicAnalysisException(AcademicAnalysisException.Code.INVALID_RESPONSE);
+        };
+
+        new SummarizeAnnouncementsInteractor(invalid, new Catalog(List.of(ANNOUNCEMENT)), new Extractor(),
+                output, ZONE).execute(new SummarizeAnnouncementsInputData(ANNOUNCEMENT.getSourceUrl().toString()));
+
+        assertEquals(SummarizeAnnouncementsException.Code.INVALID_RESPONSE, output.failure);
+        assertNull(output.output);
+    }
+
+    @Test
+    void missingModelResultProducesNoSummary() {
+        final OutputCapture output = new OutputCapture();
+
+        new SummarizeAnnouncementsInteractor((announcement, zone) -> null, new Catalog(List.of(ANNOUNCEMENT)),
+                new Extractor(), output, ZONE)
+                .execute(new SummarizeAnnouncementsInputData(ANNOUNCEMENT.getSourceUrl().toString()));
+
+        assertEquals(SummarizeAnnouncementsException.Code.INVALID_RESPONSE, output.failure);
+        assertNull(output.output);
+    }
+
+    @Test
+    void exceptionRetainsTheFailureCodeForCallers() {
+        final SummarizeAnnouncementsException failure =
+                new SummarizeAnnouncementsException(SummarizeAnnouncementsException.Code.SERVICE_BUSY);
+
+        assertEquals(SummarizeAnnouncementsException.Code.SERVICE_BUSY, failure.getCode());
+        assertEquals("SERVICE_BUSY", failure.getMessage());
+    }
+
     private static AnnouncementAnalysis analysis() {
         return (announcement, zone) -> {
             assertSame(ANNOUNCEMENT, announcement);
