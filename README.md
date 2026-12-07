@@ -85,7 +85,7 @@ For a live demo, import `pom.xml` in IntelliJ and run `app.Main`. Add these envi
 | `DEEPSEEK_API_KEY` | Your local DeepSeek API key                 |
 | `DEEPSEEK_MODEL`   | Optional, defaults to `deepseek-flash`     |
 
-In **Browse course**, enter the Canvas course URL and open it. Use **Search titles** in the Page and PDF reference panel to filter the current course. Checked references stay selected while filtered. You can then send a question with or without manually selected references.
+In **Browse course**, select an active course from **Canvas favorites** to open it. Use **Search titles** in the Page and PDF reference panel to filter the current course. Checked references stay selected while filtered. You can then send a question with or without manually selected references.
 
 For optional course defaults, create `~/.canvas-academic-assistant/uc2-default-references.json` and restart the app. Each key is the full Canvas course URL without a trailing slash. List Page slugs and PDF IDs as shown below.
 

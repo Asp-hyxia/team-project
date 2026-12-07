@@ -61,6 +61,20 @@ public final class BrowseCourseController {
     }
 
     /**
+     * Opens a course selected from the Canvas favorites.
+     *
+     * @param courseId Canvas course ID
+     */
+    public void open(long courseId) {
+        load(
+                () -> {
+                    final var home = input.open(courseId);
+                    return () -> feedback.home(home);
+                },
+                feedback::failure);
+    }
+
+    /**
      * Returns recently opened course URLs.
      *
      * @return recently opened course URLs

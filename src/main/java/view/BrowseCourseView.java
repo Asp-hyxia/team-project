@@ -2,16 +2,23 @@ package view;
 
 import interface_adapter.browse_course.BrowseCourseController;
 import interface_adapter.browse_course.BrowseCourseViewModel;
+import interface_adapter.find_resources.ResourcesViewModel;
+import interface_adapter.find_resources.ResourcesViewModel.CourseOption;
 import interface_adapter.saved_resources.SaveResourceController;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
 import java.awt.FlowLayout;
 import java.io.IOException;
 import java.net.URI;
+import java.util.List;
 import java.util.function.Consumer;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -19,6 +26,7 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import javax.swing.event.HyperlinkEvent;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
@@ -56,33 +64,43 @@ public final class BrowseCourseView extends JPanel {
     private long courseRevision;
 
     public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model) {
-        this(controller, model, null, null);
+        this(controller, model, null, null, null, null);
     }
 
     public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model,
             SaveResourceController saveController) {
-        this(controller, model, null, saveController);
+        this(controller, model, null, saveController, null, null);
     }
 
     BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser) {
-        this(controller, model, browser, null);
+        this(controller, model, browser, null, null, null);
+    }
+
+    public BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model,
+            SaveResourceController saveController, ResourcesViewModel favorites, Runnable reloadFavorites) {
+        this(controller, model, null, saveController, favorites, reloadFavorites);
     }
 
     private BrowseCourseView(BrowseCourseController controller, BrowseCourseViewModel model, Consumer<URI> browser,
-            SaveResourceController saveController) {
+            SaveResourceController saveController, ResourcesViewModel favorites, Runnable reloadFavorites) {
         super(new BorderLayout(8, 8));
         Consumer<URI> openLink = browser == null ? this::openExternal : browser;
-        JLabel label = new JLabel("Canvas course URL");
-        label.setLabelFor(address);
-        JPanel linkRow = new JPanel(new BorderLayout(6, 0));
-        linkRow.add(label, BorderLayout.WEST);
-        linkRow.add(address, BorderLayout.CENTER);
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 4));
-        actions.add(open);
-        actions.add(recent);
-        actions.add(original);
         JPanel controls = new JPanel(new BorderLayout());
-        controls.add(linkRow, BorderLayout.NORTH);
+        if (favorites == null) {
+            JLabel label = new JLabel("Canvas course URL");
+            label.setLabelFor(address);
+            JPanel linkRow = new JPanel(new BorderLayout(6, 0));
+            linkRow.add(label, BorderLayout.WEST);
+            linkRow.add(address, BorderLayout.CENTER);
+            controls.add(linkRow, BorderLayout.NORTH);
+            actions.add(open);
+            actions.add(recent);
+        }
+        else {
+            controls.add(favoritesPicker(controller, model, favorites, reloadFavorites), BorderLayout.NORTH);
+        }
+        actions.add(original);
         controls.add(actions, BorderLayout.SOUTH);
         JPanel header = new JPanel(new BorderLayout());
         title.putClientProperty("html.disable", Boolean.TRUE);
@@ -215,6 +233,70 @@ public final class BrowseCourseView extends JPanel {
             render(state);
         });
         render(model.state());
+    }
+
+    private static JPanel favoritesPicker(BrowseCourseController controller, BrowseCourseViewModel browse,
+            ResourcesViewModel favorites, Runnable reloadFavorites) {
+        JComboBox<CourseOption> picker = new JComboBox<>();
+        picker.setPrototypeDisplayValue(new CourseOption(0, "Select a Canvas course"));
+        picker.setEnabled(false);
+        picker.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public java.awt.Component getListCellRendererComponent(JList<?> list, Object value,
+                    int index, boolean selected, boolean focused) {
+                putClientProperty("html.disable", Boolean.TRUE);
+                return super.getListCellRendererComponent(list, value == null ? "Select a course" : value,
+                        index, selected, focused);
+            }
+        });
+        JLabel label = new JLabel("Canvas favorites");
+        label.setLabelFor(picker);
+        JLabel listStatus = new JLabel("Loading Canvas favorites…");
+        JButton reload = new JButton("Reload favorites");
+        JPanel row = new JPanel(new BorderLayout(6, 2));
+        row.add(label, BorderLayout.WEST);
+        row.add(picker, BorderLayout.CENTER);
+        row.add(reload, BorderLayout.EAST);
+        row.add(listStatus, BorderLayout.SOUTH);
+
+        picker.addActionListener(event -> {
+            CourseOption selected = (CourseOption) picker.getSelectedItem();
+            var state = browse.state();
+            if (selected != null && !state.loading && selected.id != state.courseId) {
+                controller.open(selected.id);
+            }
+        });
+        reload.addActionListener(event -> {
+            reload.setEnabled(false);
+            listStatus.setText("Refreshing Canvas favorites…");
+            listStatus.setVisible(true);
+            reloadFavorites.run();
+        });
+        favorites.addListener(event -> SwingUtilities.invokeLater(() -> {
+            var catalog = favorites.getState();
+            var state = browse.state();
+            CourseOption selected = (CourseOption) picker.getSelectedItem();
+            long selectedId = state.loading && selected != null ? selected.id : state.courseId;
+            var options = new DefaultComboBoxModel<>(catalog.courses.toArray(new CourseOption[0]));
+            options.setSelectedItem(findCourse(catalog.courses, selectedId));
+            picker.setModel(options);
+            picker.setEnabled(!state.loading && options.getSize() > 0);
+            reload.setEnabled(true);
+            listStatus.setText(catalog.message);
+            listStatus.setVisible(catalog.courses.isEmpty());
+        }));
+        browse.addListener(event -> {
+            var state = browse.state();
+            picker.setEnabled(!state.loading && picker.getItemCount() > 0);
+            if (!state.loading) {
+                picker.setSelectedItem(findCourse(favorites.getState().courses, state.courseId));
+            }
+        });
+        return row;
+    }
+
+    private static CourseOption findCourse(List<CourseOption> favorites, long courseId) {
+        return favorites.stream().filter(course -> course.id == courseId).findFirst().orElse(null);
     }
 
     private void render(BrowseCourseViewModel.State state) {
