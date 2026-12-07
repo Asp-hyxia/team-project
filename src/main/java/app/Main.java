@@ -4,6 +4,7 @@ import data_access.deepseek.DeepSeekQuestionModelGateway;
 import infrastructure.mcp.CanvasMcpServer;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,15 +35,17 @@ public final class Main {
 
     private static void launchDeepSeekDemo(ExecutorService worker) {
         try {
-            QuestionModelGateway model = DeepSeekQuestionModelGateway.fromEnvironment();
+            final LocalApiSettings settings = LocalApiSettings.load();
+            QuestionModelGateway model = DeepSeekQuestionModelGateway.fromCredentials(
+                    settings.value("DEEPSEEK_API_KEY"), settings.value("DEEPSEEK_MODEL"));
             SwingUtilities.invokeLater(() -> showWindow(
                     AppBuilder.buildUc2Demo(worker, model, "UC2 demo: simulated course and DeepSeek"),
                     worker, null));
         }
-        catch (CourseQuestionException exception) {
+        catch (CourseQuestionException | IOException | IllegalArgumentException exception) {
             worker.shutdownNow();
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null,
-                    "Set DEEPSEEK_API_KEY in the run configuration to use --uc2-deepseek.",
+                    "Set DEEPSEEK_API_KEY in ~/.canvas-academic-assistant/settings.properties or the environment.",
                     "DeepSeek configuration", JOptionPane.ERROR_MESSAGE));
         }
     }

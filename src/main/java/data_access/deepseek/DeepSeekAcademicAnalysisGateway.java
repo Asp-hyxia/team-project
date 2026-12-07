@@ -69,7 +69,12 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
     private final HttpClient client;
 
     public static DeepSeekAcademicAnalysisGateway fromEnvironment() throws AcademicAnalysisException {
-        return new DeepSeekAcademicAnalysisGateway(System.getenv("DEEPSEEK_API_KEY"), System.getenv("DEEPSEEK_MODEL"),
+        return fromCredentials(System.getenv("DEEPSEEK_API_KEY"), System.getenv("DEEPSEEK_MODEL"));
+    }
+
+    public static DeepSeekAcademicAnalysisGateway fromCredentials(String apiKey, String model)
+            throws AcademicAnalysisException {
+        return new DeepSeekAcademicAnalysisGateway(apiKey, model,
                 DeepSeekChatConnection.ENDPOINT, DeepSeekChatConnection.newHttpClient());
     }
 

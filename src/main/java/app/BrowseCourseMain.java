@@ -3,6 +3,7 @@ package app;
 import data_access.canvas.CanvasCourseContentGateway;
 import data_access.canvas.CanvasResourceGateway;
 import data_access.canvas.LocalRecentCourses;
+import data_access.deepseek.DeepSeekAcademicAnalysisGateway;
 import data_access.deepseek.DeepSeekQuestionModelGateway;
 import data_access.local.LocalCourseDefaults;
 import data_access.mcp.HttpMcpToolGateway;
@@ -20,6 +21,7 @@ import java.util.function.LongFunction;
 import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
+import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.browse_course.BrowseCourseInteractor;
 import use_case.question_answering.CourseQuestionException;
 import use_case.question_answering.QuestionModelGateway;
@@ -32,9 +34,11 @@ public final class BrowseCourseMain {
         ExecutorService worker = Executors.newFixedThreadPool(2);
         CanvasMcpServer localServer = null;
         try {
-            URI origin = URI.create(required("CANVAS_ORIGIN"));
-            var canvas = new CanvasResourceGateway(origin, required("CANVAS_TOKEN"));
-            var model = questionModel();
+            final LocalApiSettings settings = LocalApiSettings.load();
+            URI origin = URI.create(settings.require("CANVAS_ORIGIN"));
+            var canvas = new CanvasResourceGateway(origin, settings.require("CANVAS_TOKEN"));
+            var model = questionModel(settings);
+            var analysis = academicAnalysis(settings);
             var defaults = courseDefaults(origin);
             var browse = new BrowseCourseInteractor(canvas, origin, new LocalRecentCourses(origin));
             String bearer = UUID.randomUUID().toString();
@@ -44,7 +48,7 @@ public final class BrowseCourseMain {
             CanvasMcpServer server = localServer;
             String initialCourse = args.length == 0 ? null : args[0];
             SwingUtilities.invokeLater(() -> {
-                JFrame frame = new JFrame("Canvas Academic Assistant — Browse course");
+                JFrame frame = new JFrame("Canvas Academic Assistant");
                 frame.setContentPane(
                         AppBuilder.buildMcpWorkspace(
                                 tools,
@@ -55,7 +59,8 @@ public final class BrowseCourseMain {
                                 defaults,
                                 canvas,
                                 canvas,
-                                canvas
+                                canvas,
+                                analysis
                         )
                 );
                 frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -73,7 +78,8 @@ public final class BrowseCourseMain {
             worker.shutdownNow();
             if (localServer != null) { localServer.close(); }
             SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null,
-                    "Check CANVAS_ORIGIN, CANVAS_TOKEN, and DEEPSEEK_API_KEY.",
+                    "Check CANVAS_ORIGIN and CANVAS_TOKEN in ~/.canvas-academic-assistant/settings.properties "
+                            + "or the environment. Set DEEPSEEK_API_KEY to enable AI features.",
                     "Browse course configuration", JOptionPane.ERROR_MESSAGE));
         }
     }
@@ -89,17 +95,21 @@ public final class BrowseCourseMain {
         }
     }
 
-    private static String required(String name) {
-        String value = System.getenv(name);
-        if (value == null || value.isBlank()) { throw new IllegalArgumentException(name + " is required."); }
-        return value;
-    }
-
-    private static QuestionModelGateway questionModel() throws CourseQuestionException {
-        String key = System.getenv("DEEPSEEK_API_KEY");
-        if (key == null || key.isBlank()) {
+    private static QuestionModelGateway questionModel(LocalApiSettings settings) throws CourseQuestionException {
+        final String key = settings.value("DEEPSEEK_API_KEY");
+        if (key.isBlank()) {
             return prompt -> { throw new CourseQuestionException(CourseQuestionException.Code.MODEL_UNAVAILABLE); };
         }
-        return DeepSeekQuestionModelGateway.fromEnvironment();
+        return DeepSeekQuestionModelGateway.fromCredentials(key, settings.value("DEEPSEEK_MODEL"));
+    }
+
+    private static DeepSeekAcademicAnalysisGateway academicAnalysis(LocalApiSettings settings) {
+        try {
+            return DeepSeekAcademicAnalysisGateway.fromCredentials(
+                    settings.value("DEEPSEEK_API_KEY"), settings.value("DEEPSEEK_MODEL"));
+        }
+        catch (AcademicAnalysisException unavailable) {
+            return null;
+        }
     }
 }

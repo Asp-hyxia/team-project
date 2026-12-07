@@ -1,0 +1,4 @@
+/mvnw text eol=lf
+/run.sh text eol=lf
+/mvnw.cmd text eol=crlf
+/run.cmd text eol=crlf
