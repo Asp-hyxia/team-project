@@ -1,10 +1,11 @@
 package app;
 
-import data_access.local.LocalCourseDefaults;
-import data_access.local.LocalSavedResourceGateway;
-import entity.Course;
-import entity.SavedResource;
-import interface_adapter.find_resources.ResourcesViewModel;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.awt.Component;
 import java.awt.Container;
 import java.net.URI;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
+
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -26,19 +28,20 @@ import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.text.StyleConstants;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import data_access.local.LocalCourseDefaults;
+import data_access.local.LocalSavedResourceGateway;
+import entity.Course;
+import entity.SavedResource;
+import interface_adapter.find_resources.ResourcesViewModel;
 import use_case.ask_page.PageContent;
 import use_case.browse_course.BrowseCourseInteractor;
 import use_case.browse_course.CourseBrowseGateway;
 import use_case.browse_course.CourseNavigation;
 import use_case.mcp.McpToolGateway;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class CourseWorkspaceSavedResourcesTest {
     private static final URI ORIGIN = URI.create("https://canvas.example.edu");
@@ -51,23 +54,23 @@ final class CourseWorkspaceSavedResourcesTest {
 
     @Test
     void opensAFavoriteFromTheDropdownAndLoadsItsQuestions() throws Exception {
-        var favorites = new ResourcesViewModel();
-        var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
-        Runnable reload = () -> favorites.setState(new ResourcesViewModel.State(
+        final var favorites = new ResourcesViewModel();
+        final var browse = new BrowseCourseInteractor(canvas(), ORIGIN);
+        final Runnable reload = () -> favorites.setState(new ResourcesViewModel.State(
                 List.of(new ResourcesViewModel.CourseOption(42, "Design")), List.of(), ""));
-        var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse, prompt -> "unused",
+        final var tabs = edt(() -> AppBuilder.buildMcpWorkspace(tools(), Runnable::run, browse, prompt -> "unused",
                 null, course -> List.of(), new LocalSavedResourceGateway(temporary.resolve("favorites-saved.json")),
                 favorites, reload));
-        var workspace = edt(() -> find(tabs.getComponentAt(0), JSplitPane.class));
+        final var workspace = edt(() -> find(tabs.getComponentAt(0), JSplitPane.class));
         edt(() -> {
-            Component browser = workspace.getLeftComponent();
+            final Component browser = workspace.getLeftComponent();
             assertNull(find(browser, JTextField.class));
             assertFalse(find(browser, JComboBox.class).isEnabled());
             button(browser, "Reload favorites").doClick(0);
             return null;
         });
         edt(() -> {
-            var picker = find(workspace.getLeftComponent(), JComboBox.class);
+            final var picker = find(workspace.getLeftComponent(), JComboBox.class);
             assertTrue(picker.isEnabled());
             assertEquals("Design", picker.getItemAt(0).toString());
             assertEquals(-1, picker.getSelectedIndex());

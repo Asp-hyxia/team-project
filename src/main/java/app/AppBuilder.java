@@ -161,12 +161,8 @@ public final class AppBuilder {
             DeadlineGateway deadlines,
             AnnouncementGateway announcements) {
 
-        ResourcesViewModel resourceModel = new ResourcesViewModel();
-        FindResourcesPresenter resourcePresenter = new FindResourcesPresenter(resourceModel);
-        FindResourcesInteractor resourceInteractor = new FindResourcesInteractor(resources, resourcePresenter);
-        FindResourcesController resourceController =
-                new FindResourcesController(resourceInteractor, worker, resourcePresenter);
-        Runnable reloadFavorites = () -> resourceController.search(null, "");
+        final ResourcesViewModel resourceModel = new ResourcesViewModel();
+        final Runnable reloadFavorites = favoritesLoader(resources, worker, resourceModel);
 
         JTabbedPane tabs = buildMcpWorkspace(
                 tools,
@@ -354,15 +350,25 @@ public final class AppBuilder {
     }
 
 
+    private static Runnable favoritesLoader(ResourceGateway resources, Executor worker, ResourcesViewModel model) {
+        final FindResourcesPresenter presenter = new FindResourcesPresenter(model);
+        final FindResourcesInteractor interactor = new FindResourcesInteractor(resources, presenter);
+        final FindResourcesController controller = new FindResourcesController(interactor, worker, presenter);
+        return () -> controller.search(null, "");
+    }
+
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
-                                         QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
+                                         QuestionModelGateway questionModel, String initialCourse,
+                                         LongFunction<List<String>> defaults,
                                          SavedResourceGateway gateway) {
         return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults, gateway, null, null);
     }
 
     static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
-                                         QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
-                                         SavedResourceGateway gateway, ResourcesViewModel favorites, Runnable reloadFavorites) {
+                                         QuestionModelGateway questionModel, String initialCourse,
+                                         LongFunction<List<String>> defaults,
+                                         SavedResourceGateway gateway, ResourcesViewModel favorites,
+                                         Runnable reloadFavorites) {
         JTabbedPane tabs = new JTabbedPane();
         JPanel course = new JPanel(new BorderLayout());
         JLabel saveStatus = new JLabel(" ");
@@ -472,7 +478,8 @@ public final class AppBuilder {
         BrowseCoursePresenter presenter = new BrowseCoursePresenter(model);
         BrowseCourseController controller = new BrowseCourseController(browse, presenter, worker,
                 SwingUtilities::invokeLater);
-        BrowseCourseView browser = new BrowseCourseView(controller, model, saveController, favorites, reloadFavorites);
+        final BrowseCourseView browser = new BrowseCourseView(
+                controller, model, saveController, favorites, reloadFavorites);
         JComponent workspace = content == null || questionModel == null ? browser
                 : courseWorkspace(browser, model, worker, content, questionModel, saveController, defaults);
         if (initialCourse != null) { browser.openCourse(initialCourse); }
