@@ -44,7 +44,8 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             + "Use null when the due date cannot be resolved. Do not invent dates or times.";
     private static final String ANNOUNCEMENT_PROMPT = DATA_POLICY + " Summarize the announcement in its language. "
             + "Extract only course deadlines that are explicitly supported by the announcement. "
-            + "Do not invent action items or deadlines. Quote the supporting source wording in each candidate. "
+            + "Do not invent action items or deadlines. Write every deadline candidate title in English. "
+            + "Keep the evidence quote verbatim in the source language. "
             + "Include the deadlineCandidates array even when empty. "
             + DATE_POLICY + " Example JSON: "
             + "{\"summary\":\"A worksheet is due Friday.\","

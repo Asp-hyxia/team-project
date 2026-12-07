@@ -74,7 +74,10 @@ class DeepSeekAcademicAnalysisGatewayTest {
         assertEquals("json_object", body.path("response_format").path("type").asText());
         assertEquals("deepseek-flash", body.path("model").asText());
         assertTrue(body.path("max_tokens").asInt() > 0);
-        assertTrue(body.path("messages").get(0).path("content").asText().contains("JSON"));
+        String systemPrompt = body.path("messages").get(0).path("content").asText();
+        assertTrue(systemPrompt.contains("JSON"));
+        assertTrue(systemPrompt.contains("Write every deadline candidate title in English."));
+        assertTrue(systemPrompt.contains("Keep the evidence quote verbatim in the source language."));
         JsonNode input = userData();
         assertEquals("Join a group. The worksheet is due on December 4.", input.path("text").asText());
         assertEquals("2026-12-02T16:00:00Z", input.path("postedAt").asText());
