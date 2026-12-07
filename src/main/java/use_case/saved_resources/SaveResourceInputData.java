@@ -13,10 +13,10 @@ public final class SaveResourceInputData {
     }
 
     public SaveResourceInputData(
-            String title,
-            URI sourceUrl,
-            Long courseId,
-            String courseName) {
+        String title,
+        URI sourceUrl,
+        Long courseId,
+        String courseName) {
         this.title = title;
         this.sourceUrl = sourceUrl;
         this.courseId = courseId;

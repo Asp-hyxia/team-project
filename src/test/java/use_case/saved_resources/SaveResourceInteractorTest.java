@@ -74,9 +74,9 @@ class SaveResourceInteractorTest {
         assertEquals(URL, gateway.receivedUrl);
         assertEquals(7L, gateway.receivedCourseId);
         assertEquals("CSC207", gateway.receivedCourseName);
-        assertTrue(output.data.successful);
-        assertFalse(output.data.alreadySaved);
-        assertEquals("Resource saved.", output.data.message);
+        assertTrue(output.data.isSuccessful());
+        assertFalse(output.data.isAlreadySaved());
+        assertEquals("Resource saved.", output.data.getMessage());
     }
 
     @Test
@@ -85,9 +85,9 @@ class SaveResourceInteractorTest {
 
         interactor.execute(new SaveResourceInputData("Syllabus", URL));
 
-        assertTrue(output.data.successful);
-        assertTrue(output.data.alreadySaved);
-        assertEquals("This resource is already saved.", output.data.message);
+        assertTrue(output.data.isSuccessful());
+        assertTrue(output.data.isAlreadySaved());
+        assertEquals("This resource is already saved.", output.data.getMessage());
     }
 
     @Test
@@ -95,8 +95,8 @@ class SaveResourceInteractorTest {
         interactor.execute(null);
 
         assertEquals(0, gateway.saveCalls);
-        assertFalse(output.data.successful);
-        assertEquals("Title and source URL are required.", output.data.message);
+        assertFalse(output.data.isSuccessful());
+        assertEquals("Title and source URL are required.", output.data.getMessage());
     }
 
     @Test
@@ -104,7 +104,7 @@ class SaveResourceInteractorTest {
         interactor.execute(new SaveResourceInputData("   ", URL));
 
         assertEquals(0, gateway.saveCalls);
-        assertFalse(output.data.successful);
+        assertFalse(output.data.isSuccessful());
     }
 
     @Test
@@ -112,7 +112,7 @@ class SaveResourceInteractorTest {
         interactor.execute(new SaveResourceInputData("Syllabus", null));
 
         assertEquals(0, gateway.saveCalls);
-        assertFalse(output.data.successful);
+        assertFalse(output.data.isSuccessful());
     }
 
     @Test
@@ -120,7 +120,7 @@ class SaveResourceInteractorTest {
         interactor.execute(new SaveResourceInputData("Syllabus", URL, 0L, "CSC207"));
 
         assertEquals(0, gateway.saveCalls);
-        assertFalse(output.data.successful);
+        assertFalse(output.data.isSuccessful());
     }
 
     @Test
@@ -129,7 +129,7 @@ class SaveResourceInteractorTest {
                 URI.create("https://Canvas.Example.edu/courses/7/pages/syllabus/?module_item_id=9#top"),
                 7L, "CSC207"));
 
-        assertTrue(output.data.successful);
+        assertTrue(output.data.isSuccessful());
         assertEquals(URL, gateway.receivedUrl);
     }
 
@@ -139,7 +139,7 @@ class SaveResourceInteractorTest {
                 URI.create("http://canvas.example.edu/courses/7/pages/syllabus")));
 
         assertEquals(0, gateway.saveCalls);
-        assertEquals("Only HTTPS Canvas links can be saved.", output.data.message);
+        assertEquals("Only HTTPS Canvas links can be saved.", output.data.getMessage());
     }
 
     @Test
@@ -148,7 +148,7 @@ class SaveResourceInteractorTest {
                 URI.create("https://someone@canvas.example.edu/courses/7/pages/syllabus")));
 
         assertEquals(0, gateway.saveCalls);
-        assertFalse(output.data.successful);
+        assertFalse(output.data.isSuccessful());
     }
 
     @Test
@@ -157,8 +157,8 @@ class SaveResourceInteractorTest {
 
         interactor.execute(new SaveResourceInputData("Syllabus", URL));
 
-        assertFalse(output.data.successful);
-        assertEquals("Saved resources could not be written locally.", output.data.message);
+        assertFalse(output.data.isSuccessful());
+        assertEquals("Saved resources could not be written locally.", output.data.getMessage());
     }
 
     @Test
@@ -167,7 +167,7 @@ class SaveResourceInteractorTest {
 
         interactor.execute(new SaveResourceInputData("Syllabus", URL));
 
-        assertFalse(output.data.successful);
-        assertEquals("The resource could not be saved.", output.data.message);
+        assertFalse(output.data.isSuccessful());
+        assertEquals("The resource could not be saved.", output.data.getMessage());
     }
 }

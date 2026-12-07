@@ -378,7 +378,7 @@ public final class AppBuilder {
         course.add(buildBrowseWorkspace(browse, worker, new McpCourseContentGateway(tools), questionModel,
                 initialCourse, saved.controller, defaults), BorderLayout.CENTER);
         saved.model.addListener(event -> SwingUtilities.invokeLater(
-                () -> saveStatus.setText(saved.model.getState().message)));
+                () -> saveStatus.setText(saved.model.getState().getMessage())));
         course.add(saveStatus, BorderLayout.SOUTH);
 
         tabs.addTab("Browse course", course);
@@ -558,7 +558,7 @@ public final class AppBuilder {
             view = new SavedResourcesView(savedController, savedModel, handoff);
             model.addListener(event -> {
                 var state = (SaveResourceViewModel.State) event.getNewValue();
-                if (state.successful && !state.alreadySaved) {
+                if (state.isSuccessful() && !state.isAlreadySaved()) {
                     SwingUtilities.invokeLater(view::refresh);   // reads the search field on the EDT
                 }
             });
