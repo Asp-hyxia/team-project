@@ -1,7 +1,5 @@
 package data_access.local;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import entity.SavedResource;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -14,13 +12,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import entity.SavedResource;
 import use_case.saved_resources.SaveResult;
 import use_case.saved_resources.SavedResourceGateway;
 
 /**
  * JSON-backed local storage for UC4 saved resources.
  *
- * Every operation reloads the file first, so several gateway instances in the
+ * <p>Every operation reloads the file first, so several gateway instances in the
  * same JVM do not overwrite each other. findAll, updateNote, and delete throw
  * IllegalStateException when the file cannot be read or written.
  */
@@ -34,9 +35,9 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
 
     public LocalSavedResourceGateway() {
         this(Path.of(
-                System.getProperty("user.home"),
-                ".canvas-academic-assistant",
-                "saved-resources.json"
+            System.getProperty("user.home"),
+            ".canvas-academic-assistant",
+            "saved-resources.json"
         ));
     }
 
@@ -56,9 +57,9 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
                 return SaveResult.failure(storageError);
             }
 
-            SavedResource candidate = new SavedResource(
-                    UUID.randomUUID().toString(), title, sourceUrl, courseId, courseName, "");
-            String candidateKey = sourceKey(candidate.getSourceUrl());
+            final SavedResource candidate = new SavedResource(
+                UUID.randomUUID().toString(), title, sourceUrl, courseId, courseName, "");
+            final String candidateKey = sourceKey(candidate.getSourceUrl());
 
             for (SavedResource existing : resources) {
                 if (sourceKey(existing.getSourceUrl()).equals(candidateKey)) {
@@ -98,10 +99,10 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
             }
 
             for (int index = 0; index < resources.size(); index++) {
-                SavedResource old = resources.get(index);
+                final SavedResource old = resources.get(index);
                 if (old.getId().equals(id)) {
-                    SavedResource updated = new SavedResource(old.getId(), old.getTitle(),
-                            old.getSourceUrl(), old.getCourseId(), old.getCourseName(), note);
+                    final SavedResource updated = new SavedResource(old.getId(), old.getTitle(),
+                        old.getSourceUrl(), old.getCourseId(), old.getCourseName(), note);
                     resources.set(index, updated);
                     try {
                         persist();
@@ -127,7 +128,7 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
 
             for (int index = 0; index < resources.size(); index++) {
                 if (resources.get(index).getId().equals(id)) {
-                    SavedResource removed = resources.remove(index);
+                    final SavedResource removed = resources.remove(index);
                     try {
                         persist();
                         return true;
@@ -142,7 +143,11 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         }
     }
 
-    /** Allows a diagnostic UI to display a storage problem. */
+    /**
+     * Allows a diagnostic UI to display a storage problem.
+     *
+     * @return the current storage error message, or null when storage works
+     */
     public synchronized String storageError() {
         return storageError;
     }
@@ -159,15 +164,15 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         }
 
         boolean duplicateFound = false;
-        Set<String> loadedUrls = new HashSet<>();
+        final Set<String> loadedUrls = new HashSet<>();
 
         try {
-            String content = Files.readString(storageFile, StandardCharsets.UTF_8);
+            final String content = Files.readString(storageFile, StandardCharsets.UTF_8);
             if (content.isBlank()) {
                 return;
             }
 
-            StoredResource[] stored = JSON.readValue(content, StoredResource[].class);
+            final StoredResource[] stored = JSON.readValue(content, StoredResource[].class);
             if (stored == null) {
                 return;
             }
@@ -176,19 +181,19 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
                 if (item == null) {
                     throw new IOException("The file contains an empty saved-resource entry.");
                 }
-                URI sourceUrl = URI.create(item.sourceUrl);
+                final URI sourceUrl = URI.create(item.sourceUrl);
                 if (!loadedUrls.add(sourceKey(sourceUrl))) {
                     duplicateFound = true;
                     continue;
                 }
                 resources.add(new SavedResource(item.id, item.title, sourceUrl,
-                        item.courseId, item.courseName, item.note));
+                    item.courseId, item.courseName, item.note));
             }
         }
         catch (Exception failure) {
             resources.clear();
             storageError = "Saved resources could not be read. "
-                    + "The local storage file may be damaged.";
+                + "The local storage file may be damaged.";
             return;
         }
 
@@ -198,7 +203,8 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
                 persist();
             }
             catch (IllegalStateException ignored) {
-                storageError = null; // reads still work; the next write retries the cleanup
+                // Reads still work; the next write retries the cleanup.
+                storageError = null;
             }
         }
     }
@@ -208,25 +214,25 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
     }
 
     private void persist() {
-        Path parent = storageFile.getParent();
+        final Path parent = storageFile.getParent();
         try {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
 
-            List<StoredResource> stored = new ArrayList<>();
+            final List<StoredResource> stored = new ArrayList<>();
             for (SavedResource resource : resources) {
                 stored.add(StoredResource.from(resource));
             }
-            String json = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(stored);
+            final String json = JSON.writerWithDefaultPrettyPrinter().writeValueAsString(stored);
 
-            Path temporary = storageFile.resolveSibling(
-                    storageFile.getFileName() + ".tmp-" + UUID.randomUUID());
+            final Path temporary = storageFile.resolveSibling(
+                storageFile.getFileName() + ".tmp-" + UUID.randomUUID());
             try {
                 Files.writeString(temporary, json, StandardCharsets.UTF_8);
                 try {
                     Files.move(temporary, storageFile,
-                            StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 }
                 catch (AtomicMoveNotSupportedException unsupported) {
                     Files.move(temporary, storageFile, StandardCopyOption.REPLACE_EXISTING);
@@ -254,8 +260,14 @@ public final class LocalSavedResourceGateway implements SavedResourceGateway {
         public StoredResource() {
         }
 
+        /**
+         * Converts a saved resource into its JSON storage form.
+         *
+         * @param resource the saved resource to convert
+         * @return the DTO written to the JSON file
+         */
         public static StoredResource from(SavedResource resource) {
-            StoredResource result = new StoredResource();
+            final StoredResource result = new StoredResource();
             result.id = resource.getId();
             result.title = resource.getTitle();
             result.sourceUrl = resource.getSourceUrl().toASCIIString();

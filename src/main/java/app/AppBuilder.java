@@ -366,7 +366,7 @@ public final class AppBuilder {
         JLabel saveStatus = new JLabel(" ");
         saveStatus.getAccessibleContext().setAccessibleName("Save status");
         saved.model.addListener(event -> SwingUtilities.invokeLater(
-                () -> saveStatus.setText(saved.model.getState().message)));
+                () -> saveStatus.setText(saved.model.getState().getMessage())));
         course.add(saveStatus, BorderLayout.SOUTH);
 
         JTabbedPane tabs = new JTabbedPane();
@@ -512,7 +512,7 @@ public final class AppBuilder {
             view = new SavedResourcesView(savedController, savedModel);
             model.addListener(event -> {
                 var state = (SaveResourceViewModel.State) event.getNewValue();
-                if (state.successful && !state.alreadySaved) {
+                if (state.isSuccessful() && !state.isAlreadySaved()) {
                     SwingUtilities.invokeLater(view::refresh);   // reads the search field on the EDT
                 }
             });

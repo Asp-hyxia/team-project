@@ -9,6 +9,11 @@ public final class UpdateSavedNoteInputData {
         this.note = note;
     }
 
-    public String getId() { return id; }
-    public String getNote() { return note; }
+    public String getId() {
+        return id;
+    }
+
+    public String getNote() {
+        return note;
+    }
 }

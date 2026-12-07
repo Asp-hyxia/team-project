@@ -2,7 +2,9 @@ package use_case.saved_resources;
 
 import java.net.URI;
 
-/** A plain-data snapshot of a saved resource, so outer layers never depend on the entity. */
+/**
+ * A plain-data snapshot of a saved resource, so outer layers never depend on the entity.
+ */
 public final class SavedResourceItem {
     private final String id;
     private final String title;
