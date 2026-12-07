@@ -1,19 +1,22 @@
 package view;
 
-import data_access.InMemoryTaskRepository;
-import interface_adapter.manage_task.ManageTaskController;
-import interface_adapter.manage_task.ManageTaskPresenter;
-import interface_adapter.manage_task.ManageTaskViewModel;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.awt.Component;
 import java.awt.Container;
+
 import javax.swing.JButton;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
-import org.junit.jupiter.api.Test;
-import use_case.manage_task.ManageTaskInteractor;
 
-import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.Test;
+
+import data_access.InMemoryTaskRepository;
+import interface_adapter.manage_task.ManageTaskController;
+import interface_adapter.manage_task.ManageTaskPresenter;
+import interface_adapter.manage_task.ManageTaskViewModel;
+import use_case.manage_task.ManageTaskInteractor;
 
 class ManageTaskViewTest {
     @Test

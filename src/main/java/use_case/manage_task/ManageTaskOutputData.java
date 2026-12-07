@@ -1,9 +1,10 @@
 
 package use_case.manage_task;
 
-import entity.Task;
 import java.util.List;
 import java.util.Objects;
+
+import entity.Task;
 
 /**
  * Successful result of a UC1 operation.

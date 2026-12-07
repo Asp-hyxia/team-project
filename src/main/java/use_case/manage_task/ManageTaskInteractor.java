@@ -1,14 +1,14 @@
 
 package use_case.manage_task;
 
-import entity.Task;
+import static use_case.manage_task.ManageTaskOutputBoundary.Failure;
+import static use_case.manage_task.ManageTaskOutputData.Outcome;
 
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-import static use_case.manage_task.ManageTaskOutputData.Outcome;
-import static use_case.manage_task.ManageTaskOutputBoundary.Failure;
+import entity.Task;
 
 /**
  * UC1 business logic.
@@ -152,7 +152,7 @@ public final class ManageTaskInteractor
             return;
         }
 
-        Task updated = existing.get().withCompleted(completed);
+        final Task updated = existing.get().withCompleted(completed);
         repository.save(updated);
 
         publish(

@@ -1,7 +1,8 @@
 package use_case.manage_task;
 
-import entity.Task;
 import java.util.List;
+
+import entity.Task;
 
 /**
  * UC1 entry point exposed to UC5 and UC6.
