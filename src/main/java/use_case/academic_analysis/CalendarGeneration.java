@@ -30,12 +30,12 @@ public interface CalendarGeneration {
             this.endDate = Objects.requireNonNull(endDate);
             this.zone = Objects.requireNonNull(zone);
             this.sources = List.copyOf(sources);
-            Set<Long> selected = new HashSet<>(this.courseIds);
+            final Set<Long> selected = new HashSet<>(this.courseIds);
             if (startDate.isAfter(endDate) || selected.size() != this.courseIds.size()
                     || selected.stream().anyMatch(id -> id <= 0)) {
                 throw new IllegalArgumentException("Calendar needs an ordered date range and distinct course IDs.");
             }
-            Set<String> sourceIds = new HashSet<>();
+            final Set<String> sourceIds = new HashSet<>();
             for (Source source : this.sources) {
                 if ((source.courseId != null && !selected.contains(source.courseId)) || !sourceIds.add(source.id)) {
                     throw new IllegalArgumentException("Calendar sources must be in scope with distinct IDs.");

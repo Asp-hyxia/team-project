@@ -21,12 +21,12 @@ public final class AskPageInteractor implements AskPageInputBoundary {
             return;
         }
         try {
-            String slug = input.pageSlug.strip();
-            PageContent page = pages.readPage(input.courseId, slug);
+            final String slug = input.pageSlug.strip();
+            final PageContent page = pages.readPage(input.courseId, slug);
             if (page == null || page.courseId != input.courseId || !page.slug.equals(slug)) {
                 throw new AskPageException(AskPageException.Code.INVALID_RESPONSE);
             }
-            String answer = agent.answer(input.question.strip(), page);
+            final String answer = agent.answer(input.question.strip(), page);
             if (answer == null || answer.isBlank()) {
                 throw new AskPageException(AskPageException.Code.INVALID_RESPONSE);
             }

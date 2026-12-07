@@ -7,7 +7,9 @@ import use_case.ask_page.AskPageOutputData;
 public final class AskPagePresenter implements AskPageOutputBoundary {
     private final AskPageViewModel model;
 
-    public AskPagePresenter(AskPageViewModel model) { this.model = model; }
+    public AskPagePresenter(AskPageViewModel model) {
+        this.model = model;
+    }
 
     @Override
     public void present(AskPageOutputData output) {
@@ -16,7 +18,7 @@ public final class AskPagePresenter implements AskPageOutputBoundary {
 
     @Override
     public void presentFailure(AskPageException.Code code) {
-        String message;
+        final String message;
         switch (code) {
             case INVALID_INPUT:
                 message = "Select a valid course/page and enter a question of at most 4000 characters.";

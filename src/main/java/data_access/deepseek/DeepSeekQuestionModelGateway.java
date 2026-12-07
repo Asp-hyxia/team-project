@@ -19,8 +19,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import use_case.question_answering.AnswerPrompt;
-import use_case.question_answering.CourseQuestionException;
 import use_case.question_answering.CourseQuestionException.Code;
+import use_case.question_answering.CourseQuestionException;
 import use_case.question_answering.QuestionModelGateway;
 
 /** Sends a UC2 text question and its references to DeepSeek Chat Completions. */
@@ -61,8 +61,8 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
         if (prompt == null) {
             throw new CourseQuestionException(Code.INVALID_INPUT);
         }
-        ObjectNode body = connection.body(json, true);
-        ArrayNode messages = body.putArray("messages");
+        final ObjectNode body = connection.body(json, true);
+        final ArrayNode messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", prompt.getSystemInstruction());
         for (AnswerPrompt.Turn turn : prompt.getHistory()) {
             messages.addObject().put("role", "user").put("content", turn.question);
@@ -71,7 +71,7 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
         messages.addObject().put("role", "user").put("content", String.join("\n\n", prompt.getUserParts()));
 
         try {
-            HttpResponse<InputStream> response = client.send(connection.request(body), HttpResponse.BodyHandlers.ofInputStream());
+            final HttpResponse<InputStream> response = client.send(connection.request(body), HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream stream = response.body()) {
                 if (response.statusCode() != 200) {
                     throw new CourseQuestionException(Code.MODEL_UNAVAILABLE);
@@ -91,7 +91,7 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
     private String readStream(InputStream stream, Consumer<String> onAnswerDelta)
             throws IOException, CourseQuestionException {
         // The HTTP request timeout ends once the response body stream is available.
-        CompletableFuture<Void> finished = new CompletableFuture<>();
+        final CompletableFuture<Void> finished = new CompletableFuture<>();
         finished.orTimeout(streamTimeout.toMillis(), TimeUnit.MILLISECONDS).whenCompleteAsync((unused, failure) -> {
             if (failure != null) {
                 try {
@@ -103,27 +103,27 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
             }
         });
         try {
-            BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
-            StringBuilder answer = new StringBuilder();
+            final BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
+            final StringBuilder answer = new StringBuilder();
             boolean stopped = false;
             String event;
             while ((event = readEvent(reader)) != null && !"[DONE]".equals(event)) {
-                JsonNode choice = readChoice(event);
-                String finishReason = choice.path("finish_reason").asText("");
+                final JsonNode choice = readChoice(event);
+                final String finishReason = choice.path("finish_reason").asText("");
                 if (!finishReason.isEmpty()) {
                     if (!"stop".equals(finishReason)) {
                         throw new CourseQuestionException(Code.INVALID_RESPONSE);
                     }
                     stopped = true;
                 }
-                JsonNode content = choice.path("delta").path("content");
+                final JsonNode content = choice.path("delta").path("content");
                 if (content.isTextual() && !content.asText().isEmpty()) {
-                    String delta = content.asText();
+                    final String delta = content.asText();
                     answer.append(delta);
                     onAnswerDelta.accept(delta);
                 }
             }
-            String text = answer.toString();
+            final String text = answer.toString();
             if (!finished.complete(null)) {
                 throw new CourseQuestionException(Code.MODEL_UNAVAILABLE);
             }
@@ -138,7 +138,7 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
     }
 
     private static String readEvent(BufferedReader reader) throws IOException {
-        StringBuilder data = new StringBuilder();
+        final StringBuilder data = new StringBuilder();
         String line;
         while ((line = reader.readLine()) != null) {
             if (line.startsWith("data:")) {
@@ -156,7 +156,7 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
 
     private JsonNode readChoice(String event) throws CourseQuestionException {
         try {
-            JsonNode chunk = json.readTree(event);
+            final JsonNode chunk = json.readTree(event);
             if (chunk != null && chunk.path("choices").isArray()) {
                 return chunk.path("choices").path(0);
             }

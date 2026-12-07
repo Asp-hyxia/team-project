@@ -1,9 +1,10 @@
 package data_access.deepseek;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpHandler;
-import com.sun.net.httpserver.HttpServer;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -15,17 +16,18 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
-import use_case.question_answering.AnswerPrompt;
-import use_case.question_answering.CourseQuestionException;
-import use_case.question_answering.CourseQuestionException.Code;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
+import use_case.question_answering.AnswerPrompt;
+import use_case.question_answering.CourseQuestionException.Code;
+import use_case.question_answering.CourseQuestionException;
 
 class DeepSeekQuestionModelGatewayTest {
     private static final AnswerPrompt PROMPT = new AnswerPrompt("什么时候演示？",
@@ -51,18 +53,18 @@ class DeepSeekQuestionModelGatewayTest {
 
     @Test
     void sendsOrderedReferencesAndEmitsDeltasBeforeTheStreamFinishes() throws Exception {
-        CountDownLatch receivedFirstDelta = new CountDownLatch(1);
-        DeepSeekQuestionModelGateway gateway = gateway("deepseek-v4-pro", Duration.ofSeconds(10), exchange -> {
+        final CountDownLatch receivedFirstDelta = new CountDownLatch(1);
+        final DeepSeekQuestionModelGateway gateway = gateway("deepseek-v4-pro", Duration.ofSeconds(10), exchange -> {
             exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
             exchange.sendResponseHeaders(200, 0);
-            OutputStream stream = exchange.getResponseBody();
+            final OutputStream stream = exchange.getResponseBody();
             stream.write(FIRST_DELTA.getBytes(StandardCharsets.UTF_8));
             stream.flush();
             if (await(receivedFirstDelta)) {
                 stream.write(REST_OF_ANSWER.getBytes(StandardCharsets.UTF_8));
             }
         });
-        List<String> deltas = new ArrayList<>();
+        final List<String> deltas = new ArrayList<>();
         assertEquals("周五。", gateway.answer(PROMPT, delta -> {
             deltas.add(delta);
             receivedFirstDelta.countDown();
@@ -71,11 +73,11 @@ class DeepSeekQuestionModelGatewayTest {
 
         assertEquals("POST", method.get());
         assertEquals("Bearer fixture-key", authorization.get());
-        JsonNode body = requestBody.get();
+        final JsonNode body = requestBody.get();
         assertEquals("deepseek-v4-pro", body.path("model").asText());
         assertTrue(body.path("stream").asBoolean());
         assertEquals("disabled", body.path("thinking").path("type").asText());
-        JsonNode messages = body.path("messages");
+        final JsonNode messages = body.path("messages");
         assertEquals(2, messages.size());
         assertEquals("system", messages.get(0).path("role").asText());
         assertEquals(PROMPT.getSystemInstruction(), messages.get(0).path("content").asText());
@@ -94,11 +96,11 @@ class DeepSeekQuestionModelGatewayTest {
 
     @Test
     void sendsCompletedTurnsWithTheirRolesBeforeTheCurrentQuestionAndReferences() throws Exception {
-        AnswerPrompt followUp = new AnswerPrompt("How early should I arrive for that?", List.of("Arrive 10 minutes early."),
+        final AnswerPrompt followUp = new AnswerPrompt("How early should I arrive for that?", List.of("Arrive 10 minutes early."),
                 List.of(new AnswerPrompt.Turn("When is the demo?", "Friday at 2 p.m.")));
         gateway(200, FIRST_DELTA + REST_OF_ANSWER, null).answer(followUp);
 
-        JsonNode messages = requestBody.get().path("messages");
+        final JsonNode messages = requestBody.get().path("messages");
         assertEquals(4, messages.size());
         assertEquals("system", messages.get(0).path("role").asText());
         assertEquals("user", messages.get(1).path("role").asText());
@@ -112,16 +114,16 @@ class DeepSeekQuestionModelGatewayTest {
 
     @Test
     void translatesHttpFailureWithoutReturningProviderDetails() throws Exception {
-        DeepSeekQuestionModelGateway gateway = gateway(429, "{\"error\":\"provider details\"}", null);
+        final DeepSeekQuestionModelGateway gateway = gateway(429, "{\"error\":\"provider details\"}", null);
 
-        CourseQuestionException failure = assertThrows(CourseQuestionException.class, () -> gateway.answer(PROMPT));
+        final CourseQuestionException failure = assertThrows(CourseQuestionException.class, () -> gateway.answer(PROMPT));
         assertEquals(Code.MODEL_UNAVAILABLE, failure.getCode());
         assertFalse(failure.getMessage().contains("provider details"));
     }
 
     @Test
     void rejectsTruncatedAnswers() throws Exception {
-        DeepSeekQuestionModelGateway gateway =
+        final DeepSeekQuestionModelGateway gateway =
                 gateway(200, FIRST_DELTA + REST_OF_ANSWER.replace("\"stop\"", "\"length\""), null);
 
         assertEquals(Code.INVALID_RESPONSE,
@@ -130,7 +132,7 @@ class DeepSeekQuestionModelGatewayTest {
 
     @Test
     void rejectsMalformedResponses() throws Exception {
-        DeepSeekQuestionModelGateway gateway = gateway(200, "data: {broken\n\n", null);
+        final DeepSeekQuestionModelGateway gateway = gateway(200, "data: {broken\n\n", null);
 
         assertEquals(Code.INVALID_RESPONSE,
                 assertThrows(CourseQuestionException.class, () -> gateway.answer(PROMPT)).getCode());
@@ -138,9 +140,9 @@ class DeepSeekQuestionModelGatewayTest {
 
     @Test
     void rejectsADisconnectedStreamWithoutAFinalEvent() throws Exception {
-        DeepSeekQuestionModelGateway gateway = gateway(200,
+        final DeepSeekQuestionModelGateway gateway = gateway(200,
                 FIRST_DELTA + REST_OF_ANSWER.replace("data: [DONE]\n\n", ""), null);
-        List<String> deltas = new ArrayList<>();
+        final List<String> deltas = new ArrayList<>();
 
         assertEquals(Code.INVALID_RESPONSE,
                 assertThrows(CourseQuestionException.class, () -> gateway.answer(PROMPT, deltas::add)).getCode());
@@ -150,15 +152,15 @@ class DeepSeekQuestionModelGatewayTest {
     @Test
     @Timeout(10)
     void stopsWaitingWhenTheStreamStallsAfterTheFirstDelta() throws Exception {
-        CountDownLatch releaseServer = new CountDownLatch(1);
-        DeepSeekQuestionModelGateway gateway = gateway(null, Duration.ofSeconds(1), exchange -> {
+        final CountDownLatch releaseServer = new CountDownLatch(1);
+        final DeepSeekQuestionModelGateway gateway = gateway(null, Duration.ofSeconds(1), exchange -> {
             exchange.sendResponseHeaders(200, 0);
-            OutputStream stream = exchange.getResponseBody();
+            final OutputStream stream = exchange.getResponseBody();
             stream.write(FIRST_DELTA.getBytes(StandardCharsets.UTF_8));
             stream.flush();
             await(releaseServer);
         });
-        List<String> deltas = new ArrayList<>();
+        final List<String> deltas = new ArrayList<>();
         try {
             assertEquals(Code.MODEL_UNAVAILABLE,
                     assertThrows(CourseQuestionException.class, () -> gateway.answer(PROMPT, deltas::add)).getCode());
@@ -177,7 +179,7 @@ class DeepSeekQuestionModelGatewayTest {
 
     private DeepSeekQuestionModelGateway gateway(int status, String body, String model) throws Exception {
         return gateway(model, Duration.ofSeconds(10), exchange -> {
-            byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            final byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "text/event-stream");
             exchange.sendResponseHeaders(status, bytes.length);
             exchange.getResponseBody().write(bytes);
@@ -185,7 +187,7 @@ class DeepSeekQuestionModelGatewayTest {
     }
 
     private DeepSeekQuestionModelGateway gateway(String model, Duration timeout, HttpHandler reply) throws Exception {
-        ObjectMapper json = new ObjectMapper();
+        final ObjectMapper json = new ObjectMapper();
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/chat/completions", exchange -> {
             try {
@@ -199,7 +201,7 @@ class DeepSeekQuestionModelGatewayTest {
             }
         });
         server.start();
-        URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/chat/completions");
+        final URI endpoint = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/chat/completions");
         return new DeepSeekQuestionModelGateway("fixture-key", model, endpoint, HttpClient.newHttpClient(), timeout);
     }
 

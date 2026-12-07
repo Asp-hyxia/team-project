@@ -78,17 +78,17 @@ public final class CourseQuestionView extends JPanel {
         this.saveCitation = saveCitation;
         answerUpdates = new Timer(ANSWER_REFRESH_MS, event -> flushAnswerDelta());
         setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-        JLabel heading = new JLabel(title);
+        final JLabel heading = new JLabel(title);
         heading.setFont(heading.getFont().deriveFont(20f));
         add(heading, BorderLayout.NORTH);
 
         references.setLayout(new BoxLayout(references, BoxLayout.Y_AXIS));
-        JScrollPane referencePane = new JScrollPane(references);
+        final JScrollPane referencePane = new JScrollPane(references);
         referencePane.setBorder(BorderFactory.createTitledBorder("Page and PDF references"));
-        JPanel referenceArea = new JPanel(new BorderLayout(0, 4));
-        JLabel searchLabel = new JLabel("Search titles");
+        final JPanel referenceArea = new JPanel(new BorderLayout(0, 4));
+        final JLabel searchLabel = new JLabel("Search titles");
         searchLabel.setLabelFor(referenceSearch);
-        JPanel search = new JPanel(new BorderLayout(6, 4));
+        final JPanel search = new JPanel(new BorderLayout(6, 4));
         search.add(searchLabel, BorderLayout.WEST);
         search.add(referenceSearch, BorderLayout.CENTER);
         search.add(noReferenceMatches, BorderLayout.SOUTH);
@@ -99,34 +99,44 @@ public final class CourseQuestionView extends JPanel {
         referenceArea.setPreferredSize(new Dimension(285, 0));
         noReferenceMatches.setVisible(false);
         referenceSearch.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { filterReferences(); }
-            @Override public void removeUpdate(DocumentEvent event) { filterReferences(); }
-            @Override public void changedUpdate(DocumentEvent event) { filterReferences(); }
+            @Override public void insertUpdate(DocumentEvent event) {
+                filterReferences();
+            }
+            @Override public void removeUpdate(DocumentEvent event) {
+                filterReferences();
+            }
+            @Override public void changedUpdate(DocumentEvent event) {
+                filterReferences();
+            }
         });
 
-        JScrollPane answerPane = new JScrollPane(result);
+        final JScrollPane answerPane = new JScrollPane(result);
         result.addMouseListener(new MouseAdapter() {
-            @Override public void mousePressed(MouseEvent event) { showCitationMenu(event); }
-            @Override public void mouseReleased(MouseEvent event) { showCitationMenu(event); }
+            @Override public void mousePressed(MouseEvent event) {
+                showCitationMenu(event);
+            }
+            @Override public void mouseReleased(MouseEvent event) {
+                showCitationMenu(event);
+            }
         });
         answerPane.setBorder(BorderFactory.createTitledBorder("Conversation"));
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referenceArea, answerPane);
+        final JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, referenceArea, answerPane);
         split.setResizeWeight(0.25);
         add(split, BorderLayout.CENTER);
 
-        JPanel composer = new JPanel(new BorderLayout(8, 0));
+        final JPanel composer = new JPanel(new BorderLayout(8, 0));
         question.setLineWrap(true);
         question.setWrapStyleWord(true);
         question.getAccessibleContext().setAccessibleName("Course question");
-        JScrollPane questionPane = new JScrollPane(question);
+        final JScrollPane questionPane = new JScrollPane(question);
         questionPane.setBorder(BorderFactory.createTitledBorder("Question"));
         composer.add(questionPane, BorderLayout.CENTER);
         composer.add(send, BorderLayout.EAST);
         add(composer, BorderLayout.SOUTH);
 
         send.addActionListener(event -> {
-            List<String> selectedIds = selectedReferenceIds();
-            String submittedQuestion = question.getText();
+            final List<String> selectedIds = selectedReferenceIds();
+            final String submittedQuestion = question.getText();
             question.setText("");
             setInputsEnabled(false);
             startTurn(submittedQuestion);
@@ -134,7 +144,7 @@ public final class CourseQuestionView extends JPanel {
             controller.ask(courseId, submittedQuestion, selectedIds);
         });
         model.addListener(event -> {
-            var state = (CourseQuestionViewModel.State) event.getNewValue();
+            final var state = (CourseQuestionViewModel.State) event.getNewValue();
             SwingUtilities.invokeLater(() -> render(state));
         });
         render(model.getState());
@@ -158,7 +168,7 @@ public final class CourseQuestionView extends JPanel {
             return new CourseQuestionViewModel.SavedSelection(List.of(),
                     "Wait for Course questions to finish loading or answering, then try again.");
         }
-        var result = controller.selectSavedReferences(courseId, selectedReferenceIds(), saved);
+        final var result = controller.selectSavedReferences(courseId, selectedReferenceIds(), saved);
         for (String id : result.referenceIds) {
             selections.get(id).get(0).setSelected(true);
         }
@@ -191,7 +201,7 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void flushAnswerDelta() {
-        String delta = model.drainAnswerDelta();
+        final String delta = model.drainAnswerDelta();
         if (delta.isEmpty()) {
             return;
         }
@@ -277,7 +287,8 @@ public final class CourseQuestionView extends JPanel {
             result.truncate(answerStart);
             if (state.citations.isEmpty()) {
                 result.appendWithLinks(state.result);
-            } else {
+            }
+            else {
                 result.appendMarkdown(state.result);
                 appendCitations(state.citations);
             }
@@ -291,8 +302,8 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void filterReferences() {
-        String query = referenceSearch.getText().strip().toLowerCase(Locale.ROOT);
-        boolean found = showMatchingTitles(references, query);
+        final String query = referenceSearch.getText().strip().toLowerCase(Locale.ROOT);
+        final boolean found = showMatchingTitles(references, query);
         noReferenceMatches.setVisible(!query.isEmpty() && !found);
         references.revalidate();
         references.repaint();
@@ -301,7 +312,7 @@ public final class CourseQuestionView extends JPanel {
     private static boolean showMatchingTitles(JPanel group, String query) {
         boolean found = false;
         for (Component component : group.getComponents()) {
-            boolean matches = component instanceof JCheckBox
+            final boolean matches = component instanceof JCheckBox
                     ? ((JCheckBox) component).getText().toLowerCase(Locale.ROOT).contains(query)
                     : showMatchingTitles((JPanel) component, query);
             component.setVisible(matches);
@@ -313,17 +324,17 @@ public final class CourseQuestionView extends JPanel {
     private void appendCitations(List<CourseQuestionViewModel.Citation> citations) {
         result.append("\n\nSources:");
         for (var citation : citations) {
-            var source = new SimpleAttributeSet();
+            final var source = new SimpleAttributeSet();
             source.addAttribute(CITATION, citation);
             result.append("\n");
             result.append(citation.title, source);
             result.append("\n");
             result.appendWithLinks(citation.url, source);
             if (saveCitation != null) {
-                JButton save = new JButton("Save");
+                final JButton save = new JButton("Save");
                 save.getAccessibleContext().setAccessibleName("Save " + citation.title);
                 save.addActionListener(event -> saveCitation.accept(citation.title, citation.url));
-                var attributes = new SimpleAttributeSet();
+                final var attributes = new SimpleAttributeSet();
                 StyleConstants.setComponent(attributes, save);
                 result.append(" ", attributes);
             }
@@ -331,8 +342,10 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void showCitationMenu(MouseEvent event) {
-        if (!event.isPopupTrigger()) { return; }
-        JPopupMenu menu = citationMenu(result.viewToModel2D(event.getPoint()));
+        if (!event.isPopupTrigger()) {
+            return;
+        }
+        final JPopupMenu menu = citationMenu(result.viewToModel2D(event.getPoint()));
         if (menu != null) {
             menu.show(result, event.getX(), event.getY());
         }
@@ -340,17 +353,21 @@ public final class CourseQuestionView extends JPanel {
 
     /** Returns the context menu for the citation at this transcript offset, or null. */
     JPopupMenu citationMenu(int offset) {
-        var document = result.getStyledDocument();
-        if (offset < 0 || offset >= document.getLength()) { return null; }
-        Object value = document.getCharacterElement(offset).getAttributes().getAttribute(CITATION);
-        if (!(value instanceof CourseQuestionViewModel.Citation)) { return null; }
-        var citation = (CourseQuestionViewModel.Citation) value;
-        JPopupMenu menu = new JPopupMenu();
-        JMenuItem open = new JMenuItem("Open link");
+        final var document = result.getStyledDocument();
+        if (offset < 0 || offset >= document.getLength()) {
+            return null;
+        }
+        final Object value = document.getCharacterElement(offset).getAttributes().getAttribute(CITATION);
+        if (!(value instanceof CourseQuestionViewModel.Citation)) {
+            return null;
+        }
+        final var citation = (CourseQuestionViewModel.Citation) value;
+        final JPopupMenu menu = new JPopupMenu();
+        final JMenuItem open = new JMenuItem("Open link");
         open.addActionListener(choice -> result.openWebLink(citation.url));
         menu.add(open);
         if (saveCitation != null) {
-            JMenuItem save = new JMenuItem("Save to Saved");
+            final JMenuItem save = new JMenuItem("Save to Saved");
             save.addActionListener(choice -> saveCitation.accept(citation.title, citation.url));
             menu.add(save);
         }
@@ -361,7 +378,9 @@ public final class CourseQuestionView extends JPanel {
         JPanel parent = references;
         String key = "";
         for (String part : location.split(" / ")) {
-            if (part.isBlank()) { continue; }
+            if (part.isBlank()) {
+                continue;
+            }
             key += " / " + part;
             JPanel group = groups.get(key);
             if (group == null) {
@@ -385,7 +404,7 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private List<String> selectedReferenceIds() {
-        List<String> ids = new ArrayList<>();
+        final List<String> ids = new ArrayList<>();
         selections.forEach((id, boxes) -> {
             if (boxes.get(0).isSelected()) {
                 ids.add(id);
@@ -395,9 +414,9 @@ public final class CourseQuestionView extends JPanel {
     }
 
     private void updateReferenceUsage() {
-        int count = controller.referenceCount(courseId, selectedReferenceIds());
-        int limit = controller.referenceLimit();
-        int defaults = controller.referenceCount(courseId, List.of());
+        final int count = controller.referenceCount(courseId, selectedReferenceIds());
+        final int limit = controller.referenceLimit();
+        final int defaults = controller.referenceCount(courseId, List.of());
         String label = count + " / " + limit + " references";
         if (defaults > 0) {
             label += " (" + defaults + (defaults == 1 ? " default)" : " defaults)");

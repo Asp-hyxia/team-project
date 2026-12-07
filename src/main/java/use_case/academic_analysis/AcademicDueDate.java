@@ -37,7 +37,7 @@ public final class AcademicDueDate {
         if (!(other instanceof AcademicDueDate)) {
             return false;
         }
-        AcademicDueDate due = (AcademicDueDate) other;
+        final AcademicDueDate due = (AcademicDueDate) other;
         if (dateTime == null || due.dateTime == null) {
             return dateTime == null && due.dateTime == null && date.equals(due.date);
         }
