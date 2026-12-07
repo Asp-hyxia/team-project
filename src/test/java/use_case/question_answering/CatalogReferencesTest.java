@@ -96,16 +96,41 @@ class CatalogReferencesTest {
         assertTrue(fixture.citations.isEmpty());
     }
 
+    @Test
+    void usesThePdfExtensionWhenCanvasDoesNotReportAMediaType() {
+        final CourseResource pdf = Fixture.resource("file/7", "Syllabus.PDF", CourseResource.Type.FILE, "");
+        final Fixture fixture = new Fixture(pdf);
+        final var interactor = new CourseQuestionInteractor(fixture, prompt -> {
+            assertEquals(List.of("Question\nWhere is the syllabus?", "Reference material\nSyllabus.PDF\nPDF body"),
+                    prompt.getUserParts());
+            return "See the syllabus.";
+        }, course -> List.of(), fixture);
+
+        interactor.ask(new CourseQuestionInputData(42, "Where is the syllabus?", List.of()));
+
+        assertEquals(List.of("file/7"), fixture.reads);
+        assertEquals(List.of("file/7"), fixture.citations);
+        assertNull(fixture.failure);
+    }
+
     private static final class Fixture implements CourseContentGateway, PdfReferenceGateway,
             CourseQuestionOutputBoundary {
         private final CourseResource locked = resource("locked", "Lecture notes", CourseResource.Type.PAGE, "");
         private final CourseResource notes = resource("notes", "Notes", CourseResource.Type.PAGE, "");
-        private final CourseResource pdf = resource("file/7", "Syllabus", CourseResource.Type.FILE, "application/pdf");
+        private final CourseResource pdf;
         private final CourseResource extra = resource("extra", "Other", CourseResource.Type.PAGE, "");
         private final List<String> reads = new ArrayList<>();
         private final List<String> deltas = new ArrayList<>();
         private List<String> citations = List.of();
         private CourseQuestionException.Code failure;
+
+        private Fixture() {
+            this(resource("file/7", "Syllabus", CourseResource.Type.FILE, "application/pdf"));
+        }
+
+        private Fixture(CourseResource pdf) {
+            this.pdf = pdf;
+        }
 
         @Override public ResourceListing listContent(long courseId) {
             return new ResourceListing(List.of(locked, notes, pdf, extra), List.of());
