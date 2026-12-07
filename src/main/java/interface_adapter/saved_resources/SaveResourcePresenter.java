@@ -12,6 +12,10 @@ public final class SaveResourcePresenter
         this.model = model;
     }
 
+    public void presentFailure(String message) {
+        present(SaveResourceOutputData.failure(message));
+    }
+
     @Override
     public void present(SaveResourceOutputData output) {
         model.setState(new SaveResourceViewModel.State(

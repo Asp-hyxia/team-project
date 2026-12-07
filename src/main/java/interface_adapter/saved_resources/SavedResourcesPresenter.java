@@ -22,6 +22,18 @@ public final class SavedResourcesPresenter implements ViewSavedResourcesOutputBo
         this.model = model;
     }
 
+    public void searchRejected() {
+        present(ViewSavedResourcesOutputData.failure("Saved resources could not be loaded."));
+    }
+
+    public void removeRejected(String id) {
+        present(new RemoveSavedResourceOutputData(id, false, "The saved resource could not be removed."));
+    }
+
+    public void noteRejected(String id) {
+        present(UpdateSavedNoteOutputData.failure(id, "The note could not be saved."));
+    }
+
     @Override
     public void present(ViewSavedResourcesOutputData output) {
         // Keep the last list visible when loading fails.

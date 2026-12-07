@@ -1,4 +1,4 @@
-package data_access;
+package app;
 
 import java.util.List;
 
@@ -12,11 +12,11 @@ import use_case.manage_task.TaskStorageException;
 /**
  * Connects deadline briefing to the shared task use case.
  */
-public final class DeadlineTaskAdapter implements DeadlineTaskGateway {
+final class DeadlineTaskAdapter implements DeadlineTaskGateway {
 
     private final TaskHandoffInputBoundary taskHandoff;
 
-    public DeadlineTaskAdapter(TaskHandoffInputBoundary taskHandoff) {
+    DeadlineTaskAdapter(TaskHandoffInputBoundary taskHandoff) {
         this.taskHandoff = taskHandoff;
     }
 

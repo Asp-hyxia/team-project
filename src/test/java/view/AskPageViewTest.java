@@ -26,7 +26,7 @@ class AskPageViewTest {
             AskPagePresenter presenter = new AskPagePresenter(model);
             AskPageController controller = new AskPageController(input -> {
                 throw new IllegalStateException("fixture failure");
-            }, executor, presenter);
+            }, executor, presenter::presentFailure);
             ref.set(new AskPageView(controller, model, 1, "timeline"));
             editable(ref.get()).setText("When?");
             button(ref.get()).doClick();

@@ -30,8 +30,8 @@ import org.junit.jupiter.api.Test;
 import interface_adapter.announcements.AnnouncementsController;
 import interface_adapter.announcements.AnnouncementsViewModel;
 import interface_adapter.find_resources.ResourcesViewModel;
-import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
-import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.import_tasks.AnnouncementTaskImportController;
+import interface_adapter.import_tasks.ImportTasksViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsPresenter;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
@@ -62,12 +62,12 @@ final class AnnouncementsBatchSelectionTest {
                 presenter.present(new SummarizeAnnouncementsOutputData(
                         post.title, url, Instant.EPOCH, Instant.EPOCH, "Summary of " + post.title, List.of()));
             }
-        }, pending::add, presenter);
+        }, pending::add, presenter::presentFailure);
         final AnnouncementsView view = edt(() -> {
             final AnnouncementsView result = new AnnouncementsView(
                     new AnnouncementsController(input -> { }, Runnable::run, failure -> { }),
                     listing, new ImportTasksViewModel(), new ResourcesViewModel(), summarize, summaries,
-                    new AnnouncementTaskImportController(input -> { }, Runnable::run, failure -> { }));
+                    new AnnouncementTaskImportController(input -> { }, Runnable::run, () -> { }));
             listing.setState(new AnnouncementsViewModel.State(posts, "Loaded"));
             return result;
         });

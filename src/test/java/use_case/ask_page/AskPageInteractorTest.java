@@ -27,7 +27,7 @@ class AskPageInteractorTest {
             assertSame(page, context);
             return " Friday. ";
         }, presenter);
-        new AskPageController(interactor, jobs::add, presenter).ask(7, " timeline ", " When? ");
+        new AskPageController(interactor, jobs::add, presenter::presentFailure).ask(7, " timeline ", " When? ");
         assertEquals(1, jobs.size());
         assertEquals("", model.getState().sourceUrl);
         jobs.get(0).run();

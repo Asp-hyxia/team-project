@@ -56,7 +56,7 @@ class DependencyRuleTest {
     private static List<Path> uc5Files() throws Exception {
         List<Path> files = new ArrayList<>();
         files.add(Path.of("src/main/java/view/AnnouncementsView.java"));
-        for (String directory : List.of("src/main/java/interface_adapter/announcements",
+        for (String directory : List.of("src/main/java/interface_adapter/announcements", "src/main/java/interface_adapter/import_tasks",
                 "src/main/java/interface_adapter/summarize_announcements")) {
             try (Stream<Path> stream = Files.walk(Path.of(directory))) {
                 stream.filter(path -> path.toString().endsWith(".java")).forEach(files::add);

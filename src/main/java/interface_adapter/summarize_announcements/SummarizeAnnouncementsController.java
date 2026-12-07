@@ -5,24 +5,24 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import use_case.summarize_announcements.SummarizeAnnouncementsException;
 import use_case.summarize_announcements.SummarizeAnnouncementsInputBoundary;
 import use_case.summarize_announcements.SummarizeAnnouncementsInputData;
-import use_case.summarize_announcements.SummarizeAnnouncementsOutputBoundary;
 
 /** Runs UC5 analysis off the Event Dispatch Thread; never touches Swing or a concrete gateway. */
 public final class SummarizeAnnouncementsController {
     private final SummarizeAnnouncementsInputBoundary interactor;
     private final Executor worker;
-    private final SummarizeAnnouncementsOutputBoundary output;
+    private final Consumer<SummarizeAnnouncementsException.Code> onFailure;
     private final AtomicBoolean running = new AtomicBoolean();
 
     public SummarizeAnnouncementsController(SummarizeAnnouncementsInputBoundary interactor, Executor worker,
-            SummarizeAnnouncementsOutputBoundary output) {
+            Consumer<SummarizeAnnouncementsException.Code> onFailure) {
         this.interactor = Objects.requireNonNull(interactor);
         this.worker = Objects.requireNonNull(worker);
-        this.output = Objects.requireNonNull(output);
+        this.onFailure = Objects.requireNonNull(onFailure);
     }
 
     /** Silently ignores a second request while one is in flight. */
@@ -51,7 +51,7 @@ public final class SummarizeAnnouncementsController {
         }
         catch (RejectedExecutionException exception) {
             running.set(false);
-            output.presentFailure(SummarizeAnnouncementsException.Code.SERVICE_BUSY);
+            onFailure.accept(SummarizeAnnouncementsException.Code.SERVICE_BUSY);
             finished.run();
         }
     }
@@ -63,7 +63,7 @@ public final class SummarizeAnnouncementsController {
                     interactor.execute(new SummarizeAnnouncementsInputData(announcementUrl));
                 }
                 catch (RuntimeException exception) {
-                    output.presentFailure(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
+                    onFailure.accept(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
                 }
             }
         }

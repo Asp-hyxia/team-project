@@ -101,7 +101,7 @@ class SavedResourcesViewTest {
         return new SavedResourcesController(new ViewSavedResourcesInteractor(gateway, presenter),
                 new RemoveSavedResourceInteractor(gateway, presenter),
                 new UpdateSavedNoteInteractor(gateway, presenter),
-                Runnable::run, presenter, presenter, presenter);
+                Runnable::run, presenter::searchRejected, presenter::removeRejected, presenter::noteRejected);
     }
 
     private static <T, R> List<R> map(List<T> items, java.util.function.Function<T, R> f) {

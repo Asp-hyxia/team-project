@@ -26,8 +26,8 @@ import javax.swing.table.DefaultTableModel;
 import interface_adapter.announcements.AnnouncementsController;
 import interface_adapter.announcements.AnnouncementsViewModel;
 import interface_adapter.find_resources.ResourcesViewModel;
-import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
-import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.import_tasks.AnnouncementTaskImportController;
+import interface_adapter.import_tasks.ImportTasksViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
 
@@ -406,9 +406,11 @@ public final class AnnouncementsView extends JPanel {
     }
 
     private void addSelectedToDoItems() {
-        final List<SummarizeAnnouncementsViewModel.DeadlineCandidate> selected = importCandidates.values().stream()
+        final List<AnnouncementTaskImportController.Candidate> selected = importCandidates.values().stream()
                 .filter(pending -> pending.checkBox.isSelected() && pending.checkBox.isEnabled())
                 .map(pending -> pending.candidate)
+                .map(candidate -> new AnnouncementTaskImportController.Candidate(candidate.sourceUrl, candidate.title,
+                        candidate.due, candidate.dueDate, candidate.dueAt))
                 .collect(Collectors.toList());
         if (selected.isEmpty()) {
             status.setText("Select one or more dated suggestions first.");
