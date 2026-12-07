@@ -100,16 +100,22 @@ public final class ManageTaskView extends JPanel {
         titleField.addActionListener(event -> add.doClick());
         refresh.addActionListener(event -> controller.refresh());
         complete.addActionListener(event -> {
-            ManageTaskViewModel.Row selected = selectedTask();
-            if (selected != null) { controller.complete(selected.id); }
+            final ManageTaskViewModel.Row selected = selectedTask();
+            if (selected != null) {
+                controller.complete(selected.id);
+            }
         });
         reopen.addActionListener(event -> {
-            ManageTaskViewModel.Row selected = selectedTask();
-            if (selected != null) { controller.reopen(selected.id); }
+            final ManageTaskViewModel.Row selected = selectedTask();
+            if (selected != null) {
+                controller.reopen(selected.id);
+            }
         });
         delete.addActionListener(event -> {
-            ManageTaskViewModel.Row selected = selectedTask();
-            if (selected != null) { controller.delete(selected.id); }
+            final ManageTaskViewModel.Row selected = selectedTask();
+            if (selected != null) {
+                controller.delete(selected.id);
+            }
         });
         openSource.addActionListener(event -> openSelectedSource());
         table.getSelectionModel().addListSelectionListener(event -> updateButtons());
@@ -126,13 +132,15 @@ public final class ManageTaskView extends JPanel {
 
     private ManageTaskViewModel.Row selectedTask() {
         final int selected = table.getSelectedRow();
-        if (selected < 0) { return null; }
+        if (selected < 0) {
+            return null;
+        }
         final int index = table.convertRowIndexToModel(selected);
         return index >= 0 && index < rows.size() ? rows.get(index) : null;
     }
 
     private void updateButtons() {
-        ManageTaskViewModel.Row selected = selectedTask();
+        final ManageTaskViewModel.Row selected = selectedTask();
         complete.setEnabled(selected != null && !selected.completed);
         reopen.setEnabled(selected != null && selected.completed);
         delete.setEnabled(selected != null);
@@ -146,23 +154,29 @@ public final class ManageTaskView extends JPanel {
         tableModel.setRowCount(0);
         int selectedIndex = -1;
         for (int index = 0; index < rows.size(); index++) {
-            ManageTaskViewModel.Row task = rows.get(index);
+            final ManageTaskViewModel.Row task = rows.get(index);
             tableModel.addRow(new Object[]{task.completed, task.courseCode == null ? "" : task.courseCode,
                     task.title, task.due,
                     task.sourceUrl == null ? "Manual" : "Imported"});
-            if (task.id.equals(previousId)) { selectedIndex = index; }
+            if (task.id.equals(previousId)) {
+                selectedIndex = index;
+            }
         }
         if (selectedIndex >= 0) {
             final int viewIndex = table.convertRowIndexToView(selectedIndex);
-            if (viewIndex >= 0) { table.setRowSelectionInterval(viewIndex, viewIndex); }
+            if (viewIndex >= 0) {
+                table.setRowSelectionInterval(viewIndex, viewIndex);
+            }
         }
         status.setText(state.message);
         updateButtons();
     }
 
     private void openSelectedSource() {
-        ManageTaskViewModel.Row selected = selectedTask();
-        if (selected == null || selected.sourceUrl == null) { return; }
+        final ManageTaskViewModel.Row selected = selectedTask();
+        if (selected == null || selected.sourceUrl == null) {
+            return;
+        }
         try {
             if (!Desktop.isDesktopSupported()
                     || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {

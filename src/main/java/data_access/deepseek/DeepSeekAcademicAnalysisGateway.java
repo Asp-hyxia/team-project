@@ -1,12 +1,5 @@
 package data_access.deepseek;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import entity.Announcement;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
@@ -26,9 +19,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
 import org.jsoup.Jsoup;
-import use_case.academic_analysis.AcademicAnalysisException;
+
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import entity.Announcement;
 import use_case.academic_analysis.AcademicAnalysisException.Code;
+import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AcademicDueDate;
 import use_case.academic_analysis.AnnouncementAnalysis;
 import use_case.academic_analysis.CalendarGeneration;
@@ -92,16 +94,16 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
         if (announcement == null || zone == null) {
             throw new AcademicAnalysisException(Code.INVALID_INPUT);
         }
-        String text = Jsoup.parseBodyFragment(announcement.getContent()).text();
+        final String text = Jsoup.parseBodyFragment(announcement.getContent()).text();
         if (text.isBlank()) {
             throw new AcademicAnalysisException(Code.INVALID_INPUT);
         }
-        ObjectNode input = JSON.createObjectNode();
+        final ObjectNode input = JSON.createObjectNode();
         input.put("title", announcement.getTitle());
         input.put("postedAt", announcement.getTime().toString());
         input.put("zone", zone.getId());
         input.put("text", text);
-        JsonNode answer = complete("Announcement", ANNOUNCEMENT_PROMPT, input, 2048);
+        final JsonNode answer = complete("Announcement", ANNOUNCEMENT_PROMPT, input, 2048);
         return new Result(text(answer, "summary"), candidates(answer, "deadlineCandidates"));
     }
 
@@ -113,17 +115,17 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
         if (request.sources.isEmpty()) {
             return List.of();
         }
-        ObjectNode input = JSON.createObjectNode();
+        final ObjectNode input = JSON.createObjectNode();
         input.put("startDate", request.startDate.toString());
         input.put("endDate", request.endDate.toString());
         input.put("zone", request.zone.getId());
-        var courseIds = input.putArray("courseIds");
+        final var courseIds = input.putArray("courseIds");
         request.courseIds.forEach(courseIds::add);
-        var records = input.putArray("sources");
-        Map<String, Source> sources = new HashMap<>();
+        final var records = input.putArray("sources");
+        final Map<String, Source> sources = new HashMap<>();
         for (Source source : request.sources) {
             sources.put(source.id, source);
-            ObjectNode record = records.addObject();
+            final ObjectNode record = records.addObject();
             record.put("id", source.id);
             record.put("kind", source.kind.name());
             record.put("courseId", source.courseId);
@@ -132,9 +134,9 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             record.put("due", source.due == null ? null : source.due.toString());
             record.put("postedAt", source.postedAt == null ? null : source.postedAt.toString());
         }
-        long start = System.nanoTime();
-        JsonNode answer = complete("Calendar", CALENDAR_PROMPT, input, 8192);
-        JsonNode proposals;
+        final long start = System.nanoTime();
+        final JsonNode answer = complete("Calendar", CALENDAR_PROMPT, input, 8192);
+        final JsonNode proposals;
         try {
             proposals = array(answer, "entries");
         }
@@ -143,12 +145,12 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             throw exception;
         }
 
-        List<Entry> entries = new ArrayList<>();
-        Set<String> citedIds = new HashSet<>();
+        final List<Entry> entries = new ArrayList<>();
+        final Set<String> citedIds = new HashSet<>();
         int rejected = 0;
         int outsideRange = 0;
         for (JsonNode item : proposals) {
-            Entry entry;
+            final Entry entry;
             try {
                 entry = calendarEntry(item, sources);
             }
@@ -184,23 +186,23 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
 
     private JsonNode complete(String operation, String systemPrompt, ObjectNode input, int maxTokens)
             throws AcademicAnalysisException {
-        ObjectNode body = connection.body(JSON, false);
+        final ObjectNode body = connection.body(JSON, false);
         body.put("max_tokens", maxTokens);
         body.putObject("response_format").put("type", "json_object");
-        var messages = body.putArray("messages");
+        final var messages = body.putArray("messages");
         messages.addObject().put("role", "system").put("content", systemPrompt);
         messages.addObject().put("role", "user").put("content", input.toString());
 
-        long start = System.nanoTime();
-        var pending = client.sendAsync(connection.request(body), HttpResponse.BodyHandlers.ofString());
+        final long start = System.nanoTime();
+        final var pending = client.sendAsync(connection.request(body), HttpResponse.BodyHandlers.ofString());
         try {
-            HttpResponse<String> response = pending.get(DeepSeekChatConnection.REQUEST_TIMEOUT.toMillis(),
+            final HttpResponse<String> response = pending.get(DeepSeekChatConnection.REQUEST_TIMEOUT.toMillis(),
                     TimeUnit.MILLISECONDS);
             if (response.statusCode() != 200) {
                 logFailure(operation, start, "HTTP " + response.statusCode());
                 throw new AcademicAnalysisException(Code.MODEL_UNAVAILABLE);
             }
-            JsonNode choices = array(object(response.body()), "choices");
+            final JsonNode choices = array(object(response.body()), "choices");
             if (choices.size() != 1 || !"stop".equals(choices.get(0).path("finish_reason").asText())) {
                 throw invalidResponse();
             }
@@ -233,13 +235,13 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
     }
 
     private static void logFailure(String operation, long start, String reason) {
-        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
         LOGGER.log(Level.WARNING, "{0} generation failed after {1} ms: {2}",
                 new Object[] {operation, Long.toString(elapsedMs), reason});
     }
 
     private static List<Candidate> candidates(JsonNode answer, String field) throws AcademicAnalysisException {
-        List<Candidate> candidates = new ArrayList<>();
+        final List<Candidate> candidates = new ArrayList<>();
         for (JsonNode item : array(answer, field)) {
             candidates.add(new Candidate(text(item, "title"), due(item), text(item, "evidence")));
         }
@@ -248,13 +250,13 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
 
     private static Entry calendarEntry(JsonNode item, Map<String, Source> sources)
             throws AcademicAnalysisException {
-        String title = text(item, "title");
-        AcademicDueDate due = due(item);
-        Set<String> ids = new LinkedHashSet<>();
+        final String title = text(item, "title");
+        final AcademicDueDate due = due(item);
+        final Set<String> ids = new LinkedHashSet<>();
         Long courseId = null;
         AcademicDueDate knownDue = null;
         for (JsonNode id : array(item, "sourceIds")) {
-            Source source = id.isTextual() ? sources.get(id.textValue()) : null;
+            final Source source = id.isTextual() ? sources.get(id.textValue()) : null;
             if (source == null || !ids.add(source.id) || (source.due != null && !source.due.equals(due))) {
                 throw invalidResponse();
             }
@@ -275,16 +277,16 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
     }
 
     private static boolean isInRange(AcademicDueDate due, Request request) {
-        LocalDate date = due.dateIn(request.zone);
+        final LocalDate date = due.dateIn(request.zone);
         return !date.isBefore(request.startDate) && !date.isAfter(request.endDate);
     }
 
     private static AcademicDueDate due(JsonNode item) throws AcademicAnalysisException {
-        JsonNode value = item.path("due");
+        final JsonNode value = item.path("due");
         if (value.isNull()) {
             return null;
         }
-        String literal = text(item, "due");
+        final String literal = text(item, "due");
         try {
             return literal.length() == 10 ? AcademicDueDate.on(LocalDate.parse(literal))
                     : AcademicDueDate.at(OffsetDateTime.parse(literal));
@@ -296,7 +298,7 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
 
     private static JsonNode object(String encoded) throws AcademicAnalysisException {
         try {
-            JsonNode value = JSON.readTree(encoded);
+            final JsonNode value = JSON.readTree(encoded);
             if (value != null && value.isObject()) {
                 return value;
             }
@@ -308,7 +310,7 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
     }
 
     private static JsonNode array(JsonNode parent, String field) throws AcademicAnalysisException {
-        JsonNode value = parent.path(field);
+        final JsonNode value = parent.path(field);
         if (!value.isArray()) {
             throw invalidResponse();
         }
@@ -316,7 +318,7 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
     }
 
     private static String text(JsonNode parent, String field) throws AcademicAnalysisException {
-        JsonNode value = parent.path(field);
+        final JsonNode value = parent.path(field);
         if (!value.isTextual() || value.textValue().isBlank()) {
             throw invalidResponse();
         }

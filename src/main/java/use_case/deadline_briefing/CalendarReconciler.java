@@ -1,7 +1,5 @@
 package use_case.deadline_briefing;
 
-import use_case.academic_analysis.CalendarGeneration;
-
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -10,6 +8,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import use_case.academic_analysis.CalendarGeneration;
 
 public final class CalendarReconciler {
 
@@ -20,15 +20,15 @@ public final class CalendarReconciler {
             LocalDate endDate,
             ZoneId zone) {
 
-        Map<String, CalendarGeneration.Source> sources =
+        final Map<String, CalendarGeneration.Source> sources =
                 new HashMap<>();
 
         for (CalendarSourceGateway.SourceRecord record : records) {
-            CalendarGeneration.Source source = record.getSource();
+            final CalendarGeneration.Source source = record.getSource();
             sources.put(source.id, source);
         }
 
-        List<CalendarGeneration.Entry> accepted =
+        final List<CalendarGeneration.Entry> accepted =
                 new ArrayList<>();
 
         for (CalendarGeneration.Entry entry : generatedEntries) {
@@ -62,21 +62,21 @@ public final class CalendarReconciler {
             return false;
         }
 
-        LocalDate date = entry.due.dateIn(zone);
+        final LocalDate date = entry.due.dateIn(zone);
 
         if (date.isBefore(startDate)
                 || date.isAfter(endDate)) {
             return false;
         }
 
-        Set<String> seen = new HashSet<>();
+        final Set<String> seen = new HashSet<>();
 
         Long courseId = null;
         boolean personalSource = false;
 
         for (String sourceId : entry.sourceIds) {
 
-            CalendarGeneration.Source source =
+            final CalendarGeneration.Source source =
                     sources.get(sourceId);
 
             if (source == null || !seen.add(sourceId)) {
@@ -92,7 +92,8 @@ public final class CalendarReconciler {
 
                 courseId = source.courseId;
 
-            } else {
+            }
+            else {
                 personalSource = true;
             }
 
@@ -116,21 +117,21 @@ public final class CalendarReconciler {
 
         for (CalendarGeneration.Entry existing : accepted) {
 
-            boolean sameCourse =
+            final boolean sameCourse =
                     java.util.Objects.equals(
                             candidate.courseId,
                             existing.courseId
                     );
 
-            boolean sameTitle =
+            final boolean sameTitle =
                     normalize(candidate.title).equals(
                             normalize(existing.title)
                     );
 
-            boolean sameDue =
+            final boolean sameDue =
                     candidate.due.equals(existing.due);
 
-            boolean sameSources =
+            final boolean sameSources =
                     new HashSet<>(candidate.sourceIds).equals(
                             new HashSet<>(existing.sourceIds)
                     );

@@ -1,13 +1,15 @@
 package view;
 
-import interface_adapter.ask_page.AskPageController;
-import interface_adapter.ask_page.AskPageViewModel;
 import java.awt.BorderLayout;
+
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
+
+import interface_adapter.ask_page.AskPageController;
+import interface_adapter.ask_page.AskPageViewModel;
 
 /** Reusable selected-page panel. Application composition supplies the selected page. */
 public final class AskPageView extends JPanel {
@@ -21,7 +23,7 @@ public final class AskPageView extends JPanel {
         super(new BorderLayout(8, 8));
         this.courseId = courseId;
         this.slug = slug;
-        JPanel input = new JPanel(new BorderLayout(4, 4));
+        final JPanel input = new JPanel(new BorderLayout(4, 4));
         question.setLineWrap(true);
         question.setWrapStyleWord(true);
         question.getAccessibleContext().setAccessibleName("Question about selected Canvas page");
@@ -43,7 +45,7 @@ public final class AskPageView extends JPanel {
     }
 
     private void render(AskPageViewModel.State state) {
-        String source = state.sourceUrl.isEmpty() ? "" : "\n\nSource: " + state.sourceTitle + "\n" + state.sourceUrl;
+        final String source = state.sourceUrl.isEmpty() ? "" : "\n\nSource: " + state.sourceTitle + "\n" + state.sourceUrl;
         result.setText(state.message + source);
         result.setCaretPosition(0);
         ask.setEnabled(true);

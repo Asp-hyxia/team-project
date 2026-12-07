@@ -1,22 +1,25 @@
 package entity;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.net.URI;
 import java.time.Instant;
-import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
 
 class EntitiesTest {
     @Test void courseInvariantsAndAccessors() {
-        Course course = new Course(1, "Design", "CSC207");
+        final Course course = new Course(1, "Design", "CSC207");
         assertEquals(1, course.getId()); assertEquals("Design", course.getName()); assertEquals("CSC207", course.getCode());
         assertThrows(IllegalArgumentException.class, () -> new Course(0, "a", "b"));
         assertThrows(IllegalArgumentException.class, () -> new Course(1, " ", "b"));
         assertThrows(NullPointerException.class, () -> new Course(1, null, "b"));
         assertThrows(NullPointerException.class, () -> new Course(1, "a", null));
     }
+
     @Test void resourceInvariantsAndAccessors() {
-        URI url = URI.create("https://canvas.example.edu/courses/1/files/2");
-        CourseResource resource = new CourseResource("2", 1, "Notes", CourseResource.Type.FILE, url);
+        final URI url = URI.create("https://canvas.example.edu/courses/1/files/2");
+        final CourseResource resource = new CourseResource("2", 1, "Notes", CourseResource.Type.FILE, url);
         assertEquals("2", resource.getId()); assertEquals(1, resource.getCourseId());
         assertEquals("Notes", resource.getTitle()); assertEquals(CourseResource.Type.FILE, resource.getType()); assertEquals(url, resource.getSourceUrl());
         assertThrows(IllegalArgumentException.class, () -> new CourseResource("", 1, "Notes", CourseResource.Type.FILE, url));
@@ -30,10 +33,11 @@ class EntitiesTest {
         assertThrows(NullPointerException.class, () -> new CourseResource("2", 1, "Notes", null, url));
         assertThrows(NullPointerException.class, () -> new CourseResource("2", 1, "Notes", CourseResource.Type.FILE, null));
     }
+
     @Test void announcementAccessors() {
-        Instant time = Instant.parse("2026-11-21T15:00:00Z");
-        URI url = URI.create("https://canvas.example.edu/courses/1/announcements/announcement-1");
-        Announcement announcement = new Announcement("announcement-1", 1, "Software Design", time, "Project due date changed", "The project is now due Friday.", url);
+        final Instant time = Instant.parse("2026-11-21T15:00:00Z");
+        final URI url = URI.create("https://canvas.example.edu/courses/1/announcements/announcement-1");
+        final Announcement announcement = new Announcement("announcement-1", 1, "Software Design", time, "Project due date changed", "The project is now due Friday.", url);
 
         assertEquals("announcement-1", announcement.getId());
         assertEquals(1, announcement.getCourseId());

@@ -1,13 +1,16 @@
 package use_case.saved_resources;
 
-import entity.SavedResource;
-import java.net.URI;
-import java.util.List;
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.net.URI;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import entity.SavedResource;
 
 class SaveResourceInteractorTest {
 
@@ -131,6 +134,36 @@ class SaveResourceInteractorTest {
 
         assertTrue(output.data.isSuccessful());
         assertEquals(URL, gateway.receivedUrl);
+    }
+
+    @Test
+    void savesCanonicalNonDefaultPortAndPresentsTheStoredResource() {
+        final URI canonical = URI.create("https://canvas.example.edu:8443/courses/7/pages/syllabus");
+        final SavedResource saved = new SavedResource("saved-7", "Syllabus", canonical);
+        gateway.result = new SaveResult(saved, false);
+
+        interactor.execute(new SaveResourceInputData("Syllabus", URI.create(canonical + "/?preview=1")));
+
+        assertEquals(canonical, gateway.receivedUrl);
+        assertEquals(saved, output.data.getResource());
+    }
+
+    @Test
+    void missingFailureMessageUsesTheDefaultSaveError() {
+        gateway.result = SaveResult.failure(" ");
+
+        interactor.execute(new SaveResourceInputData("Syllabus", URL));
+
+        assertFalse(output.data.isSuccessful());
+        assertEquals("The resource could not be saved.", output.data.getMessage());
+    }
+
+    @Test
+    void legacySavedItemDoesNotRequireACourseId() {
+        final SavedResourceItem item = new SavedResourceItem("saved-7", "Syllabus", URL, "Unknown", "");
+
+        assertNull(item.getCourseId());
+        assertEquals(URL, item.getSourceUrl());
     }
 
     @Test

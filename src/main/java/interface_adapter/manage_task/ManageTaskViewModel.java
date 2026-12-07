@@ -45,7 +45,7 @@ public final class ManageTaskViewModel {
     }
 
     public void setState(State next) {
-        State previous = state;
+        final State previous = state;
         state = Objects.requireNonNull(next);
         changes.firePropertyChange("state", previous, next);
     }

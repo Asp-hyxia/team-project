@@ -16,7 +16,7 @@ public final class ManageTaskPresenter implements ManageTaskOutputBoundary {
 
     @Override
     public void present(ManageTaskOutputData output) {
-        List<ManageTaskViewModel.Row> rows = output.tasks.stream()
+        final List<ManageTaskViewModel.Row> rows = output.tasks.stream()
                 .map(task -> {
                     String due = "Not set";
                     if (task.getDueDate() != null) {
@@ -43,7 +43,7 @@ public final class ManageTaskPresenter implements ManageTaskOutputBoundary {
 
     @Override
     public void presentFailure(Failure reason) {
-        String message;
+        final String message;
         switch (reason) {
             case INVALID_INPUT:
                 message = "Enter a nonblank title and a valid date (YYYY-MM-DD), if supplied.";
@@ -58,7 +58,7 @@ public final class ManageTaskPresenter implements ManageTaskOutputBoundary {
                 message = "Could not manage the task.";
         }
         // Never show old tasks after a storage error: they may be stale.
-        List<ManageTaskViewModel.Row> rows = reason == Failure.STORAGE_ERROR
+        final List<ManageTaskViewModel.Row> rows = reason == Failure.STORAGE_ERROR
                 ? List.of() : model.getState().tasks;
         model.setState(new ManageTaskViewModel.State(rows, message));
     }

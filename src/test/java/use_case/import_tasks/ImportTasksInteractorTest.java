@@ -110,6 +110,16 @@ class ImportTasksInteractorTest {
         assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
     }
 
+    @Test
+    void missingHandoffResultBecomesAFailedImport() {
+        final Capture output = new Capture();
+
+        new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), request -> null, output)
+                .execute(new ImportTasksInputData(List.of(datedCandidate())));
+
+        assertEquals(ImportTasksOutputData.Status.FAILED, output.output.outcomes.get(0).status);
+    }
+
     private static InMemoryAnnouncementCatalog catalogWith(Announcement... announcements) {
         final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
         catalog.replaceAll(List.of(announcements));

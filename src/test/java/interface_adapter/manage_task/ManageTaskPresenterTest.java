@@ -14,9 +14,9 @@ import use_case.manage_task.ManageTaskOutputData;
 class ManageTaskPresenterTest {
     @Test
     void transformsTasksIntoDisplayRows() {
-        ManageTaskViewModel model = new ManageTaskViewModel();
-        ManageTaskPresenter presenter = new ManageTaskPresenter(model);
-        Task task = new Task("1", "Submit report", true,
+        final ManageTaskViewModel model = new ManageTaskViewModel();
+        final ManageTaskPresenter presenter = new ManageTaskPresenter(model);
+        final Task task = new Task("1", "Submit report", true,
                 LocalDate.of(2026, 12, 4), null, null, null, null, "STA237");
 
         presenter.present(new ManageTaskOutputData(
@@ -32,8 +32,8 @@ class ManageTaskPresenterTest {
 
     @Test
     void storageFailureDoesNotDisplayStaleTasks() {
-        ManageTaskViewModel model = new ManageTaskViewModel();
-        ManageTaskPresenter presenter = new ManageTaskPresenter(model);
+        final ManageTaskViewModel model = new ManageTaskViewModel();
+        final ManageTaskPresenter presenter = new ManageTaskPresenter(model);
         presenter.present(new ManageTaskOutputData(
                 ManageTaskOutputData.Outcome.CREATED, "1",
                 List.of(new Task("1", "Task"))));

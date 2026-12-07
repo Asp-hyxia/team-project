@@ -193,23 +193,36 @@ public final class BrowseCourseView extends JPanel {
     private void bindPreviewSave(BrowseCourseViewModel model, SaveResourceController saveController) {
         preview.setToolTipText("Right-click a link to save it.");
         preview.addMouseListener(new MouseAdapter() {
-            @Override public void mousePressed(MouseEvent event) { showSaveMenu(event); }
-            @Override public void mouseReleased(MouseEvent event) { showSaveMenu(event); }
+            @Override public void mousePressed(MouseEvent event) {
+                showSaveMenu(event);
+            }
+            @Override public void mouseReleased(MouseEvent event) {
+                showSaveMenu(event);
+            }
 
             private void showSaveMenu(MouseEvent event) {
-                if (!event.isPopupTrigger()) { return; }
+                if (!event.isPopupTrigger()) {
+                    return;
+                }
                 final var state = model.state();
-                if (state.loading || state.courseId <= 0 || state.pageSource == null) { return; }
+                if (state.loading || state.courseId <= 0 || state.pageSource == null) {
+                    return;
+                }
                 final PreviewLink link = linkAt(event.getPoint());
-                if (link == null) { return; }
-                URI target;
+                if (link == null) {
+                    return;
+                }
+                final URI target;
                 try {
                     target = savableLink(state.pageSource, link.href);
-                } catch (IllegalArgumentException | URISyntaxException exception) {
+                }
+                catch (IllegalArgumentException | URISyntaxException exception) {
                     status.setText("This link could not be saved.");
                     return;
                 }
-                if (target == null) { return; }
+                if (target == null) {
+                    return;
+                }
                 final String name = link.text.isEmpty() ? target.toASCIIString() : link.text;
                 final JMenuItem item = new JMenuItem("Save link \"" + shorten(name) + "\"");
                 item.putClientProperty("html.disable", Boolean.TRUE);
@@ -280,21 +293,22 @@ public final class BrowseCourseView extends JPanel {
     }
 
     private static String safePreview(BrowseCourseViewModel.State state) {
-        var document = Jsoup.parseBodyFragment(state.html);
+        final var document = Jsoup.parseBodyFragment(state.html);
         document.select("a[data-api-endpoint]").forEach(link -> {
             try {
-                URI metadata = state.pageSource.resolve(link.attr("data-api-endpoint")).normalize();
-                String prefix = "/api/v1/courses/" + state.courseId + "/";
-                String path = metadata.getRawPath();
+                final URI metadata = state.pageSource.resolve(link.attr("data-api-endpoint")).normalize();
+                final String prefix = "/api/v1/courses/" + state.courseId + "/";
+                final String path = metadata.getRawPath();
                 if (path != null && path.startsWith(prefix) && metadata.getUserInfo() == null
                         && state.pageSource.getScheme().equalsIgnoreCase(metadata.getScheme())
                         && state.pageSource.getAuthority().equalsIgnoreCase(metadata.getAuthority())) {
-                    String item = path.substring(prefix.length());
+                    final String item = path.substring(prefix.length());
                     if (item.startsWith("pages/") || item.equals("modules")) {
                         link.attr("href", path.substring("/api/v1".length()));
                     }
                 }
-            } catch (IllegalArgumentException ignored) {
+            }
+            catch (IllegalArgumentException ignored) {
                 // The original href remains available.
             }
         });
@@ -308,21 +322,21 @@ public final class BrowseCourseView extends JPanel {
             return null;
         }
 
-        HTMLDocument document = (HTMLDocument) preview.getDocument();
-        int position = preview.viewToModel2D(point);
+        final HTMLDocument document = (HTMLDocument) preview.getDocument();
+        final int position = preview.viewToModel2D(point);
 
         if (position < 0) {
             return null;
         }
 
-        Element element = document.getCharacterElement(position);
-        Object anchor = element.getAttributes().getAttribute(HTML.Tag.A);
+        final Element element = document.getCharacterElement(position);
+        final Object anchor = element.getAttributes().getAttribute(HTML.Tag.A);
 
         if (!(anchor instanceof AttributeSet)) {
             return null;
         }
 
-        Object href = ((AttributeSet) anchor).getAttribute(HTML.Attribute.HREF);
+        final Object href = ((AttributeSet) anchor).getAttribute(HTML.Attribute.HREF);
 
         if (href == null) {
             return null;
@@ -346,7 +360,8 @@ public final class BrowseCourseView extends JPanel {
                     .getText(start, end - start)
                     .replaceAll("\\s+", " ")
                     .trim();
-        } catch (BadLocationException exception) {
+        }
+        catch (BadLocationException exception) {
             text = "";
         }
 
@@ -367,14 +382,14 @@ public final class BrowseCourseView extends JPanel {
     private static URI savableLink(
             URI page,
             String href) throws URISyntaxException {
-        String trimmed = href.trim();
+        final String trimmed = href.trim();
 
         if (trimmed.isEmpty() || trimmed.startsWith("#")) {
             return null;
         }
 
         URI target = page.resolve(trimmed.replace(" ", "%20")).normalize();
-        String scheme = target.getScheme();
+        final String scheme = target.getScheme();
 
         if (target.getHost() == null
                 || target.getUserInfo() != null
@@ -416,8 +431,9 @@ public final class BrowseCourseView extends JPanel {
         }
         try {
             Desktop.getDesktop().browse(target);
-        } catch (IOException | UnsupportedOperationException | SecurityException exception) {
-            JTextField url = new JTextField(target.toASCIIString(), 40);
+        }
+        catch (IOException | UnsupportedOperationException | SecurityException exception) {
+            final JTextField url = new JTextField(target.toASCIIString(), 40);
             url.setEditable(false);
             JOptionPane.showMessageDialog(this, url, "Open this address in your browser",
                     JOptionPane.INFORMATION_MESSAGE);

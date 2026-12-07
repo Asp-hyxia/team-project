@@ -1,14 +1,17 @@
 package use_case.ask_page;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
 import data_access.UnconfiguredAgentGateway;
 import interface_adapter.ask_page.AskPageController;
 import interface_adapter.ask_page.AskPagePresenter;
 import interface_adapter.ask_page.AskPageViewModel;
-import java.net.URI;
-import java.util.ArrayList;
-import java.util.List;
-import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
 class AskPageInteractorTest {
     private final PageContent page = new PageContent(7, "timeline", "Timeline", "Demo deadline is Friday.",
@@ -17,8 +20,8 @@ class AskPageInteractorTest {
     private final AskPagePresenter presenter = new AskPagePresenter(model);
 
     @Test void controllerSchedulesWorkAndPresenterDisplaysRetrievedSource() {
-        List<Runnable> jobs = new ArrayList<>();
-        AskPageInteractor interactor = new AskPageInteractor((course, slug) -> {
+        final List<Runnable> jobs = new ArrayList<>();
+        final AskPageInteractor interactor = new AskPageInteractor((course, slug) -> {
             assertEquals(7, course);
             assertEquals("timeline", slug);
             return page;
@@ -37,7 +40,7 @@ class AskPageInteractorTest {
     }
 
     @Test void invalidInputsDoNotCallServices() {
-        AskPageInteractor interactor = new AskPageInteractor((c, s) -> {
+        final AskPageInteractor interactor = new AskPageInteractor((c, s) -> {
             fail("No retrieval for invalid input"); return null;
         }, (q, p) -> { fail("No provider call"); return null; }, presenter);
         interactor.execute(null);
@@ -89,6 +92,7 @@ class AskPageInteractorTest {
         assertThrows(IllegalArgumentException.class, () -> new PageContent(7, "timeline", "Title", " ", page.source));
         assertThrows(IllegalArgumentException.class, () -> new PageContent(7, "timeline", "Title", "Text", URI.create("file:///tmp/page")));
     }
+
     @Test void allowsCanvasPageSlugsWithPeriodsButRejectsTraversal() {
         assertTrue(PageContent.isValidSlug("week-1.1"));
         assertFalse(PageContent.isValidSlug(".."));

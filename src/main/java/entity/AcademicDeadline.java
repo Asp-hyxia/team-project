@@ -1,6 +1,7 @@
 package entity;
-import java.time.Instant;
+
 import java.net.URI;
+import java.time.Instant;
 import java.util.Objects;
 
 public final class AcademicDeadline {
@@ -9,6 +10,7 @@ public final class AcademicDeadline {
     private final String title;
     private final Instant dueAt;
     private final URI sourceUrl;
+
     public AcademicDeadline(
             long id,
             long courseId,
@@ -34,18 +36,23 @@ public final class AcademicDeadline {
                     "Source must be a canonical HTTPS URL.");
         }
     }
+
     public long getId(){
         return id;
     }
+
     public long getCourseid(){
         return courseId;
     }
+
     public String getTitle(){
         return title;
     }
+
     public Instant getDueAt(){
         return dueAt;
     }
+
     public URI getSourceUrl(){
         return sourceUrl;
     }

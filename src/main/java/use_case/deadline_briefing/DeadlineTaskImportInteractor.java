@@ -38,10 +38,10 @@ public final class DeadlineTaskImportInteractor
             return;
         }
 
-        String importKey =
+        final String importKey =
                 "uc6:" + inputData.getDeadlineId();
 
-        TaskImportRequest request = new TaskImportRequest(
+        final TaskImportRequest request = new TaskImportRequest(
                 inputData.getTitle(),
                 inputData.getDueDate(),
                 inputData.getDueAt(),
@@ -51,11 +51,12 @@ public final class DeadlineTaskImportInteractor
                 inputData.getCourseCode()
         );
 
-        TaskImportResult result;
+        final TaskImportResult result;
 
         try {
             result = taskHandoff.importTask(request);
-        } catch (RuntimeException e) {
+        }
+        catch (RuntimeException e) {
             presenter.prepareFailView("Unable to import task.");
             return;
         }

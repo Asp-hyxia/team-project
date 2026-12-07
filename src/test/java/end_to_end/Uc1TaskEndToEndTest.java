@@ -47,24 +47,24 @@ class Uc1TaskEndToEndTest {
     @Test
     void importedDeadlineAppearsInSwingAndSurvivesRestartAndEdits()
             throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
-        URI announcement = URI.create(
+        final Path file = temporaryDirectory.resolve("tasks.json");
+        final URI announcement = URI.create(
                 "https://canvas.example.edu/courses/42/discussion_topics/7");
-        URI assignment = URI.create(
+        final URI assignment = URI.create(
                 "https://canvas.example.edu/courses/42/assignments/9");
-        LocalDate due = LocalDate.of(2026, 12, 12);
+        final LocalDate due = LocalDate.of(2026, 12, 12);
 
-        TaskImportRequest fromUc5 = new TaskImportRequest(
+        final TaskImportRequest fromUc5 = new TaskImportRequest(
                 "Submit group project", due, null, announcement,
                 "uc5:course42:announcement7:project", "deadline-42-9", "STA237");
-        TaskImportRequest fromUc6 = new TaskImportRequest(
+        final TaskImportRequest fromUc6 = new TaskImportRequest(
                 "Project deadline", due, null, assignment,
                 "uc6:course42:assignment9", "deadline-42-9");
 
-        TaskHandoffInputBoundary handoff = new TaskHandoffInteractor(
+        final TaskHandoffInputBoundary handoff = new TaskHandoffInteractor(
                 new JsonTaskRepository(file));
-        TaskImportResult created = handoff.importTask(fromUc5);
-        TaskImportResult duplicate = handoff.importTask(fromUc6);
+        final TaskImportResult created = handoff.importTask(fromUc5);
+        final TaskImportResult duplicate = handoff.importTask(fromUc6);
 
         assertEquals(TaskImportResult.Status.CREATED, created.getStatus());
         assertEquals(TaskImportResult.Status.ALREADY_EXISTS, duplicate.getStatus());
@@ -90,7 +90,7 @@ class Uc1TaskEndToEndTest {
         }
 
         // Reopening storage keeps the same ID, due date and completion state.
-        TaskHandoffInputBoundary reopenedHandoff = new TaskHandoffInteractor(
+        final TaskHandoffInputBoundary reopenedHandoff = new TaskHandoffInteractor(
                 new JsonTaskRepository(file));
         assertEquals(TaskImportResult.Status.ALREADY_EXISTS,
                 reopenedHandoff.importTask(fromUc5).getStatus());
@@ -114,7 +114,7 @@ class Uc1TaskEndToEndTest {
     @Test
     void manuallyCreatedUndatedTaskSurvivesRestartAndIsReadableByUc6()
             throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
         try (TaskScreen screen = new TaskScreen(file)) {
             screen.enterTask("Review lecture notes", "");
@@ -126,9 +126,9 @@ class Uc1TaskEndToEndTest {
         }
 
         assertTrue(Files.exists(file));
-        TaskHandoffInputBoundary uc6Reader = new TaskHandoffInteractor(
+        final TaskHandoffInputBoundary uc6Reader = new TaskHandoffInteractor(
                 new JsonTaskRepository(file));
-        List<Task> snapshot = uc6Reader.listPersonalTasks();
+        final List<Task> snapshot = uc6Reader.listPersonalTasks();
         assertEquals(1, snapshot.size());
         assertNull(snapshot.get(0).getDueDate());
         assertNull(snapshot.get(0).getDueAt());
@@ -150,7 +150,7 @@ class Uc1TaskEndToEndTest {
         final ManageTaskController controller;
 
         TaskScreen(Path file) throws Exception {
-            ManageTaskPresenter presenter = new ManageTaskPresenter(model);
+            final ManageTaskPresenter presenter = new ManageTaskPresenter(model);
             controller = new ManageTaskController(
                     new ManageTaskInteractor(new JsonTaskRepository(file), presenter),
                     worker, presenter::invalidInput, presenter::storageFailure);
@@ -161,10 +161,10 @@ class Uc1TaskEndToEndTest {
 
         void enterTask(String title, String date) throws Exception {
             onEdt(() -> {
-                JTextField titleField = find(view, JTextField.class,
+                final JTextField titleField = find(view, JTextField.class,
                         field -> "Task title".equals(
                                 field.getAccessibleContext().getAccessibleName()));
-                JTextField dueField = find(view, JTextField.class,
+                final JTextField dueField = find(view, JTextField.class,
                         field -> "Due date YYYY-MM-DD".equals(
                                 field.getAccessibleContext().getAccessibleName()));
                 assertNotNull(titleField);
@@ -177,7 +177,7 @@ class Uc1TaskEndToEndTest {
 
         void click(String caption) throws Exception {
             onEdt(() -> {
-                JButton button = find(view, JButton.class,
+                final JButton button = find(view, JButton.class,
                         candidate -> caption.equals(candidate.getText()));
                 assertNotNull(button, "Missing button: " + caption);
                 assertTrue(button.isEnabled(), "Disabled button: " + caption);
@@ -203,7 +203,7 @@ class Uc1TaskEndToEndTest {
         }
 
         private JTable table() {
-            JTable result = find(view, JTable.class, candidate -> true);
+            final JTable result = find(view, JTable.class, candidate -> true);
             assertNotNull(result);
             return result;
         }
@@ -227,7 +227,7 @@ class Uc1TaskEndToEndTest {
         if (SwingUtilities.isEventDispatchThread()) {
             return operation.call();
         }
-        FutureTask<T> task = new FutureTask<>(operation);
+        final FutureTask<T> task = new FutureTask<>(operation);
         SwingUtilities.invokeAndWait(task);
         return task.get(5, TimeUnit.SECONDS);
     }
@@ -239,7 +239,7 @@ class Uc1TaskEndToEndTest {
         }
         if (root instanceof Container) {
             for (Component child : ((Container) root).getComponents()) {
-                T result = find(child, type, condition);
+                final T result = find(child, type, condition);
                 if (result != null) {
                     return result;
                 }

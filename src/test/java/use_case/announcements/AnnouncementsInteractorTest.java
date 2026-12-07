@@ -75,6 +75,22 @@ class AnnouncementsInteractorTest {
         assertNull(output.output);
     }
 
+    @Test
+    void nullGatewayResponseDoesNotReplaceTheCatalog() {
+        final Gateway gateway = new Gateway();
+        gateway.result = null;
+        final Catalog catalog = new Catalog();
+        catalog.replaceAll(List.of(ANNOUNCEMENT));
+        final OutputCapture output = new OutputCapture();
+
+        new AnnouncementsInteractor(gateway, catalog, new Extractor(), output, ZONE)
+                .execute(new AnnouncementsInputData(COURSE));
+
+        assertEquals(AnnouncementsException.Code.INVALID_RESPONSE, output.failure);
+        assertNull(output.output);
+        assertEquals(List.of(ANNOUNCEMENT), catalog.cached);
+    }
+
     private static final class Gateway implements AnnouncementGateway {
         private long courseId;
         private LocalDate start;

@@ -1,21 +1,24 @@
 package use_case.question_answering;
 
-import entity.CourseResource;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import entity.CourseResource;
 import use_case.find_resources.ResourceListing;
-import static org.junit.jupiter.api.Assertions.*;
 
 class CatalogReferencesTest {
     @Test void streamsBothAnswerPathsWithoutLeakingTheSourceRequest() {
         for (boolean requestExtra : List.of(false, true)) {
-            Fixture fixture = new Fixture();
-            QuestionModelGateway model = new QuestionModelGateway() {
+            final Fixture fixture = new Fixture();
+            final QuestionModelGateway model = new QuestionModelGateway() {
                 @Override public String answer(AnswerPrompt prompt) {
                     throw new AssertionError("Expected the streaming entry point");
                 }
@@ -23,7 +26,8 @@ class CatalogReferencesTest {
                 @Override public String answer(AnswerPrompt prompt, Consumer<String> delta) {
                     if (requestExtra && fixture.reads.size() == 1) {
                         delta.accept("  [[READ");
-                        delta.accept("_SOURCE:3]]");
+                        delta.accept("_SOURCE");
+                        delta.accept(":3]]");
                         return "[[READ_SOURCE:3]]";
                     }
                     delta.accept("Answer");
@@ -31,7 +35,7 @@ class CatalogReferencesTest {
                     return "Answer with details";
                 }
             };
-            var interactor = new CourseQuestionInteractor(fixture, model, course -> List.of(), fixture);
+            final var interactor = new CourseQuestionInteractor(fixture, model, course -> List.of(), fixture);
             interactor.ask(new CourseQuestionInputData(42, "What goes in the notes?", List.of("notes")));
             assertEquals(List.of("Answer", " with details"), fixture.deltas);
             assertEquals(requestExtra ? 2 : 1, fixture.citations.size());
@@ -42,8 +46,8 @@ class CatalogReferencesTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void malformedInternalRequestIsNeitherStreamedNorAcceptedAsAnAnswer(boolean offerCandidates) {
-        Fixture fixture = new Fixture();
-        QuestionModelGateway model = new QuestionModelGateway() {
+        final Fixture fixture = new Fixture();
+        final QuestionModelGateway model = new QuestionModelGateway() {
             @Override
             public String answer(AnswerPrompt prompt) {
                 return fail("Expected the streaming entry point");
@@ -56,8 +60,8 @@ class CatalogReferencesTest {
                 return "  [[READ_SOURCE 1]]";
             }
         };
-        List<String> selected = offerCandidates ? List.of("notes") : List.of("notes", "extra", "file/7");
-        var interactor = new CourseQuestionInteractor(fixture, model, course -> List.of(), fixture);
+        final List<String> selected = offerCandidates ? List.of("notes") : List.of("notes", "extra", "file/7");
+        final var interactor = new CourseQuestionInteractor(fixture, model, course -> List.of(), fixture);
 
         interactor.ask(new CourseQuestionInputData(42, "What should I bring?", selected));
 
@@ -68,8 +72,8 @@ class CatalogReferencesTest {
     }
 
     @Test void automaticSelectionSkipsLockedItemsAndStopsAtTheReadBudget() {
-        Fixture fixture = new Fixture();
-        var interactor = new CourseQuestionInteractor(fixture, prompt -> {
+        final Fixture fixture = new Fixture();
+        final var interactor = new CourseQuestionInteractor(fixture, prompt -> {
             if (prompt.getSystemInstruction().contains("READ_SOURCE")) {
                 return "[[READ_SOURCE:1]]";
             }
@@ -85,8 +89,8 @@ class CatalogReferencesTest {
     }
 
     @Test void guessesOutsideTheCatalogCannotTriggerARead() {
-        Fixture fixture = new Fixture();
-        var interactor = new CourseQuestionInteractor(fixture, prompt -> "[[READ_SOURCE:99]]",
+        final Fixture fixture = new Fixture();
+        final var interactor = new CourseQuestionInteractor(fixture, prompt -> "[[READ_SOURCE:99]]",
                 course -> List.of("notes"), fixture);
 
         interactor.ask(new CourseQuestionInputData(42, "What should I bring?", List.of("notes")));
@@ -113,6 +117,19 @@ class CatalogReferencesTest {
         assertNull(fixture.failure);
     }
 
+    @Test
+    void nullPdfResponseIsNotSentToTheModel() {
+        final Fixture fixture = new Fixture();
+        fixture.returnNullPdf = true;
+        final CourseQuestionInteractor interactor = new CourseQuestionInteractor(fixture,
+                prompt -> fail("Model must not run with a null PDF"), course -> List.of(), fixture);
+
+        interactor.ask(new CourseQuestionInputData(42, "What does the syllabus say?", List.of("file/7")));
+
+        assertEquals(CourseQuestionException.Code.INVALID_RESPONSE, fixture.failure);
+        assertTrue(fixture.citations.isEmpty());
+    }
+
     private static final class Fixture implements CourseContentGateway, PdfReferenceGateway,
             CourseQuestionOutputBoundary {
         private final CourseResource locked = resource("locked", "Lecture notes", CourseResource.Type.PAGE, "");
@@ -123,6 +140,7 @@ class CatalogReferencesTest {
         private final List<String> deltas = new ArrayList<>();
         private List<String> citations = List.of();
         private CourseQuestionException.Code failure;
+        private boolean returnNullPdf;
 
         private Fixture() {
             this(resource("file/7", "Syllabus", CourseResource.Type.FILE, "application/pdf"));
@@ -146,17 +164,25 @@ class CatalogReferencesTest {
 
         @Override public Pdf readPdf(long courseId, String id) {
             reads.add(id);
+            if (returnNullPdf) {
+                return null;
+            }
             return new Pdf(pdf, "PDF body", new byte[]{1});
         }
 
         @Override public void presentCatalog(List<Reference> references, List<String> warnings) { }
-        @Override public void presentAnswerDelta(String delta) { deltas.add(delta); }
+        @Override public void presentAnswerDelta(String delta) {
+            deltas.add(delta);
+        }
         @Override public void presentAnswer(String answer, List<Reference> sources) {
-            List<String> ids = new ArrayList<>();
+            final List<String> ids = new ArrayList<>();
             sources.forEach(source -> ids.add(source.id));
             citations = ids;
         }
-        @Override public void presentFailure(CourseQuestionException.Code code) { failure = code; }
+
+        @Override public void presentFailure(CourseQuestionException.Code code) {
+            failure = code;
+        }
 
         private static CourseResource resource(String id, String title, CourseResource.Type type, String mediaType) {
             return new CourseResource(id, 42, title, type, URI.create("https://canvas.example/courses/42/" + id),

@@ -1,10 +1,10 @@
 package integration;
 
-import app.AppBuilder;
-import entity.CourseResource;
-import interface_adapter.course_question.CourseQuestionController;
-import interface_adapter.course_question.CourseQuestionPresenter;
-import interface_adapter.course_question.CourseQuestionViewModel;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
 import java.awt.Component;
 import java.awt.Container;
 import java.net.URI;
@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
@@ -27,9 +28,16 @@ import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.text.StyleConstants;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import app.AppBuilder;
+import entity.CourseResource;
+import interface_adapter.course_question.CourseQuestionController;
+import interface_adapter.course_question.CourseQuestionPresenter;
+import interface_adapter.course_question.CourseQuestionViewModel;
 import use_case.find_resources.ResourceListing;
 import use_case.question_answering.AnswerPrompt;
 import use_case.question_answering.CourseContentGateway;
@@ -38,20 +46,15 @@ import use_case.question_answering.CourseQuestionInteractor;
 import use_case.question_answering.QuestionModelGateway;
 import view.CourseQuestionView;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
-
 class CourseQuestionDemoTest {
     @Test
     void showsReferenceUsageBeforeSendingAndKeepsTheDraftWhenOverTheLimit() throws Exception {
-        List<CourseResource> pages = new ArrayList<>();
+        final List<CourseResource> pages = new ArrayList<>();
         for (String id : List.of("Default", "Notes", "Schedule", "Slides")) {
             pages.add(new CourseResource(id, 1, id, CourseResource.Type.PAGE,
                     URI.create("https://canvas.example.edu/pages/" + id)));
         }
-        CourseContentGateway content = new CourseContentGateway() {
+        final CourseContentGateway content = new CourseContentGateway() {
             @Override
             public ResourceListing listContent(long courseId) {
                 return new ResourceListing(pages, List.of());
@@ -59,17 +62,17 @@ class CourseQuestionDemoTest {
 
             @Override
             public Page readContent(long courseId, String contentId) {
-                CourseResource resource = pages.stream().filter(page -> page.getId().equals(contentId))
+                final CourseResource resource = pages.stream().filter(page -> page.getId().equals(contentId))
                         .findFirst().orElseThrow();
                 return new Page(resource, "Reference text.");
             }
         };
-        AtomicReference<CourseQuestionView> view = new AtomicReference<>();
-        AtomicInteger calls = new AtomicInteger();
+        final AtomicReference<CourseQuestionView> view = new AtomicReference<>();
+        final AtomicInteger calls = new AtomicInteger();
         SwingUtilities.invokeAndWait(() -> {
-            CourseQuestionViewModel model = new CourseQuestionViewModel();
-            CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
-            CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, prompt -> {
+            final CourseQuestionViewModel model = new CourseQuestionViewModel();
+            final CourseQuestionPresenter presenter = new CourseQuestionPresenter(model);
+            final CourseQuestionInteractor interactor = new CourseQuestionInteractor(content, prompt -> {
                 calls.incrementAndGet();
                 return "Answer.";
             }, course -> List.of("Default"), presenter);
@@ -77,16 +80,16 @@ class CourseQuestionDemoTest {
                     model, 1, "Reference limit"));
         });
         SwingUtilities.invokeAndWait(() -> {
-            CourseQuestionView panel = view.get();
-            JLabel usage = components(panel, JLabel.class).stream().filter(label -> "Reference usage"
+            final CourseQuestionView panel = view.get();
+            final JLabel usage = components(panel, JLabel.class).stream().filter(label -> "Reference usage"
                     .equals(label.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
-            List<JCheckBox> boxes = components(panel, JCheckBox.class);
+            final List<JCheckBox> boxes = components(panel, JCheckBox.class);
             assertTrue(usage.getText().startsWith("1 / 3"));
             boxes.get(0).setSelected(true);
             assertTrue(usage.getText().startsWith("1 / 3"));
             boxes.subList(1, boxes.size()).forEach(box -> box.setSelected(true));
             assertTrue(usage.getText().startsWith("4 / 3"));
-            JTextField search = components(panel, JTextField.class).get(0);
+            final JTextField search = components(panel, JTextField.class).get(0);
             search.setText("  schED  ");
             assertFalse(boxes.get(1).isVisible());
             assertTrue(boxes.get(1).isSelected());
@@ -114,15 +117,15 @@ class CourseQuestionDemoTest {
 
     @Test
     void sendsAQuestionFromSwingAndShowsTheMockAnswerAndSource() throws Exception {
-        AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
+        final AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> demo.set(AppBuilder.buildUc2Demo(Runnable::run)));
         assertResult(askQuestion(demo.get(), true), "The project demo is on Friday at 2:00 p.m.");
     }
 
     @Test
     void sendsTheDefaultPageToTheConfiguredModelAndShowsItsAnswerWithTheSource() throws Exception {
-        AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
-        AtomicReference<AnswerPrompt> sentPrompt = new AtomicReference<>();
+        final AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
+        final AtomicReference<AnswerPrompt> sentPrompt = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> demo.set(AppBuilder.buildUc2Demo(Runnable::run, prompt -> {
             sentPrompt.set(prompt);
             return "Friday at 2 p.m. from the configured model.";
@@ -135,27 +138,27 @@ class CourseQuestionDemoTest {
 
     @Test
     void followsUpInTheSameWindowAndKeepsBothAnswersAndTheirSources() throws Exception {
-        AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
+        final AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> demo.set(AppBuilder.buildUc2Demo(Runnable::run, prompt -> {
             if (prompt.getHistory().isEmpty()) {
                 return "The project demo is on Friday.";
             }
-            AnswerPrompt.Turn first = prompt.getHistory().get(0);
+            final AnswerPrompt.Turn first = prompt.getHistory().get(0);
             assertEquals("What day is the demo?", first.question);
             assertEquals("The project demo is on Friday.", first.answer);
             assertEquals("Question\nWhat time is it?", prompt.getUserParts().get(0));
             return "It starts at 2:00 p.m.";
         }, "UC2 model demo")));
 
-        String firstTurn = askQuestion(demo.get(), true, "What day is the demo?");
+        final String firstTurn = askQuestion(demo.get(), true, "What day is the demo?");
         assertResult(firstTurn, "The project demo is on Friday.");
 
-        String transcript = askQuestion(demo.get(), true, "What time is it?");
+        final String transcript = askQuestion(demo.get(), true, "What time is it?");
         assertTrue(transcript.startsWith(firstTurn + "\n\nYou\nWhat time is it?\n\nAssistant\n"));
         assertResult(transcript.substring(firstTurn.length()), "It starts at 2:00 p.m.");
         SwingUtilities.invokeAndWait(() -> {
-            JTextPane conversation = conversation(demo.get());
-            String url = "https://canvas.example.edu/courses/1/pages/project-timeline";
+            final JTextPane conversation = conversation(demo.get());
+            final String url = "https://canvas.example.edu/courses/1/pages/project-timeline";
             assertTrue(StyleConstants.isUnderline(conversation.getStyledDocument()
                     .getCharacterElement(transcript.indexOf(url)).getAttributes()));
             assertTrue(StyleConstants.isUnderline(conversation.getStyledDocument()
@@ -166,13 +169,13 @@ class CourseQuestionDemoTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void streamsMarkdownTextAndFormatsOnlyTheCompletedAnswer(boolean interrupted) throws Exception {
-        ExecutorService worker = Executors.newSingleThreadExecutor();
-        CountDownLatch catalogReady = new CountDownLatch(1);
-        CountDownLatch deltaDisplayed = new CountDownLatch(1);
-        CountDownLatch finishModel = new CountDownLatch(1);
-        CountDownLatch requestFinished = new CountDownLatch(1);
-        AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
-        QuestionModelGateway model = new QuestionModelGateway() {
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        final CountDownLatch catalogReady = new CountDownLatch(1);
+        final CountDownLatch deltaDisplayed = new CountDownLatch(1);
+        final CountDownLatch finishModel = new CountDownLatch(1);
+        final CountDownLatch requestFinished = new CountDownLatch(1);
+        final AtomicReference<CourseQuestionView> demo = new AtomicReference<>();
+        final QuestionModelGateway model = new QuestionModelGateway() {
             @Override
             public String answer(AnswerPrompt prompt) {
                 return fail("Use the streaming overload");
@@ -191,7 +194,7 @@ class CourseQuestionDemoTest {
                     Thread.currentThread().interrupt();
                     throw new CourseQuestionException(CourseQuestionException.Code.MODEL_UNAVAILABLE);
                 }
-                String remainder = "** is on Friday.\n\n| Item | Day |\n| --- | --- |\n| Demo | Friday |"
+                final String remainder = "** is on Friday.\n\n| Item | Day |\n| --- | --- |\n| Demo | Friday |"
                         + "\n\n~~~\nCheck the calendar.";
                 onAnswerDelta.accept(remainder);
                 return "The **project demo" + remainder;
@@ -199,28 +202,29 @@ class CourseQuestionDemoTest {
         };
         try {
             SwingUtilities.invokeAndWait(() -> {
-                CourseQuestionView panel = AppBuilder.buildUc2Demo(worker, model, "UC2 model demo");
+                final CourseQuestionView panel = AppBuilder.buildUc2Demo(worker, model, "UC2 model demo");
                 demo.set(panel);
                 sendButton(panel).addPropertyChangeListener("enabled", event -> {
                     if (Boolean.TRUE.equals(event.getNewValue())) {
                         catalogReady.countDown();
                     }
                 });
-                JTextPane answer = conversation(panel);
+                final JTextPane answer = conversation(panel);
                 answer.getDocument().addDocumentListener(new DocumentListener() {
                     @Override public void insertUpdate(DocumentEvent event) {
                         if (answer.getText().endsWith("\nAssistant\nThe **project demo")) {
                             deltaDisplayed.countDown();
                         }
                     }
+
                     @Override public void removeUpdate(DocumentEvent event) { }
                     @Override public void changedUpdate(DocumentEvent event) { }
                 });
             });
             assertTrue(catalogReady.await(5, TimeUnit.SECONDS));
             SwingUtilities.invokeAndWait(() -> {
-                CourseQuestionView panel = demo.get();
-                JButton send = sendButton(panel);
+                final CourseQuestionView panel = demo.get();
+                final JButton send = sendButton(panel);
                 send.addPropertyChangeListener("enabled", event -> {
                     if (Boolean.TRUE.equals(event.getNewValue())) {
                         requestFinished.countDown();
@@ -238,7 +242,7 @@ class CourseQuestionDemoTest {
             finishModel.countDown();
             assertTrue(requestFinished.await(5, TimeUnit.SECONDS));
             SwingUtilities.invokeAndWait(() -> {
-                String result = conversation(demo.get()).getText();
+                final String result = conversation(demo.get()).getText();
                 if (interrupted) {
                     assertEquals("You\nWhen is the project demo?\n\nAssistant\n"
                             + "The model is unavailable. Please retry.", result);
@@ -248,15 +252,15 @@ class CourseQuestionDemoTest {
                     assertTrue(result.contains("Check the calendar.\n\nSources:"));
                     assertFalse(result.contains("**"));
                     assertFalse(result.contains("~~~"));
-                    var document = conversation(demo.get()).getStyledDocument();
-                    var emphasis = document.getCharacterElement(result.indexOf("project demo", result.indexOf("Assistant")))
+                    final var document = conversation(demo.get()).getStyledDocument();
+                    final var emphasis = document.getCharacterElement(result.indexOf("project demo", result.indexOf("Assistant")))
                             .getAttributes();
                     assertTrue(StyleConstants.isBold(emphasis));
-                    int table = result.indexOf("Item\tDay");
+                    final int table = result.indexOf("Item\tDay");
                     assertTrue(table >= 0);
                     assertTrue(StyleConstants.getComponent(document.getCharacterElement(table).getAttributes())
                             instanceof javax.swing.JEditorPane);
-                    var source = document.getCharacterElement(result.indexOf("https://canvas.example.edu")).getAttributes();
+                    final var source = document.getCharacterElement(result.indexOf("https://canvas.example.edu")).getAttributes();
                     assertTrue(StyleConstants.isUnderline(source));
                     assertFalse(java.awt.Font.MONOSPACED.equals(StyleConstants.getFontFamily(source)));
                 }
@@ -274,15 +278,15 @@ class CourseQuestionDemoTest {
 
     private static String askQuestion(CourseQuestionView panel, boolean selectPage, String text) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            JCheckBox page = components(panel, JCheckBox.class).get(0);
+            final JCheckBox page = components(panel, JCheckBox.class).get(0);
             assertTrue(page.getText().contains("Project Timeline"));
             page.setSelected(selectPage);
-            JTextArea question = questionInput(panel);
+            final JTextArea question = questionInput(panel);
             question.setText(text);
             sendButton(panel).doClick();
             assertEquals("", question.getText());
         });
-        AtomicReference<String> result = new AtomicReference<>();
+        final AtomicReference<String> result = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> result.set(conversation(panel).getText()));
         return result.get();
     }
@@ -307,7 +311,7 @@ class CourseQuestionDemoTest {
     }
 
     private static <T> List<T> components(Container parent, Class<T> type) {
-        List<T> result = new ArrayList<>();
+        final List<T> result = new ArrayList<>();
         for (Component child : parent.getComponents()) {
             if (type.isInstance(child)) {
                 result.add(type.cast(child));

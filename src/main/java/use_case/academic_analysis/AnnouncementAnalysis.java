@@ -1,9 +1,10 @@
 package use_case.academic_analysis;
 
-import entity.Announcement;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
+
+import entity.Announcement;
 
 /** Analyzes a single announcement already retrieved by the caller. */
 @FunctionalInterface

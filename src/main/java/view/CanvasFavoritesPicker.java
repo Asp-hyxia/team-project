@@ -15,8 +15,8 @@ import javax.swing.SwingUtilities;
 
 import interface_adapter.browse_course.BrowseCourseController;
 import interface_adapter.browse_course.BrowseCourseViewModel;
-import interface_adapter.find_resources.ResourcesViewModel;
 import interface_adapter.find_resources.ResourcesViewModel.CourseOption;
+import interface_adapter.find_resources.ResourcesViewModel;
 
 /** Opens an active Canvas favorite without requiring its URL. */
 final class CanvasFavoritesPicker extends JPanel {

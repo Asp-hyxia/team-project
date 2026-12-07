@@ -15,7 +15,7 @@ public final class CalendarEntryMapper {
             String courseCode,
             Task importedTask) {
 
-        String deadlineId = "canvas:assignment:" + deadline.getId();
+        final String deadlineId = "canvas:assignment:" + deadline.getId();
 
         return new CalendarEntry(
                 deadlineId,

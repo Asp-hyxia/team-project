@@ -10,5 +10,7 @@ public final class DeadlineReadException extends Exception {
         this.code = code;
     }
 
-    public Code getCode() { return code; }
+    public Code getCode() {
+        return code;
+    }
 }

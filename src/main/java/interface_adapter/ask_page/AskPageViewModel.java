@@ -19,10 +19,12 @@ public final class AskPageViewModel {
     private final PropertyChangeSupport changes = new PropertyChangeSupport(this);
     private volatile State state = new State("Select a Canvas page and ask a question.", "", "");
 
-    public State getState() { return state; }
+    public State getState() {
+        return state;
+    }
 
     public void setState(State value) {
-        State previous = state;
+        final State previous = state;
         state = value;
         changes.firePropertyChange("state", previous, value);
     }

@@ -58,7 +58,7 @@ final class ConversationPane extends JTextPane {
     }
 
     void append(String text, AttributeSet attributes) {
-        StyledDocument document = getStyledDocument();
+        final StyledDocument document = getStyledDocument();
         try {
             document.insertString(document.getLength(), text, attributes);
         }
@@ -72,23 +72,23 @@ final class ConversationPane extends JTextPane {
     }
 
     void appendWithLinks(String text, AttributeSet attributes) {
-        StyledDocument document = getStyledDocument();
-        int start = document.getLength();
+        final StyledDocument document = getStyledDocument();
+        final int start = document.getLength();
         append(text, attributes);
-        Matcher matcher = WEB_ADDRESS.matcher(text);
+        final Matcher matcher = WEB_ADDRESS.matcher(text);
         while (matcher.find()) {
-            String address = webAddress(matcher.group());
+            final String address = webAddress(matcher.group());
             document.setCharacterAttributes(start + matcher.start(), address.length(),
                     linkAttributes(address, attributes), false);
         }
     }
 
     AttributeSet linkAttributes(String address, AttributeSet attributes) {
-        URI target = webTarget(address);
+        final URI target = webTarget(address);
         if (target == null) {
             return attributes;
         }
-        SimpleAttributeSet link = new SimpleAttributeSet(attributes);
+        final SimpleAttributeSet link = new SimpleAttributeSet(attributes);
         StyleConstants.setUnderline(link, true);
         StyleConstants.setForeground(link, LINK_COLOR);
         link.addAttribute(LINK_TARGET, target);
@@ -100,14 +100,14 @@ final class ConversationPane extends JTextPane {
     }
 
     void appendTable(String html) {
-        MarkdownTablePane table = new MarkdownTablePane(this, html);
-        SimpleAttributeSet attributes = new SimpleAttributeSet();
+        final MarkdownTablePane table = new MarkdownTablePane(this, html);
+        final SimpleAttributeSet attributes = new SimpleAttributeSet();
         StyleConstants.setComponent(attributes, table);
         append(table.transcriptText(), attributes);
     }
 
     void openWebLink(String address) {
-        URI target = webTarget(address);
+        final URI target = webTarget(address);
         if (target != null) {
             openLink.accept(this, target);
         }
@@ -115,7 +115,7 @@ final class ConversationPane extends JTextPane {
 
     private static URI webTarget(String address) {
         try {
-            URI target = URI.create(address);
+            final URI target = URI.create(address);
             if (target.getHost() != null && ("https".equalsIgnoreCase(target.getScheme())
                     || "http".equalsIgnoreCase(target.getScheme()))) {
                 return target;
@@ -128,7 +128,7 @@ final class ConversationPane extends JTextPane {
     }
 
     void truncate(int start) {
-        StyledDocument document = getStyledDocument();
+        final StyledDocument document = getStyledDocument();
         try {
             document.remove(start, document.getLength() - start);
         }
@@ -138,7 +138,7 @@ final class ConversationPane extends JTextPane {
     }
 
     private static String webAddress(String match) {
-        String address = TRAILING_PUNCTUATION.matcher(match).replaceFirst("");
+        final String address = TRAILING_PUNCTUATION.matcher(match).replaceFirst("");
         int parentheses = 0;
         int brackets = 0;
         for (int i = 0; i < address.length(); i++) {
@@ -152,7 +152,7 @@ final class ConversationPane extends JTextPane {
         }
         int end = address.length();
         while (end > 0) {
-            char last = address.charAt(end - 1);
+            final char last = address.charAt(end - 1);
             if (last == ')' && parentheses < 0) {
                 parentheses++;
             }
@@ -168,7 +168,7 @@ final class ConversationPane extends JTextPane {
     }
 
     private void addLinkActions() {
-        MouseAdapter links = new MouseAdapter() {
+        final MouseAdapter links = new MouseAdapter() {
             @Override
             public void mouseMoved(MouseEvent event) {
                 setCursor(Cursor.getPredefinedCursor(linkAt(event.getPoint()) == null
@@ -179,7 +179,7 @@ final class ConversationPane extends JTextPane {
             public void mouseClicked(MouseEvent event) {
                 if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1
                         && getSelectionStart() == getSelectionEnd()) {
-                    URI target = linkAt(event.getPoint());
+                    final URI target = linkAt(event.getPoint());
                     if (target != null) {
                         openLink.accept(ConversationPane.this, target);
                     }
@@ -191,27 +191,27 @@ final class ConversationPane extends JTextPane {
     }
 
     private URI linkAt(Point point) {
-        int nearest = viewToModel2D(point);
-        URI target = linkAt(point, nearest);
+        final int nearest = viewToModel2D(point);
+        final URI target = linkAt(point, nearest);
         return target != null ? target : linkAt(point, nearest - 1);
     }
 
     private URI linkAt(Point point, int offset) {
-        StyledDocument document = getStyledDocument();
+        final StyledDocument document = getStyledDocument();
         if (offset < 0 || offset >= document.getLength()) {
             return null;
         }
-        AttributeSet attributes = document.getCharacterElement(offset).getAttributes();
-        Object target = attributes.getAttribute(LINK_TARGET);
+        final AttributeSet attributes = document.getCharacterElement(offset).getAttributes();
+        final Object target = attributes.getAttribute(LINK_TARGET);
         if (target == null) {
             return null;
         }
         try {
-            Rectangle2D character = modelToView2D(offset);
+            final Rectangle2D character = modelToView2D(offset);
             if (character == null) {
                 return null;
             }
-            double width = getFontMetrics(document.getFont(attributes)).stringWidth(document.getText(offset, 1));
+            final double width = getFontMetrics(document.getFont(attributes)).stringWidth(document.getText(offset, 1));
             return point.x >= character.getX() && point.x < character.getX() + width
                     && point.y >= character.getY() && point.y < character.getMaxY() ? (URI) target : null;
         }

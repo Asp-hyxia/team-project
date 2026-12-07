@@ -22,9 +22,9 @@ class JsonTaskRepositoryTest {
 
     @Test
     void newRepositoryStartsEmpty() throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        JsonTaskRepository repo =
+        final JsonTaskRepository repo =
                 new JsonTaskRepository(file);
 
         assertTrue(repo.findAll().isEmpty());
@@ -33,21 +33,21 @@ class JsonTaskRepositoryTest {
 
     @Test
     void savesAndLoadsAfterRestart() throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        JsonTaskRepository first =
+        final JsonTaskRepository first =
                 new JsonTaskRepository(file);
 
-        Task task = new Task("1", "Study CSC207");
+        final Task task = new Task("1", "Study CSC207");
         first.save(task.withCompleted(true));
 
         // Simulates reopening the application.
-        JsonTaskRepository reopened =
+        final JsonTaskRepository reopened =
                 new JsonTaskRepository(file);
 
         assertEquals(1, reopened.findAll().size());
 
-        Task restored = reopened.findById("1")
+        final Task restored = reopened.findById("1")
                 .orElseThrow();
 
         assertEquals("Study CSC207",
@@ -57,12 +57,12 @@ class JsonTaskRepositoryTest {
 
     @Test
     void persistsImportedDeadline() throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        URI source = URI.create(
+        final URI source = URI.create(
                 "https://q.utoronto.ca/courses/1/assignments/2");
 
-        Task task = new Task(
+        final Task task = new Task(
                 "task-1",
                 "Submit assignment",
                 false,
@@ -75,10 +75,10 @@ class JsonTaskRepositoryTest {
 
         new JsonTaskRepository(file).save(task);
 
-        JsonTaskRepository reopened =
+        final JsonTaskRepository reopened =
                 new JsonTaskRepository(file);
 
-        Task restored = reopened
+        final Task restored = reopened
                 .findByImportKey("import-2")
                 .orElseThrow();
 
@@ -96,18 +96,18 @@ class JsonTaskRepositoryTest {
 
     @Test
     void preservesExactDeadlineTime() throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        Instant due = Instant.parse(
+        final Instant due = Instant.parse(
                 "2026-12-04T22:00:00Z");
 
-        Task task = new Task(
+        final Task task = new Task(
                 "1", "Timed task", false,
                 null, due, null, null, null);
 
         new JsonTaskRepository(file).save(task);
 
-        Task restored = new JsonTaskRepository(file)
+        final Task restored = new JsonTaskRepository(file)
                 .findById("1").orElseThrow();
 
         assertEquals(due, restored.getDueAt());
@@ -116,9 +116,9 @@ class JsonTaskRepositoryTest {
 
     @Test
     void deletesTaskPermanently() throws Exception {
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        JsonTaskRepository first =
+        final JsonTaskRepository first =
                 new JsonTaskRepository(file);
 
         first.save(new Task("1", "Temporary task"));
@@ -126,7 +126,7 @@ class JsonTaskRepositoryTest {
         assertTrue(first.deleteById("1"));
         assertFalse(first.deleteById("1"));
 
-        JsonTaskRepository reopened =
+        final JsonTaskRepository reopened =
                 new JsonTaskRepository(file);
 
         assertTrue(reopened.findAll().isEmpty());
@@ -136,11 +136,11 @@ class JsonTaskRepositoryTest {
     void separateInstancesSeeLatestChanges()
             throws Exception {
 
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        JsonTaskRepository first =
+        final JsonTaskRepository first =
                 new JsonTaskRepository(file);
-        JsonTaskRepository second =
+        final JsonTaskRepository second =
                 new JsonTaskRepository(file);
 
         first.save(new Task("1", "First task"));
@@ -148,7 +148,7 @@ class JsonTaskRepositoryTest {
 
         assertEquals(2, first.findAll().size());
 
-        JsonTaskRepository reopened =
+        final JsonTaskRepository reopened =
                 new JsonTaskRepository(file);
 
         assertEquals(2, reopened.findAll().size());
@@ -158,12 +158,12 @@ class JsonTaskRepositoryTest {
     void corruptFileIsNotSilentlyOverwritten()
             throws Exception {
 
-        Path file = temporaryDirectory.resolve("tasks.json");
+        final Path file = temporaryDirectory.resolve("tasks.json");
 
-        String invalid = "{ invalid JSON";
+        final String invalid = "{ invalid JSON";
         Files.writeString(file, invalid);
 
-        JsonTaskRepository repo =
+        final JsonTaskRepository repo =
                 new JsonTaskRepository(file);
 
         assertThrows(TaskStorageException.class,

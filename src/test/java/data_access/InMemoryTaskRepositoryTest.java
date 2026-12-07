@@ -14,10 +14,10 @@ class InMemoryTaskRepositoryTest {
 
     @Test
     void saveAndFindTask() throws Exception {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
 
-        Task task = new Task("1", "Study CSC207");
+        final Task task = new Task("1", "Study CSC207");
         repo.save(task);
 
         assertEquals(task, repo.findById("1").orElseThrow());
@@ -26,10 +26,10 @@ class InMemoryTaskRepositoryTest {
 
     @Test
     void updateTask() throws Exception {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
 
-        Task task = new Task("1", "Study CSC207");
+        final Task task = new Task("1", "Study CSC207");
         repo.save(task);
 
         repo.save(task.withCompleted(true));
@@ -42,7 +42,7 @@ class InMemoryTaskRepositoryTest {
 
     @Test
     void deleteTask() throws Exception {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
 
         repo.save(new Task("1", "Study CSC207"));
@@ -54,10 +54,10 @@ class InMemoryTaskRepositoryTest {
 
     @Test
     void findImportedTask() throws Exception {
-        InMemoryTaskRepository repo =
+        final InMemoryTaskRepository repo =
                 new InMemoryTaskRepository();
 
-        Task task = new Task(
+        final Task task = new Task(
                 "1",
                 "Submit assignment",
                 false,

@@ -24,7 +24,7 @@ public final class DemoCourseContentGateway implements CourseContentGateway {
 
     @Override
     public Page readContent(long courseId, String contentId) throws CourseQuestionException {
-        CourseResource resource = listContent(courseId).getResources().stream()
+        final CourseResource resource = listContent(courseId).getResources().stream()
                 .filter(item -> item.getId().equals(contentId) && item.getType() == CourseResource.Type.PAGE)
                 .findFirst()
                 .orElseThrow(() -> new CourseQuestionException(CourseQuestionException.Code.CONTENT_UNAVAILABLE));

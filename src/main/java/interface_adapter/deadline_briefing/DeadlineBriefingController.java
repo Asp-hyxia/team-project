@@ -1,10 +1,11 @@
 package interface_adapter.deadline_briefing;
 
-import use_case.deadline_briefing.DeadlineBriefingInputBoundary;
-import use_case.deadline_briefing.DeadlineBriefingInputData;
-import java.util.function.Consumer;
 import java.time.LocalDate;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+import use_case.deadline_briefing.DeadlineBriefingInputBoundary;
+import use_case.deadline_briefing.DeadlineBriefingInputData;
 
 public class DeadlineBriefingController {
 
@@ -41,7 +42,7 @@ public class DeadlineBriefingController {
             LocalDate endDate,
             boolean generateWithAi) {
 
-        DeadlineBriefingInputData inputData =
+        final DeadlineBriefingInputData inputData =
                 new DeadlineBriefingInputData(
                         startDate,
                         endDate,
@@ -52,14 +53,16 @@ public class DeadlineBriefingController {
             worker.execute(() -> {
                 try {
                     interactor.execute(inputData);
-                } catch (RuntimeException exception) {
+                }
+                catch (RuntimeException exception) {
                     errorHandler.accept(
                             "Unable to load calendar items."
                     );
                 }
             });
 
-        } catch (RuntimeException exception) {
+        }
+        catch (RuntimeException exception) {
             errorHandler.accept(
                     "Unable to start calendar loading."
             );

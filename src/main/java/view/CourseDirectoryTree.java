@@ -1,16 +1,12 @@
 package view;
 
-import interface_adapter.browse_course.BrowseCourseController;
-import interface_adapter.browse_course.BrowseCourseDirectory.Directory;
-import interface_adapter.browse_course.BrowseCourseDirectory.Row;
-import interface_adapter.browse_course.BrowseCourseDirectory.Section;
-import interface_adapter.browse_course.BrowseCourseDirectory.Tab;
 import java.awt.Component;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.net.URI;
 import java.util.List;
 import java.util.function.Consumer;
+
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.JTree;
@@ -21,6 +17,12 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
+
+import interface_adapter.browse_course.BrowseCourseController;
+import interface_adapter.browse_course.BrowseCourseDirectory.Directory;
+import interface_adapter.browse_course.BrowseCourseDirectory.Row;
+import interface_adapter.browse_course.BrowseCourseDirectory.Section;
+import interface_adapter.browse_course.BrowseCourseDirectory.Tab;
 
 final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     private static final class Node extends DefaultMutableTreeNode {
@@ -36,7 +38,9 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
             this.row = row;
         }
 
-        boolean expandable() { return section != null || (row != null && row.moduleId > 0); }
+        boolean expandable() {
+            return section != null || (row != null && row.moduleId > 0);
+        }
     }
 
     /** The title and Canvas link of the selected tree entry, whether it is a tab or a listed item. */
@@ -67,7 +71,7 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
                     boolean expanded, boolean leaf, int row, boolean focused) {
                 putClientProperty("html.disable", Boolean.TRUE);
                 super.getTreeCellRendererComponent(source, value, selected, expanded, leaf, row, focused);
-                Node node = (Node) value;
+                final Node node = (Node) value;
                 if (node.row != null && node.row.indent > 0) {
                     setText("\u00a0".repeat(node.row.indent * 3) + getText());
                 }
@@ -80,7 +84,7 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
             public void mousePressed(MouseEvent event) {
                 // Right-click selects the item for Save without opening it.
                 if (javax.swing.SwingUtilities.isRightMouseButton(event)) {
-                    TreePath path = getPathForLocation(event.getX(), event.getY());
+                    final TreePath path = getPathForLocation(event.getX(), event.getY());
                     if (path != null) {
                         setSelectionPath(path);
                         requestFocusInWindow();
@@ -105,30 +109,39 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     }
 
     private void activate(TreePath path, Consumer<URI> open) {
-        if (path == null) { return; }
-        Node node = (Node) path.getLastPathComponent();
+        if (path == null) {
+            return;
+        }
+        final Node node = (Node) path.getLastPathComponent();
         if (node.row != null && node.row.source != null) {
             controller.discoverPageAttachments(courseId, node.row.source);
             open.accept(node.row.source);
-        } else if (node.link != null) {
+        }
+        else if (node.link != null) {
             open.accept(node.link);
         }
     }
 
     long selectedModule() {
-        TreePath selection = getSelectionPath();
-        if (selection == null) { return 0; }
+        final TreePath selection = getSelectionPath();
+        if (selection == null) {
+            return 0;
+        }
         for (Object step : selection.getPath()) {
-            Node node = (Node) step;
-            if (node.row != null && node.row.moduleId > 0) { return node.row.moduleId; }
+            final Node node = (Node) step;
+            if (node.row != null && node.row.moduleId > 0) {
+                return node.row.moduleId;
+            }
         }
         return 0;
     }
 
     SelectedResource selectedResource() {
-        TreePath selection = getSelectionPath();
-        if (selection == null) { return null; }
-        Node node = (Node) selection.getLastPathComponent();
+        final TreePath selection = getSelectionPath();
+        if (selection == null) {
+            return null;
+        }
+        final Node node = (Node) selection.getLastPathComponent();
         if (node.row != null) {
             return node.row.source == null ? null : new SelectedResource(node.row.title, node.row.source);
         }
@@ -142,32 +155,40 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     void showCourse(long id, boolean modulesHome, List<Tab> tabs, String warning) {
         courseId = id;
         modules = null;
-        Node root = new Node("", null, null);
+        final Node root = new Node("", null, null);
         for (Tab tab : tabs) {
-            Node node = new Node(tab.title, tab.section, null);
+            final Node node = new Node(tab.title, tab.section, null);
             node.link = tab.source;
-            if (tab.section != null) { pending(node); }
+            if (tab.section != null) {
+                pending(node);
+            }
             root.add(node);
-            if (tab.section == Section.MODULES) { modules = node; }
+            if (tab.section == Section.MODULES) {
+                modules = node;
+            }
         }
         if (modulesHome && modules == null) {
             modules = new Node("Modules", Section.MODULES, null);
             pending(modules);
             root.insert(modules, 0);
         }
-        if (!warning.isEmpty()) { root.add(new Node(warning, null, null)); }
+        if (!warning.isEmpty()) {
+            root.add(new Node(warning, null, null));
+        }
         tree.setRoot(root);
-        if (modulesHome) { showModules(); }
+        if (modulesHome) {
+            showModules();
+        }
     }
 
     void showModules() {
         if (modules == null) {
             modules = new Node("Modules", Section.MODULES, null);
             pending(modules);
-            Node root = (Node) tree.getRoot();
+            final Node root = (Node) tree.getRoot();
             tree.insertNodeInto(modules, root, root.getChildCount());
         }
-        TreePath path = new TreePath(modules.getPath());
+        final TreePath path = new TreePath(modules.getPath());
         expandPath(path);
         setSelectionPath(path);
         scrollPathToVisible(path);
@@ -182,18 +203,23 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     @Override public void treeCollapsed(TreeExpansionEvent event) { }
 
     private void load(Node node) {
-        if (!node.expandable() || node.loading || node.loaded) { return; }
+        if (!node.expandable() || node.loading || node.loaded) {
+            return;
+        }
         node.loading = true;
         replaceWithMessage(node, "Loading…");
         if (node.section != null) {
             controller.listSection(courseId, node.section, result -> finish(node, result));
-        } else {
+        }
+        else {
             controller.listModuleItems(courseId, node.row.moduleId, result -> finish(node, result));
         }
     }
 
     private void finish(Node node, Directory result) {
-        if (node.getRoot() != tree.getRoot()) { return; }
+        if (node.getRoot() != tree.getRoot()) {
+            return;
+        }
         if (result.error != null) {
             replaceWithMessage(node, result.error + " Collapse and reopen to retry.");
             node.loading = false;
@@ -203,12 +229,18 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
         node.loaded = true;
         node.removeAllChildren();
         for (Row row : result.rows) {
-            Node child = new Node(row.title, null, row);
-            if (child.expandable()) { pending(child); }
+            final Node child = new Node(row.title, null, row);
+            if (child.expandable()) {
+                pending(child);
+            }
             node.add(child);
         }
-        for (String warning : result.warnings) { node.add(new Node(warning, null, null)); }
-        if (node.getChildCount() == 0) { node.add(new Node("No items available.", null, null)); }
+        for (String warning : result.warnings) {
+            node.add(new Node(warning, null, null));
+        }
+        if (node.getChildCount() == 0) {
+            node.add(new Node("No items available.", null, null));
+        }
         refresh(node);
     }
 
@@ -219,11 +251,15 @@ final class CourseDirectoryTree extends JTree implements TreeExpansionListener {
     }
 
     private void refresh(Node node) {
-        TreePath path = new TreePath(node.getPath());
-        boolean expanded = isExpanded(path);
+        final TreePath path = new TreePath(node.getPath());
+        final boolean expanded = isExpanded(path);
         tree.nodeStructureChanged(node);
-        if (expanded) { expandPath(path); }
+        if (expanded) {
+            expandPath(path);
+        }
     }
 
-    private static void pending(Node node) { node.add(new Node("Expand to load", null, null)); }
+    private static void pending(Node node) {
+        node.add(new Node("Expand to load", null, null));
+    }
 }

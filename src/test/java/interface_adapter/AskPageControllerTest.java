@@ -1,15 +1,18 @@
 package interface_adapter;
 
-import interface_adapter.ask_page.*;
-import java.util.concurrent.RejectedExecutionException;
-import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.concurrent.RejectedExecutionException;
+
+import org.junit.jupiter.api.Test;
+
+import interface_adapter.ask_page.*;
 
 class AskPageControllerTest {
     @Test void rejectedTaskIsReportedAndCanBeRetried() {
-        AskPageViewModel model = new AskPageViewModel();
-        AskPagePresenter presenter = new AskPagePresenter(model);
-        AskPageController controller = new AskPageController(input -> fail("Never scheduled"),
+        final AskPageViewModel model = new AskPageViewModel();
+        final AskPagePresenter presenter = new AskPagePresenter(model);
+        final AskPageController controller = new AskPageController(input -> fail("Never scheduled"),
                 task -> { throw new RejectedExecutionException(); }, presenter::presentFailure);
         controller.ask(1, "page", "Question");
         assertTrue(model.getState().message.contains("could not start"));
@@ -18,10 +21,10 @@ class AskPageControllerTest {
     }
 
     @Test void unexpectedFailureIsReportedAndNextRequestCanRun() {
-        AskPageViewModel model = new AskPageViewModel();
-        AskPagePresenter presenter = new AskPagePresenter(model);
-        java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
-        AskPageController controller = new AskPageController(input -> {
+        final AskPageViewModel model = new AskPageViewModel();
+        final AskPagePresenter presenter = new AskPagePresenter(model);
+        final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+        final AskPageController controller = new AskPageController(input -> {
             calls.incrementAndGet(); throw new IllegalStateException("private details");
         }, Runnable::run, presenter::presentFailure);
         controller.ask(1, "page", "Question");

@@ -8,6 +8,7 @@ public final class AskPageException extends Exception {
         PROVIDER_RATE_LIMITED, PROVIDER_BUSY, PROVIDER_TIMEOUT, PROVIDER_REQUEST_REJECTED,
         SERVICE_BUSY, UNEXPECTED_FAILURE, INVALID_RESPONSE
     }
+
     private final Code code;
 
     public AskPageException(Code code) {
@@ -15,5 +16,7 @@ public final class AskPageException extends Exception {
         this.code = code;
     }
 
-    public Code getCode() { return code; }
+    public Code getCode() {
+        return code;
+    }
 }

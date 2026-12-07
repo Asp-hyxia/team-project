@@ -32,7 +32,15 @@ public final class TaskImportResult {
                 Objects.requireNonNull(failure));
     }
 
-    public Status getStatus() { return status; }
-    public String getTaskId() { return taskId; }
-    public ManageTaskOutputBoundary.Failure getFailure() { return failure; }
+    public Status getStatus() {
+        return status;
+    }
+
+    public String getTaskId() {
+        return taskId;
+    }
+
+    public ManageTaskOutputBoundary.Failure getFailure() {
+        return failure;
+    }
 }

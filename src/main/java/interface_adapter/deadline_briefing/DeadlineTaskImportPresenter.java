@@ -1,9 +1,9 @@
 
 package interface_adapter.deadline_briefing;
 
-import use_case.deadline_briefing.DeadlineTaskImportOutputBoundary;
-
 import java.util.function.Consumer;
+
+import use_case.deadline_briefing.DeadlineTaskImportOutputBoundary;
 
 public final class DeadlineTaskImportPresenter
         implements DeadlineTaskImportOutputBoundary {

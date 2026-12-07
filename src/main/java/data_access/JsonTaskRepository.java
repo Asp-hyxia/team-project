@@ -61,7 +61,7 @@ public final class JsonTaskRepository
         Objects.requireNonNull(task);
 
         synchronized (STORAGE_LOCK) {
-            Map<String, Task> tasks = load();
+            final Map<String, Task> tasks = load();
             tasks.put(task.getId(), task);
             persist(tasks.values());
         }
@@ -120,7 +120,7 @@ public final class JsonTaskRepository
             throws TaskStorageException {
 
         synchronized (STORAGE_LOCK) {
-            Map<String, Task> tasks = load();
+            final Map<String, Task> tasks = load();
 
             if (tasks.remove(id) == null) {
                 return false;
@@ -138,7 +138,7 @@ public final class JsonTaskRepository
     private Map<String, Task> load()
             throws TaskStorageException {
 
-        Map<String, Task> tasks = new LinkedHashMap<>();
+        final Map<String, Task> tasks = new LinkedHashMap<>();
 
         if (Files.notExists(file)) {
             return tasks;
@@ -148,7 +148,7 @@ public final class JsonTaskRepository
             final String content = Files.readString(
                     file, StandardCharsets.UTF_8);
 
-            StoredTask[] saved = JSON.readValue(
+            final StoredTask[] saved = JSON.readValue(
                     content, StoredTask[].class);
 
             if (saved == null) {
@@ -203,7 +203,7 @@ public final class JsonTaskRepository
         try {
             Files.createDirectories(file.getParent());
 
-            List<StoredTask> saved = new ArrayList<>();
+            final List<StoredTask> saved = new ArrayList<>();
 
             for (Task task : tasks) {
                 saved.add(StoredTask.from(task));

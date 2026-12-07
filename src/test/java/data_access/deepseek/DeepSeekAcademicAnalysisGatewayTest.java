@@ -1,9 +1,11 @@
 package data_access.deepseek;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpServer;
-import entity.Announcement;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,23 +18,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import use_case.academic_analysis.AcademicAnalysisException;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
+import entity.Announcement;
 import use_case.academic_analysis.AcademicAnalysisException.Code;
+import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AcademicDueDate;
 import use_case.academic_analysis.AnnouncementAnalysis;
-import use_case.academic_analysis.CalendarGeneration;
 import use_case.academic_analysis.CalendarGeneration.Source;
 import use_case.academic_analysis.CalendarGeneration.SourceKind;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import use_case.academic_analysis.CalendarGeneration;
 
 class DeepSeekAcademicAnalysisGatewayTest {
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -58,28 +60,28 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void analyzesOneAnnouncementWithDeadlineEvidence() throws Exception {
-        AnnouncementAnalysis port = gateway(200, "stop",
+        final AnnouncementAnalysis port = gateway(200, "stop",
                 "{\"summary\":\"The worksheet is due December 4.\","
                         + "\"deadlineCandidates\":[{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
                         + "\"evidence\":\"The worksheet is due on December 4.\"}]}");
 
-        var result = port.analyze(ANNOUNCEMENT, TORONTO);
+        final var result = port.analyze(ANNOUNCEMENT, TORONTO);
 
         assertEquals("The worksheet is due December 4.", result.summary);
         assertEquals(AcademicDueDate.on(LocalDate.of(2026, 12, 4)), result.deadlineCandidates.get(0).due);
         assertNull(result.deadlineCandidates.get(0).due.dateTime);
 
-        JsonNode body = sent.get();
+        final JsonNode body = sent.get();
         assertEquals("Bearer fixture-key", authorization.get());
         assertFalse(body.path("stream").asBoolean());
         assertEquals("json_object", body.path("response_format").path("type").asText());
         assertEquals("deepseek-flash", body.path("model").asText());
         assertTrue(body.path("max_tokens").asInt() > 0);
-        String systemPrompt = body.path("messages").get(0).path("content").asText();
+        final String systemPrompt = body.path("messages").get(0).path("content").asText();
         assertTrue(systemPrompt.contains("JSON"));
         assertTrue(systemPrompt.contains("Write every deadline candidate title in English."));
         assertTrue(systemPrompt.contains("Keep the evidence quote verbatim in the source language."));
-        JsonNode input = userData();
+        final JsonNode input = userData();
         assertEquals("Join a group. The worksheet is due on December 4.", input.path("text").asText());
         assertEquals("2026-12-02T16:00:00Z", input.path("postedAt").asText());
         assertEquals(TORONTO.getId(), input.path("zone").asText());
@@ -89,13 +91,13 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void generatesDatedAndAmbiguousEntriesWithScopedSourcesAndOriginalTimePrecision() throws Exception {
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
+        final CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
                 + "{\"title\":\"Worksheet\",\"due\":\"2026-12-04\",\"sourceIds\":[\"announcement:42\"]},"
                 + "{\"title\":\"Submit assignment\",\"due\":\"2026-12-10T04:00:00Z\",\"sourceIds\":[\"canvas:5\"]},"
                 + "{\"title\":\"Review notes\",\"due\":\"2026-12-07\",\"sourceIds\":[\"local:3\"]},"
                 + "{\"title\":\"Project feedback\",\"due\":null,\"sourceIds\":[\"syllabus:207\"]}]}");
 
-        var result = port.generate(request());
+        final var result = port.generate(request());
 
         assertEquals(4, result.size());
         assertEquals(207L, result.get(0).courseId);
@@ -106,7 +108,7 @@ class DeepSeekAcademicAnalysisGatewayTest {
         assertNull(result.get(2).courseId);
         assertNull(result.get(3).due);
         assertEquals(List.of("syllabus:207"), result.get(3).sourceIds);
-        JsonNode input = userData();
+        final JsonNode input = userData();
         assertEquals(START.toString(), input.path("startDate").asText());
         assertEquals(END.toString(), input.path("endDate").asText());
         assertEquals(207, input.path("courseIds").get(0).asInt());
@@ -117,15 +119,15 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void retainsOmittedExplicitDatesWithinTheRequestedWindow() throws Exception {
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
+        final CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
                 + "{\"title\":\"Worksheet\",\"due\":\"2026-12-04\",\"sourceIds\":[\"announcement:42\"]},"
                 + "{\"title\":\"Submit assignment\",\"due\":\"2026-12-10T04:00:00Z\",\"sourceIds\":[\"canvas:5\"]}]}");
-        var input = request();
-        var sources = new ArrayList<>(input.sources);
+        final var input = request();
+        final var sources = new ArrayList<>(input.sources);
         sources.add(new Source("local:4", SourceKind.PERSONAL_TODO, null, "Next week", "",
                 AcademicDueDate.on(END.plusDays(1)), null));
 
-        var result = port.generate(new CalendarGeneration.Request(input.courseIds, START, END, TORONTO, sources));
+        final var result = port.generate(new CalendarGeneration.Request(input.courseIds, START, END, TORONTO, sources));
 
         assertEquals(3, result.size());
         assertEquals(List.of("local:3"), result.get(2).sourceIds);
@@ -139,7 +141,7 @@ class DeepSeekAcademicAnalysisGatewayTest {
             "{\"summary\":\"x\",\"deadlineCandidates\":[{\"title\":\"x\",\"due\":\"2026-12-04T12:00\","
                     + "\"evidence\":\"x\"}]}"})
     void rejectsMalformedAnnouncementOutput(String json) throws Exception {
-        AnnouncementAnalysis port = gateway(200, "stop", json);
+        final AnnouncementAnalysis port = gateway(200, "stop", json);
         assertEquals(Code.INVALID_RESPONSE,
                 assertThrows(AcademicAnalysisException.class, () -> port.analyze(ANNOUNCEMENT, TORONTO)).getCode());
     }
@@ -152,11 +154,11 @@ class DeepSeekAcademicAnalysisGatewayTest {
             "{\"title\":\"Exam\",\"due\":\"2026-12-10\",\"sourceIds\":[\"announcement:42\"]}",
             "{\"title\":\"Exam\",\"due\":\"2026-12-09\",\"sourceIds\":[\"canvas:5\"]}"})
     void skipsInvalidProposalsAndKeepsOtherEntries(String invalidEntry) throws Exception {
-        String validEntry = "{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
+        final String validEntry = "{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
                 + "\"sourceIds\":[\"announcement:42\"]}";
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":[" + invalidEntry + "," + validEntry + "]}");
+        final CalendarGeneration port = gateway(200, "stop", "{\"entries\":[" + invalidEntry + "," + validEntry + "]}");
 
-        var result = port.generate(request());
+        final var result = port.generate(request());
 
         assertEquals(List.of("Worksheet", "Assignment", "Review notes"),
                 result.stream().map(entry -> entry.title).collect(Collectors.toList()));
@@ -166,10 +168,10 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void fallsBackToKnownDatesWhenAllProposalsAreInvalid() throws Exception {
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
+        final CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
                 + "{\"title\":\"Wrong date\",\"due\":\"2026-12-09\",\"sourceIds\":[\"canvas:5\"]}]}");
 
-        var result = port.generate(request());
+        final var result = port.generate(request());
 
         assertEquals(2, result.size());
         assertEquals(List.of("canvas:5"), result.get(0).sourceIds);
@@ -180,11 +182,11 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void returnsAnEmptyCalendarWhenOnlyOutOfRangeDatesAreProposed() throws Exception {
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
+        final CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
                 + "{\"title\":\"Early\",\"due\":\"2026-12-02\",\"sourceIds\":[\"announcement:42\"]},"
                 + "{\"title\":\"Late\",\"due\":\"2026-12-10T05:00:00Z\","
                 + "\"sourceIds\":[\"announcement:42\"]}]}");
-        var input = new CalendarGeneration.Request(List.of(207L), START, END, TORONTO,
+        final var input = new CalendarGeneration.Request(List.of(207L), START, END, TORONTO,
                 List.of(request().sources.get(0)));
 
         assertTrue(port.generate(input).isEmpty());
@@ -192,16 +194,16 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void rejectsTruncatedModelOutput() throws Exception {
-        CalendarGeneration port = gateway(200, "length", "{\"entries\":[]}");
+        final CalendarGeneration port = gateway(200, "length", "{\"entries\":[]}");
         assertEquals(Code.INVALID_RESPONSE,
                 assertThrows(AcademicAnalysisException.class, () -> port.generate(request())).getCode());
     }
 
     @Test
     void rejectsAnEntryThatCombinesSourcesFromDifferentCourses() throws Exception {
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":[{\"title\":\"Exam\",\"due\":\"2026-12-04\","
+        final CalendarGeneration port = gateway(200, "stop", "{\"entries\":[{\"title\":\"Exam\",\"due\":\"2026-12-04\","
                 + "\"sourceIds\":[\"syllabus:207\",\"syllabus:209\"]}]}");
-        var input = new CalendarGeneration.Request(List.of(207L, 209L), START, END, TORONTO, List.of(
+        final var input = new CalendarGeneration.Request(List.of(207L, 209L), START, END, TORONTO, List.of(
                 new Source("syllabus:207", SourceKind.SYLLABUS, 207L, "Course A", "Exam on December 4.", null, null),
                 new Source("syllabus:209", SourceKind.SYLLABUS, 209L, "Course B", "Exam on December 4.", null, null)));
         assertEquals(Code.INVALID_RESPONSE,
@@ -210,7 +212,7 @@ class DeepSeekAcademicAnalysisGatewayTest {
 
     @Test
     void exposesServiceErrorsAndSkipsCallsForAnEmptyCalendar() throws Exception {
-        var gateway = gateway(429, "stop", "{\"entries\":[]}");
+        final var gateway = gateway(429, "stop", "{\"entries\":[]}");
         assertTrue(gateway.generate(new CalendarGeneration.Request(List.of(), START, END, TORONTO, List.of())).isEmpty());
         assertNull(sent.get());
         assertEquals(Code.MODEL_UNAVAILABLE,
@@ -230,11 +232,11 @@ class DeepSeekAcademicAnalysisGatewayTest {
     }
 
     private DeepSeekAcademicAnalysisGateway gateway(int status, String finishReason, String content) throws Exception {
-        var response = JSON.createObjectNode();
-        var choice = response.putArray("choices").addObject();
+        final var response = JSON.createObjectNode();
+        final var choice = response.putArray("choices").addObject();
         choice.put("finish_reason", finishReason);
         choice.putObject("message").put("content", content);
-        byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
+        final byte[] bytes = response.toString().getBytes(StandardCharsets.UTF_8);
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/chat/completions", exchange -> {
             try {

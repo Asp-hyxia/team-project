@@ -16,7 +16,7 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
 
     @Override
     public void presentCatalog(List<Reference> pages, List<String> warnings) {
-        List<CourseQuestionViewModel.PageOption> options = new ArrayList<>();
+        final List<CourseQuestionViewModel.PageOption> options = new ArrayList<>();
         for (Reference page : pages) {
             options.add(new CourseQuestionViewModel.PageOption(page.id, page.title, page.locations));
         }
@@ -34,7 +34,7 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
 
     @Override
     public void presentAnswer(String answer, List<Reference> sources) {
-        List<CourseQuestionViewModel.Citation> citations = new ArrayList<>();
+        final List<CourseQuestionViewModel.Citation> citations = new ArrayList<>();
         for (Reference source : sources) {
             citations.add(new CourseQuestionViewModel.Citation(source.title, source.url));
         }
@@ -61,17 +61,19 @@ public final class CourseQuestionPresenter implements CourseQuestionOutputBounda
 
     static CourseQuestionViewModel.SavedSelection presentSavedSelection(SavedReferenceSelection selection,
             List<CourseQuestionViewModel.SavedReference> resources) {
-        List<String> messages = new ArrayList<>();
+        final List<String> messages = new ArrayList<>();
         if (selection.overLimit) {
             messages.add("Use at most three references, including course defaults.");
-        } else if (!selection.referenceIds.isEmpty()) {
+        }
+        else if (!selection.referenceIds.isEmpty()) {
             messages.add("Saved references selected in Course questions.");
         }
         for (var resource : resources) {
-            var issue = selection.rejected.get(resource.sourceUrl);
+            final var issue = selection.rejected.get(resource.sourceUrl);
             if (issue == SavedReferenceSelection.Issue.DIFFERENT_COURSE) {
                 messages.add("Open the course for “" + resource.title + "” to use it.");
-            } else if (issue == SavedReferenceSelection.Issue.UNAVAILABLE) {
+            }
+            else if (issue == SavedReferenceSelection.Issue.UNAVAILABLE) {
                 messages.add("“" + resource.title + "” is unavailable as a reference in the open course.");
             }
         }
