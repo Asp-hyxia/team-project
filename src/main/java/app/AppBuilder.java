@@ -161,6 +161,15 @@ public final class AppBuilder {
             DeadlineGateway deadlines,
             AnnouncementGateway announcements) {
 
+        return buildMcpWorkspace(tools, worker, browse, questionModel, initialCourse, defaults,
+                resources, deadlines, announcements, sharedAcademicGateway());
+    }
+
+    static JTabbedPane buildMcpWorkspace(McpToolGateway tools, Executor worker, BrowseCourseInputBoundary browse,
+            QuestionModelGateway questionModel, String initialCourse, LongFunction<List<String>> defaults,
+            ResourceGateway resources, DeadlineGateway deadlines, AnnouncementGateway announcements,
+            DeepSeekAcademicAnalysisGateway academicGateway) {
+
         final ResourcesViewModel resourceModel = new ResourcesViewModel();
         final Runnable reloadFavorites = favoritesLoader(resources, worker, resourceModel);
 
@@ -220,10 +229,6 @@ public final class AppBuilder {
         // UC6 Presenter
         DeadlineBriefingPresenter deadlinePresenter =
                 new DeadlineBriefingPresenter(deadlineModel);
-
-        // Shared academic analysis gateway for UC5 and UC6.
-        DeepSeekAcademicAnalysisGateway academicGateway =
-                sharedAcademicGateway();
 
         CalendarGeneration calendarGeneration =
                 academicGateway != null

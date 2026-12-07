@@ -9,10 +9,10 @@
     <version>1.0-SNAPSHOT</version>
 
     <properties>
-        <maven.compiler.source>11</maven.compiler.source>
-        <maven.compiler.target>11</maven.compiler.target>
+        <maven.compiler.release>11</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <commonmark.version>0.32.0</commonmark.version>
+        <startup.javaExecutable>${java.home}/bin/java</startup.javaExecutable>
     </properties>
 
     <dependencies>
@@ -51,10 +51,35 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <executable>${startup.javaExecutable}</executable>
+                    <arguments>
+                        <argument>-classpath</argument>
+                        <classpath/>
+                        <argument>app.Main</argument>
+                    </arguments>
+                </configuration>
+            </plugin>
+            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.2</version>
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>windows-launcher</id>
+            <activation>
+                <os><family>Windows</family></os>
+            </activation>
+            <properties>
+                <startup.javaExecutable>${java.home}/bin/java.exe</startup.javaExecutable>
+            </properties>
+        </profile>
+    </profiles>
 </project>
