@@ -31,7 +31,12 @@ public final class DeepSeekQuestionModelGateway implements QuestionModelGateway 
     private final ObjectMapper json = new ObjectMapper();
 
     public static DeepSeekQuestionModelGateway fromEnvironment() throws CourseQuestionException {
-        return new DeepSeekQuestionModelGateway(System.getenv("DEEPSEEK_API_KEY"), System.getenv("DEEPSEEK_MODEL"),
+        return fromCredentials(System.getenv("DEEPSEEK_API_KEY"), System.getenv("DEEPSEEK_MODEL"));
+    }
+
+    public static DeepSeekQuestionModelGateway fromCredentials(String apiKey, String model)
+            throws CourseQuestionException {
+        return new DeepSeekQuestionModelGateway(apiKey, model,
                 DeepSeekChatConnection.ENDPOINT, DeepSeekChatConnection.newHttpClient(),
                 Duration.ofSeconds(90));
     }

@@ -34,7 +34,7 @@ UC2 owns the shared AI module. Use cases that need AI can request a final result
 
 Selecting items from **Saved** as UC2 question references is a post-MVP extension. See the [UC4 workflow](docs/ACADEMIC_WORKFLOWS.md#uc4--save-and-reopen-course-resources).
 
-The **Announcements** tab lets students select a course, read Canvas announcements, summarize one or all announcements, and import selected dated candidates into To-Do. UC5 validates that each imported candidate has an explicit due date and supporting wording in the announcement. The UC1 handoff is implemented; publishing announcement deadline evidence to UC6 remains planned. See the [academic workflows and acceptance cases](docs/ACADEMIC_WORKFLOWS.md).
+The **Announcements** tab lets students select a course, read Canvas announcements, summarize up to ten checked announcements at a time, and import selected dated candidates into To-Do. UC5 validates that each imported candidate has an explicit due date and supporting wording in the announcement. See the [academic workflows and acceptance cases](docs/ACADEMIC_WORKFLOWS.md).
 
 Each of the six members must lead at least one MVP use case. UC1–UC6 are in scope. See [team work split](TEAM_WORK_SPLIT.md).
 
@@ -52,13 +52,65 @@ See [Shared Entities and Interfaces](docs/SHARED_ENTITIES_AND_INTERFACES.md) for
 | API                                                                      | Purpose                                         | Successful live call?                          |
 |--------------------------------------------------------------------------|-------------------------------------------------|------------------------------------------------|
 | [Canvas REST API](https://developerdocs.instructure.com/services/canvas) | Read authorized course resources through MCP    | Yes - course listing and Page reading verified |
-| [Gemini API](https://ai.google.dev/api/generate-content)                 | Answer questions using retrieved course content | Yes - verified with `gemini-3.1-flash-lite`    |
-| [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) | Answer UC2 questions from sample Page text | Live streaming verified with `deepseek-flash` in the Swing demo |
+| [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) | Answer course questions, summarize announcements, and generate calendar entries | Live streaming verified with `deepseek-flash` |
 
 
 ## Run and Test
 
-Requires JDK 11+ and Maven. Run `mvn test` for offline tests; API keys are unnecessary for these tests.
+### Run the executable JAR
+
+With desktop Java 11 or later installed, run this command next to the downloaded JAR.
+
+```sh
+java -jar canvas-academic-assistant.jar
+```
+
+On the first launch, **Settings** opens for you to enter your Canvas base URL and access token. Add a DeepSeek API key to enable AI features, then click **Save and Apply**. You can reopen **Settings** from the workspace later. The app masks token fields and saves the settings in `~/.canvas-academic-assistant/settings.properties`.
+
+To build the JAR yourself, run `./mvnw clean package` on macOS or Linux, or `.\mvnw.cmd clean package` in Windows PowerShell. Share `target/canvas-academic-assistant.jar`, which contains the app and its runtime dependencies.
+
+### Start the application after cloning
+
+Install a desktop **JDK 11 or later**. The first run downloads the pinned Maven version and the project dependencies, so it needs internet access. The [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/) manages Maven for the project.
+
+Run `./run.sh` on macOS or Linux, or `.\run.cmd` in Windows PowerShell, from the repository root. These launchers open the same Swing workspace and first-run Settings screen as the JAR. Once connected, choose a course from **Canvas favorites** in **Browse course**. The workspace also provides **Course questions**, **Saved**, **To-Do**, **Upcoming Deadlines**, and **Announcements**.
+
+### Optional manual API configuration
+
+For script-driven or existing setups, you can configure the same settings file before starting the app.
+
+Copy [settings.example.properties](settings.example.properties) to the `.canvas-academic-assistant` folder in your home directory and name the copy `settings.properties`.
+
+**macOS and Linux**
+
+```sh
+mkdir -p ~/.canvas-academic-assistant
+cp -n settings.example.properties ~/.canvas-academic-assistant/settings.properties
+```
+
+**Windows PowerShell**
+
+```powershell
+$settingsDir = Join-Path $HOME '.canvas-academic-assistant'
+New-Item -ItemType Directory -Force $settingsDir | Out-Null
+$settingsFile = Join-Path $settingsDir 'settings.properties'
+if (!(Test-Path $settingsFile)) { Copy-Item settings.example.properties $settingsFile }
+```
+
+Edit that copy and fill in your own values. Enter values without surrounding quotes.
+
+| Setting | Value |
+| --- | --- |
+| `CANVAS_ORIGIN` | Your Canvas base address, such as `https://q.utoronto.ca` |
+| `CANVAS_TOKEN` | Your Canvas access token |
+| `DEEPSEEK_API_KEY` | Your DeepSeek API key for course questions, announcement summaries, and calendar generation |
+| `DEEPSEEK_MODEL` | Optional model override. The default is `deepseek-flash`. |
+
+You can also import `pom.xml` into IntelliJ and run `app.Main`. Any nonblank environment variable with a name from the table overrides the corresponding setting in the file. Keep credentials in your home directory or local environment.
+
+### Tests
+
+Run `./mvnw test` on macOS or Linux, or `.\mvnw.cmd test` on Windows. The standard suite runs without API credentials.
 
 ### UC2 offline Page question demo
 
@@ -68,24 +120,15 @@ The UC2 Interactor depends on two Java interfaces. `CourseContentGateway` lists 
 
 ### UC2 DeepSeek Page question demo
 
-Run `app.Main` with `--uc2-deepseek` in **Program arguments**. Set `DEEPSEEK_API_KEY` in the local run configuration and optionally set `DEEPSEEK_MODEL` (defaults to `deepseek-flash`).
+Run `app.Main` with `--uc2-deepseek` in **Program arguments**. Configure `DEEPSEEK_API_KEY` in the local settings file or the environment. Optionally set `DEEPSEEK_MODEL`.
 
 Ask the same question as in the offline demo. This mode sends your question and the sample Page text to DeepSeek, displays the answer as it arrives, then adds the sample Page citation. It uses the built-in course and needs no Canvas credentials.
 
 Keep the window open and send a follow-up to continue the conversation. The window shows each question, answer, and source. DeepSeek receives the most recent six completed turns as context and the current turn's Page references as evidence. Closing the window ends the conversation.
 
-### Live prototype
+### Optional course defaults
 
-For a live demo, import `pom.xml` in IntelliJ and run `app.Main`. Add these environment variables to its run configuration.
-
-| Variable         | Value                                            |
-|------------------|--------------------------------------------------|
-| `CANVAS_ORIGIN`  | Your Canvas origin, e.g. `https://q.utoronto.ca` |
-| `CANVAS_TOKEN`   | Your local Canvas access token                   |
-| `DEEPSEEK_API_KEY` | Your local DeepSeek API key                 |
-| `DEEPSEEK_MODEL`   | Optional, defaults to `deepseek-flash`     |
-
-In **Browse course**, select an active course from **Canvas favorites** to open it. Use **Search titles** in the Page and PDF reference panel to filter the current course. Checked references stay selected while filtered. You can then send a question with or without manually selected references.
+Use **Search titles** in the Page and PDF reference panel to filter the current course. Checked references stay selected while filtered. You can then send a question with or without manually selected references.
 
 For optional course defaults, create `~/.canvas-academic-assistant/uc2-default-references.json` and restart the app. Each key is the full Canvas course URL without a trailing slash. List Page slugs and PDF IDs as shown below.
 
@@ -95,4 +138,4 @@ For optional course defaults, create `~/.canvas-academic-assistant/uc2-default-r
 }
 ```
 
-Use the final path segment of a Canvas Page URL as its slug and the numeric ID from a Canvas PDF URL after `file/`. UC2 includes these resources automatically. Defaults, checked references, and sources the AI requests share a three-item limit. Keep API credentials in the local run configuration.
+Use the final path segment of a Canvas Page URL as its slug and the numeric ID from a Canvas PDF URL after `file/`. UC2 includes these resources automatically. Defaults, checked references, and sources the AI requests share a three-item limit.
