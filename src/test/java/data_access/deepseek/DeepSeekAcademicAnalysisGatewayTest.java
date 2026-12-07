@@ -15,6 +15,7 @@ import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -150,10 +151,43 @@ class DeepSeekAcademicAnalysisGatewayTest {
             "{\"title\":\"Exam\",\"due\":\"2026-12-04\",\"sourceIds\":[\"announcement:42\",\"announcement:42\"]}",
             "{\"title\":\"Exam\",\"due\":\"2026-12-10\",\"sourceIds\":[\"announcement:42\"]}",
             "{\"title\":\"Exam\",\"due\":\"2026-12-09\",\"sourceIds\":[\"canvas:5\"]}"})
-    void rejectsUnknownSourcesOutOfRangeDatesAndAlteredKnownDates(String entry) throws Exception {
-        CalendarGeneration port = gateway(200, "stop", "{\"entries\":[" + entry + "]}");
-        assertEquals(Code.INVALID_RESPONSE,
-                assertThrows(AcademicAnalysisException.class, () -> port.generate(request())).getCode());
+    void skipsInvalidProposalsAndKeepsOtherEntries(String invalidEntry) throws Exception {
+        String validEntry = "{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
+                + "\"sourceIds\":[\"announcement:42\"]}";
+        CalendarGeneration port = gateway(200, "stop", "{\"entries\":[" + invalidEntry + "," + validEntry + "]}");
+
+        var result = port.generate(request());
+
+        assertEquals(List.of("Worksheet", "Assignment", "Review notes"),
+                result.stream().map(entry -> entry.title).collect(Collectors.toList()));
+        assertEquals(List.of("announcement:42"), result.get(0).sourceIds);
+        assertEquals(AcademicDueDate.at(CANVAS_DUE), result.get(1).due);
+    }
+
+    @Test
+    void fallsBackToKnownDatesWhenAllProposalsAreInvalid() throws Exception {
+        CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
+                + "{\"title\":\"Wrong date\",\"due\":\"2026-12-09\",\"sourceIds\":[\"canvas:5\"]}]}");
+
+        var result = port.generate(request());
+
+        assertEquals(2, result.size());
+        assertEquals(List.of("canvas:5"), result.get(0).sourceIds);
+        assertEquals(AcademicDueDate.at(CANVAS_DUE), result.get(0).due);
+        assertEquals(List.of("local:3"), result.get(1).sourceIds);
+        assertEquals(AcademicDueDate.on(LocalDate.of(2026, 12, 7)), result.get(1).due);
+    }
+
+    @Test
+    void returnsAnEmptyCalendarWhenOnlyOutOfRangeDatesAreProposed() throws Exception {
+        CalendarGeneration port = gateway(200, "stop", "{\"entries\":["
+                + "{\"title\":\"Early\",\"due\":\"2026-12-02\",\"sourceIds\":[\"announcement:42\"]},"
+                + "{\"title\":\"Late\",\"due\":\"2026-12-10T05:00:00Z\","
+                + "\"sourceIds\":[\"announcement:42\"]}]}");
+        var input = new CalendarGeneration.Request(List.of(207L), START, END, TORONTO,
+                List.of(request().sources.get(0)));
+
+        assertTrue(port.generate(input).isEmpty());
     }
 
     @Test

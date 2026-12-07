@@ -24,6 +24,8 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.jsoup.Jsoup;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AcademicAnalysisException.Code;
@@ -33,6 +35,7 @@ import use_case.academic_analysis.CalendarGeneration;
 
 /** DeepSeek final-result adapter for UC5 and UC6. */
 public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalysis, CalendarGeneration {
+    private static final Logger LOGGER = Logger.getLogger(DeepSeekAcademicAnalysisGateway.class.getName());
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -51,11 +54,13 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             + "{\"summary\":\"A worksheet is due Friday.\","
             + "\"deadlineCandidates\":[{\"title\":\"Worksheet\",\"due\":\"2026-12-04\","
             + "\"evidence\":\"The worksheet is due Friday, December 4.\"}]}";
-    private static final String CALENDAR_PROMPT = DATA_POLICY + " Propose entries in the inclusive date range. "
+    private static final String CALENDAR_PROMPT = DATA_POLICY
+            + " Include dated entries only if their date in the supplied time zone is within the inclusive range. "
             + "Consider every source. Include all known in-range due values, including titled tasks with no body text. "
             + "Extract dated course events from text, including exams and assignment deadlines. "
             + "Use the exact source IDs provided. Each entry needs a title, due value and nonempty sourceIds array. "
-            + "Keep date precision. Cite conflicting dates separately with their own sources and keep courses separate. "
+            + "Copy a non-null source due value exactly when citing that source. "
+            + "Cite conflicting dates separately with their own sources and keep courses separate. "
             + DATE_POLICY + " Use null only for ambiguous date evidence and omit undated personal tasks. "
             + "Return an empty entries array when there is no applicable evidence. Example JSON: "
             + "{\"entries\":[{\"title\":\"Worksheet\",\"due\":\"2026-12-04\",\"sourceIds\":[\"announcement:42\"]}]}";
@@ -91,7 +96,7 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
         input.put("postedAt", announcement.getTime().toString());
         input.put("zone", zone.getId());
         input.put("text", text);
-        JsonNode answer = complete(ANNOUNCEMENT_PROMPT, input, 2048);
+        JsonNode answer = complete("Announcement", ANNOUNCEMENT_PROMPT, input, 2048);
         return new Result(text(answer, "summary"), candidates(answer, "deadlineCandidates"));
     }
 
@@ -122,11 +127,34 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             record.put("due", source.due == null ? null : source.due.toString());
             record.put("postedAt", source.postedAt == null ? null : source.postedAt.toString());
         }
-        JsonNode answer = complete(CALENDAR_PROMPT, input, 8192);
+        long start = System.nanoTime();
+        JsonNode answer = complete("Calendar", CALENDAR_PROMPT, input, 8192);
+        JsonNode proposals;
+        try {
+            proposals = array(answer, "entries");
+        }
+        catch (AcademicAnalysisException exception) {
+            logFailure("Calendar", start, "invalid entries array");
+            throw exception;
+        }
+
         List<Entry> entries = new ArrayList<>();
         Set<String> citedIds = new HashSet<>();
-        for (JsonNode item : array(answer, "entries")) {
-            Entry entry = calendarEntry(item, request, sources);
+        int rejected = 0;
+        int outsideRange = 0;
+        for (JsonNode item : proposals) {
+            Entry entry;
+            try {
+                entry = calendarEntry(item, sources);
+            }
+            catch (AcademicAnalysisException exception) {
+                rejected++;
+                continue;
+            }
+            if (entry.due != null && !isInRange(entry.due, request)) {
+                outsideRange++;
+                continue;
+            }
             entries.add(entry);
             citedIds.addAll(entry.sourceIds);
         }
@@ -135,10 +163,22 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
                 entries.add(new Entry(source.title, source.courseId, source.due, List.of(source.id)));
             }
         }
+        if (outsideRange > 0) {
+            LOGGER.log(Level.INFO, "Calendar ignored {0} proposals outside the requested date range.", outsideRange);
+        }
+        if (rejected > 0) {
+            LOGGER.log(Level.WARNING, "Calendar rejected {0} of {1} proposals during entry or source validation.",
+                    new Object[] {rejected, proposals.size()});
+            if (entries.isEmpty()) {
+                logFailure("Calendar", start, "no valid proposals or known dates");
+                throw invalidResponse();
+            }
+        }
         return List.copyOf(entries);
     }
 
-    private JsonNode complete(String systemPrompt, ObjectNode input, int maxTokens) throws AcademicAnalysisException {
+    private JsonNode complete(String operation, String systemPrompt, ObjectNode input, int maxTokens)
+            throws AcademicAnalysisException {
         ObjectNode body = connection.body(JSON, false);
         body.put("max_tokens", maxTokens);
         body.putObject("response_format").put("type", "json_object");
@@ -146,11 +186,13 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
         messages.addObject().put("role", "system").put("content", systemPrompt);
         messages.addObject().put("role", "user").put("content", input.toString());
 
+        long start = System.nanoTime();
         var pending = client.sendAsync(connection.request(body), HttpResponse.BodyHandlers.ofString());
         try {
             HttpResponse<String> response = pending.get(DeepSeekChatConnection.REQUEST_TIMEOUT.toMillis(),
                     TimeUnit.MILLISECONDS);
             if (response.statusCode() != 200) {
+                logFailure(operation, start, "HTTP " + response.statusCode());
                 throw new AcademicAnalysisException(Code.MODEL_UNAVAILABLE);
             }
             JsonNode choices = array(object(response.body()), "choices");
@@ -159,11 +201,23 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
             }
             return object(text(choices.get(0).path("message"), "content"));
         }
+        catch (AcademicAnalysisException exception) {
+            if (exception.getCode() == Code.INVALID_RESPONSE) {
+                logFailure(operation, start, "invalid or incomplete JSON completion");
+            }
+            throw exception;
+        }
         catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            logFailure(operation, start, "request interrupted");
             throw new AcademicAnalysisException(Code.MODEL_UNAVAILABLE);
         }
-        catch (ExecutionException | TimeoutException exception) {
+        catch (TimeoutException exception) {
+            logFailure(operation, start, "request timed out");
+            throw new AcademicAnalysisException(Code.MODEL_UNAVAILABLE);
+        }
+        catch (ExecutionException exception) {
+            logFailure(operation, start, "request failed: " + exception.getCause().getClass().getSimpleName());
             throw new AcademicAnalysisException(Code.MODEL_UNAVAILABLE);
         }
         finally {
@@ -171,6 +225,12 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
                 pending.cancel(true);
             }
         }
+    }
+
+    private static void logFailure(String operation, long start, String reason) {
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        LOGGER.log(Level.WARNING, "{0} generation failed after {1} ms: {2}",
+                new Object[] {operation, Long.toString(elapsedMs), reason});
     }
 
     private static List<Candidate> candidates(JsonNode answer, String field) throws AcademicAnalysisException {
@@ -181,13 +241,10 @@ public final class DeepSeekAcademicAnalysisGateway implements AnnouncementAnalys
         return candidates;
     }
 
-    private static Entry calendarEntry(JsonNode item, Request request, Map<String, Source> sources)
+    private static Entry calendarEntry(JsonNode item, Map<String, Source> sources)
             throws AcademicAnalysisException {
         String title = text(item, "title");
         AcademicDueDate due = due(item);
-        if (due != null && !isInRange(due, request)) {
-            throw invalidResponse();
-        }
         Set<String> ids = new LinkedHashSet<>();
         Long courseId = null;
         AcademicDueDate knownDue = null;
