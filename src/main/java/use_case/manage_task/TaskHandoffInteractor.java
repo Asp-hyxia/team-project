@@ -1,8 +1,9 @@
 package use_case.manage_task;
 
-import entity.Task;
 import java.util.List;
 import java.util.Objects;
+
+import entity.Task;
 
 /**
  * Adapts UC1's existing create-task boundary to the synchronous handoff
@@ -23,7 +24,7 @@ public final class TaskHandoffInteractor implements TaskHandoffInputBoundary {
                     ManageTaskOutputBoundary.Failure.INVALID_INPUT);
         }
 
-        CaptureOutput output = new CaptureOutput();
+        final CaptureOutput output = new CaptureOutput();
         ManageTaskInputData input = ManageTaskInputData.importTask(
                 request.title,
                 request.dueDate,
