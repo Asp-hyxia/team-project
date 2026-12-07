@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+
 import use_case.import_tasks.ImportTasksInputBoundary;
 import use_case.import_tasks.ImportTasksInputData;
 import use_case.import_tasks.ImportTasksOutputBoundary;
@@ -23,15 +24,16 @@ public final class AnnouncementTaskImportController {
     }
 
     public void importSelected(List<SummarizeAnnouncementsViewModel.DeadlineCandidate> selected) {
-        List<ImportTasksInputData.Candidate> candidates = new ArrayList<>();
+        final List<ImportTasksInputData.Candidate> candidates = new ArrayList<>();
         for (SummarizeAnnouncementsViewModel.DeadlineCandidate candidate : selected) {
             candidates.add(new ImportTasksInputData.Candidate(
                     candidate.sourceUrl, candidate.title, candidate.due, candidate.dueDate, candidate.dueAt));
         }
-        ImportTasksInputData input = new ImportTasksInputData(candidates);
+        final ImportTasksInputData input = new ImportTasksInputData(candidates);
         try {
             worker.execute(() -> interactor.execute(input));
-        } catch (RejectedExecutionException exception) {
+        }
+        catch (RejectedExecutionException exception) {
             onError.present(ImportTasksOutputBoundary.Failure.SERVICE_BUSY);
         }
     }

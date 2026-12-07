@@ -5,6 +5,7 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 import use_case.summarize_announcements.SummarizeAnnouncementsException;
 import use_case.summarize_announcements.SummarizeAnnouncementsInputBoundary;
 import use_case.summarize_announcements.SummarizeAnnouncementsInputData;
@@ -31,20 +32,27 @@ public final class SummarizeAnnouncementsController {
 
     /** Analyzes the requested announcements sequentially on one worker task. */
     public void summarizeAll(List<String> announcementUrls) {
-        if (!running.compareAndSet(false, true)) { return; }
+        if (!running.compareAndSet(false, true)) {
+            return;
+        }
         try {
             worker.execute(() -> {
                 try {
                     for (String announcementUrl : announcementUrls) {
                         try {
                             interactor.execute(new SummarizeAnnouncementsInputData(announcementUrl));
-                        } catch (RuntimeException exception) {
+                        }
+                        catch (RuntimeException exception) {
                             output.presentFailure(SummarizeAnnouncementsException.Code.UNEXPECTED_FAILURE);
                         }
                     }
-                } finally { running.set(false); }
+                }
+                finally {
+                    running.set(false);
+                }
             });
-        } catch (RejectedExecutionException exception) {
+        }
+        catch (RejectedExecutionException exception) {
             running.set(false);
             output.presentFailure(SummarizeAnnouncementsException.Code.SERVICE_BUSY);
         }

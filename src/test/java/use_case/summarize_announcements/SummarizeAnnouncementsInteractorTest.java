@@ -1,6 +1,7 @@
 package use_case.summarize_announcements;
 
-import entity.Announcement;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -9,14 +10,15 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
+
+import entity.Announcement;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AcademicDueDate;
 import use_case.academic_analysis.AnnouncementAnalysis;
 import use_case.announcements.AnnouncementCatalog;
 import use_case.announcements.AnnouncementTextExtractor;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class SummarizeAnnouncementsInteractorTest {
     private static final long COURSE = 444184;
@@ -59,16 +61,20 @@ class SummarizeAnnouncementsInteractorTest {
         private SummarizeAnnouncementsException.Code failure;
 
         @Override
-        public void present(SummarizeAnnouncementsOutputData output) { this.output = output; }
+                public void present(SummarizeAnnouncementsOutputData output) {
+            this.output = output;
+        }
 
         @Override
-        public void presentFailure(SummarizeAnnouncementsException.Code code) { this.failure = code; }
+                public void presentFailure(SummarizeAnnouncementsException.Code code) {
+            this.failure = code;
+        }
     }
 
     @Test
     void analyzesCataloguedAnnouncementAndEmitsEntityFreeOutput() {
-        OutputCapture output = new OutputCapture();
-        AnnouncementAnalysis analysis = (announcement, zone) -> {
+        final OutputCapture output = new OutputCapture();
+        final AnnouncementAnalysis analysis = (announcement, zone) -> {
             assertSame(ANNOUNCEMENT, announcement);
             assertEquals(ZONE, zone);
             return new AnnouncementAnalysis.Result("  Summary  ",
@@ -95,14 +101,14 @@ class SummarizeAnnouncementsInteractorTest {
         assertEquals("Summary", output.output.summary);
 
         assertEquals(2, output.output.candidates.size());
-        SummarizeAnnouncementsOutputData.Candidate group = output.output.candidates.get(0);
+        final SummarizeAnnouncementsOutputData.Candidate group = output.output.candidates.get(0);
         assertEquals("Group deadline", group.title);
         assertEquals("2026-11-25", group.due);
         assertEquals("by November 25", group.evidence);
         assertEquals(LocalDate.of(2026, 11, 25), group.dueDate);
         assertNull(group.dueAt);
 
-        SummarizeAnnouncementsOutputData.Candidate quiz = output.output.candidates.get(1);
+        final SummarizeAnnouncementsOutputData.Candidate quiz = output.output.candidates.get(1);
         assertEquals("Quiz", quiz.title);
         assertNull(quiz.dueDate);
         assertEquals(Instant.parse("2026-11-26T20:00:00Z"), quiz.dueAt);
@@ -110,8 +116,8 @@ class SummarizeAnnouncementsInteractorTest {
 
     @Test
     void blankUrlFailsBeforeTouchingTheCatalogOrModel() {
-        OutputCapture output = new OutputCapture();
-        AnnouncementAnalysis unused = (announcement, zone) -> fail("Analysis must not run without a URL.");
+        final OutputCapture output = new OutputCapture();
+        final AnnouncementAnalysis unused = (announcement, zone) -> fail("Analysis must not run without a URL.");
 
         new SummarizeAnnouncementsInteractor(unused, new Catalog(List.of()), new Extractor(), output, ZONE, CLOCK)
                 .execute(new SummarizeAnnouncementsInputData(" "));
@@ -122,8 +128,9 @@ class SummarizeAnnouncementsInteractorTest {
 
     @Test
     void announcementMissingFromTheCatalogIsReported() {
-        OutputCapture output = new OutputCapture();
-        AnnouncementAnalysis unused = (announcement, zone) -> fail("Analysis must not run without an announcement.");
+        final OutputCapture output = new OutputCapture();
+        final AnnouncementAnalysis unused =
+                (announcement, zone) -> fail("Analysis must not run without an announcement.");
 
         new SummarizeAnnouncementsInteractor(unused, new Catalog(List.of()), new Extractor(), output, ZONE, CLOCK)
                 .execute(new SummarizeAnnouncementsInputData(ANNOUNCEMENT.getSourceUrl().toString()));
@@ -134,8 +141,8 @@ class SummarizeAnnouncementsInteractorTest {
 
     @Test
     void modelFailureIsMappedToSummarizerUnavailable() {
-        OutputCapture output = new OutputCapture();
-        AnnouncementAnalysis unavailable = (announcement, zone) -> {
+        final OutputCapture output = new OutputCapture();
+        final AnnouncementAnalysis unavailable = (announcement, zone) -> {
             throw new AcademicAnalysisException(AcademicAnalysisException.Code.MODEL_UNAVAILABLE);
         };
 

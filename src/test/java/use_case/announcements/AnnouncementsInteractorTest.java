@@ -1,6 +1,7 @@
 package use_case.announcements;
 
-import entity.Announcement;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
@@ -8,9 +9,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import entity.Announcement;
 
 class AnnouncementsInteractorTest {
     private static final long COURSE = 42;
@@ -33,7 +35,9 @@ class AnnouncementsInteractorTest {
             this.courseId = courseId;
             this.start = startDate;
             this.end = endDate;
-            if (failure != null) { throw failure; }
+            if (failure != null) {
+                throw failure;
+            }
             return result;
         }
     }
@@ -66,16 +70,22 @@ class AnnouncementsInteractorTest {
         private AnnouncementsOutputData output;
         private AnnouncementsException.Code failure;
 
-        @Override public void presentLoading() { loading = true; }
-        @Override public void present(AnnouncementsOutputData output) { this.output = output; }
-        @Override public void presentFailure(AnnouncementsException.Code code) { this.failure = code; }
+        @Override public void presentLoading() {
+            loading = true;
+        }
+        @Override public void present(AnnouncementsOutputData output) {
+            this.output = output;
+        }
+        @Override public void presentFailure(AnnouncementsException.Code code) {
+            this.failure = code;
+        }
     }
 
     @Test
     void loadsTrailingYearCachesAnnouncementsAndPresentsPlainText() {
-        Gateway gateway = new Gateway();
-        Catalog catalog = new Catalog();
-        OutputCapture output = new OutputCapture();
+        final Gateway gateway = new Gateway();
+        final Catalog catalog = new Catalog();
+        final OutputCapture output = new OutputCapture();
 
         new AnnouncementsInteractor(gateway, catalog, new Extractor(), output, CLOCK)
                 .execute(new AnnouncementsInputData(COURSE));
@@ -88,7 +98,7 @@ class AnnouncementsInteractorTest {
         assertEquals(List.of(ANNOUNCEMENT), catalog.cached);
 
         assertEquals(1, output.output.announcements.size());
-        AnnouncementsOutputData.AnnouncementSummary summary = output.output.announcements.get(0);
+        final AnnouncementsOutputData.AnnouncementSummary summary = output.output.announcements.get(0);
         assertEquals("Project update", summary.title);
         assertEquals("https://canvas.example.edu/courses/42/discussion_topics/1", summary.url);
         assertEquals(Instant.parse("2026-12-01T15:00:00Z"), summary.postedAt);
@@ -97,8 +107,8 @@ class AnnouncementsInteractorTest {
 
     @Test
     void invalidCourseFailsBeforeCallingTheGateway() {
-        Gateway gateway = new Gateway();
-        OutputCapture output = new OutputCapture();
+        final Gateway gateway = new Gateway();
+        final OutputCapture output = new OutputCapture();
 
         new AnnouncementsInteractor(gateway, new Catalog(), new Extractor(), output, CLOCK)
                 .execute(new AnnouncementsInputData(0));
@@ -110,9 +120,9 @@ class AnnouncementsInteractorTest {
 
     @Test
     void gatewayFailureCodeIsPreserved() {
-        Gateway gateway = new Gateway();
+        final Gateway gateway = new Gateway();
         gateway.failure = new AnnouncementsException(AnnouncementsException.Code.PERMISSION_DENIED);
-        OutputCapture output = new OutputCapture();
+        final OutputCapture output = new OutputCapture();
 
         new AnnouncementsInteractor(gateway, new Catalog(), new Extractor(), output, CLOCK)
                 .execute(new AnnouncementsInputData(COURSE));

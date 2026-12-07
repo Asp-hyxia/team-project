@@ -3,6 +3,7 @@ package interface_adapter.summarize_announcements;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+
 import use_case.import_tasks.ImportTasksOutputBoundary;
 import use_case.import_tasks.ImportTasksOutputData;
 
@@ -16,21 +17,23 @@ public final class ImportTasksPresenter implements ImportTasksOutputBoundary {
 
     @Override
     public void present(ImportTasksOutputData output) {
-        List<ImportTasksViewModel.Outcome> outcomes = output.outcomes.stream()
-                .map(outcome -> new ImportTasksViewModel.Outcome(
-                        outcome.announcementUrl, outcome.title, outcome.due,
-                        outcome.dueDate, outcome.dueAt, status(outcome.status)))
+        final List<ImportTasksViewModel.Outcome> outcomes = output.outcomes.stream()
+                .map(outcome -> {
+                    return new ImportTasksViewModel.Outcome(
+                            outcome.announcementUrl, outcome.title, outcome.due,
+                            outcome.dueDate, outcome.dueAt, status(outcome.status));
+                })
                 .collect(Collectors.toList());
-        int created = count(output, ImportTasksOutputData.Status.CREATED);
-        int existing = count(output, ImportTasksOutputData.Status.ALREADY_EXISTS);
-        int failed = count(output, ImportTasksOutputData.Status.FAILED);
+        final int created = count(output, ImportTasksOutputData.Status.CREATED);
+        final int existing = count(output, ImportTasksOutputData.Status.ALREADY_EXISTS);
+        final int failed = count(output, ImportTasksOutputData.Status.FAILED);
         model.setState(new ImportTasksViewModel.State(
                 "Added " + created + ", already in To-Do " + existing + ", failed " + failed + ".", outcomes));
     }
 
     @Override
     public void presentFailure(ImportTasksOutputBoundary.Failure failure) {
-        String message;
+        final String message;
         switch (failure) {
             case INVALID_INPUT:
                 message = "Select one or more dated suggestions first.";

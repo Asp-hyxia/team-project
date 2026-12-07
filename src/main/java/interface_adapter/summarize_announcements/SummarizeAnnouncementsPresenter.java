@@ -5,6 +5,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+
 import use_case.summarize_announcements.SummarizeAnnouncementsException;
 import use_case.summarize_announcements.SummarizeAnnouncementsOutputBoundary;
 import use_case.summarize_announcements.SummarizeAnnouncementsOutputData;
@@ -29,18 +30,20 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
 
     @Override
     public void present(SummarizeAnnouncementsOutputData output) {
-        List<SummarizeAnnouncementsViewModel.Row> rows = List.of(new SummarizeAnnouncementsViewModel.Row(
+        final List<SummarizeAnnouncementsViewModel.Row> rows = List.of(new SummarizeAnnouncementsViewModel.Row(
                 output.announcementTitle,
                 DATE.format(output.postedAt.atZone(zone).toLocalDate()),
                 output.announcementUrl));
-        List<SummarizeAnnouncementsViewModel.DeadlineCandidate> candidates = output.candidates.stream()
-                .map(candidate -> new SummarizeAnnouncementsViewModel.DeadlineCandidate(
-                        candidate.title,
-                        candidate.due,
-                        candidate.evidence,
-                        candidate.dueDate,
-                        candidate.dueAt,
-                        output.announcementUrl))
+        final List<SummarizeAnnouncementsViewModel.DeadlineCandidate> candidates = output.candidates.stream()
+                .map(candidate -> {
+                    return new SummarizeAnnouncementsViewModel.DeadlineCandidate(
+                            candidate.title,
+                            candidate.due,
+                            candidate.evidence,
+                            candidate.dueDate,
+                            candidate.dueAt,
+                            output.announcementUrl);
+                })
                 .collect(Collectors.toList());
         model.setState(new SummarizeAnnouncementsViewModel.State(rows, output.summary,
                 "Announcement analyzed.", "Analyzed " + RETRIEVED.format(output.retrievedAt.atZone(zone)),
@@ -49,7 +52,7 @@ public final class SummarizeAnnouncementsPresenter implements SummarizeAnnouncem
 
     @Override
     public void presentFailure(SummarizeAnnouncementsException.Code code) {
-        String message;
+        final String message;
         switch (code) {
             case INVALID_INPUT:
                 message = "Select an announcement to summarize.";

@@ -1,11 +1,12 @@
 package use_case.import_tasks;
 
-import entity.Announcement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+
+import entity.Announcement;
 import use_case.announcements.AnnouncementCatalog;
 import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
@@ -30,7 +31,7 @@ public final class ImportTasksInteractor implements ImportTasksInputBoundary {
             presenter.presentFailure(ImportTasksOutputBoundary.Failure.INVALID_INPUT);
             return;
         }
-        List<ImportTasksOutputData.Outcome> outcomes = new ArrayList<>();
+        final List<ImportTasksOutputData.Outcome> outcomes = new ArrayList<>();
         for (ImportTasksInputData.Candidate candidate : input.candidates) {
             outcomes.add(importOne(candidate));
         }
@@ -41,11 +42,11 @@ public final class ImportTasksInteractor implements ImportTasksInputBoundary {
         if (candidate.dueDate == null && candidate.dueAt == null) {
             return outcome(candidate, ImportTasksOutputData.Status.FAILED);
         }
-        Optional<Announcement> announcement = catalog.findBySourceUrl(candidate.announcementUrl);
+        final Optional<Announcement> announcement = catalog.findBySourceUrl(candidate.announcementUrl);
         if (announcement.isEmpty()) {
             return outcome(candidate, ImportTasksOutputData.Status.FAILED);
         }
-        TaskImportResult result;
+        final TaskImportResult result;
         try {
             result = taskHandoff.importTask(new TaskImportRequest(
                     candidate.title,
@@ -55,7 +56,8 @@ public final class ImportTasksInteractor implements ImportTasksInputBoundary {
                     importKey(announcement.get(), candidate),
                     null,
                     announcement.get().getCourseCode()));
-        } catch (RuntimeException exception) {
+        }
+        catch (RuntimeException exception) {
             return outcome(candidate, ImportTasksOutputData.Status.FAILED);
         }
         return outcome(candidate, status(result));

@@ -1,19 +1,21 @@
 package use_case.import_tasks;
 
-import data_access.InMemoryAnnouncementCatalog;
-import entity.Announcement;
-import entity.Task;
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.net.URI;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+
 import org.junit.jupiter.api.Test;
+
+import data_access.InMemoryAnnouncementCatalog;
+import entity.Announcement;
+import entity.Task;
 import use_case.manage_task.ManageTaskOutputBoundary;
 import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskImportRequest;
 import use_case.manage_task.TaskImportResult;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class ImportTasksInteractorTest {
     private static final Announcement ANNOUNCEMENT = new Announcement(
@@ -39,7 +41,9 @@ class ImportTasksInteractorTest {
         @Override
         public TaskImportResult importTask(TaskImportRequest request) {
             this.request = request;
-            if (error != null) { throw error; }
+            if (error != null) {
+                throw error;
+            }
             return result;
         }
 
@@ -54,14 +58,18 @@ class ImportTasksInteractorTest {
         private Failure failure;
 
         @Override
-        public void present(ImportTasksOutputData output) { this.output = output; }
+                public void present(ImportTasksOutputData output) {
+            this.output = output;
+        }
 
         @Override
-        public void presentFailure(Failure failure) { this.failure = failure; }
+                public void presentFailure(Failure failure) {
+            this.failure = failure;
+        }
     }
 
     private static InMemoryAnnouncementCatalog catalogWith(Announcement... announcements) {
-        InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+        final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
         catalog.replaceAll(List.of(announcements));
         return catalog;
     }
@@ -73,8 +81,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void selectedCandidateIsMappedToUc1RequestWithStableImportKey() {
-        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
@@ -94,8 +102,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void alreadyExistingTaskIsReportedAsAlreadyExists() {
-        Handoff handoff = new Handoff(TaskImportResult.alreadyExists("task-1"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.alreadyExists("task-1"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
@@ -105,12 +113,12 @@ class ImportTasksInteractorTest {
 
     @Test
     void missingAnnouncementAndUndatedCandidateBothFailWithoutTouchingUc1() {
-        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
-        Capture output = new Capture();
-        ImportTasksInputData.Candidate missing = new ImportTasksInputData.Candidate(
+        final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        final Capture output = new Capture();
+        final ImportTasksInputData.Candidate missing = new ImportTasksInputData.Candidate(
                 "https://canvas.example.edu/courses/42/discussion_topics/99",
                 "Unknown", "2026-12-15", LocalDate.of(2026, 12, 15), null);
-        ImportTasksInputData.Candidate undated = new ImportTasksInputData.Candidate(
+        final ImportTasksInputData.Candidate undated = new ImportTasksInputData.Candidate(
                 ANNOUNCEMENT.getSourceUrl().toString(), "Soon", "", null, null);
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
@@ -123,8 +131,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void emptySelectionIsPresentedAsInvalidInput() {
-        Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.created("task-1"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
                 .execute(new ImportTasksInputData(List.of()));
@@ -136,8 +144,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void unexpectedUc1FailureBecomesAFailedOutcome() {
-        Handoff handoff = new Handoff(null, new RuntimeException("storage exploded"));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(null, new RuntimeException("storage exploded"));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));
@@ -147,8 +155,8 @@ class ImportTasksInteractorTest {
 
     @Test
     void uc1StorageFailureIsReportedAsFailedOutcome() {
-        Handoff handoff = new Handoff(TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR));
-        Capture output = new Capture();
+        final Handoff handoff = new Handoff(TaskImportResult.failed(ManageTaskOutputBoundary.Failure.STORAGE_ERROR));
+        final Capture output = new Capture();
 
         new ImportTasksInteractor(catalogWith(ANNOUNCEMENT), handoff, output)
                 .execute(new ImportTasksInputData(List.of(datedCandidate())));

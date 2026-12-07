@@ -1,15 +1,17 @@
 package interface_adapter.announcements;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+
 import org.junit.jupiter.api.Test;
+
 import use_case.announcements.AnnouncementsException;
 import use_case.announcements.AnnouncementsInputBoundary;
 import use_case.announcements.AnnouncementsInputData;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class AnnouncementsControllerTest {
     private static final class RecordingInteractor implements AnnouncementsInputBoundary {
@@ -32,9 +34,11 @@ class AnnouncementsControllerTest {
 
     @Test
     void rejectedSchedulingPresentsServiceBusyThroughTheCallback() {
-        RecordingInteractor interactor = new RecordingInteractor();
-        RecordingError error = new RecordingError();
-        Executor rejecting = command -> { throw new RejectedExecutionException("pool closed"); };
+        final RecordingInteractor interactor = new RecordingInteractor();
+        final RecordingError error = new RecordingError();
+        final Executor rejecting = command -> {
+            throw new RejectedExecutionException("pool closed");
+        };
 
         new AnnouncementsController(interactor, rejecting, error).load(42);
 
@@ -44,8 +48,8 @@ class AnnouncementsControllerTest {
 
     @Test
     void acceptedSchedulingRunsTheInteractorAndLeavesTheCallbackAlone() {
-        RecordingInteractor interactor = new RecordingInteractor();
-        RecordingError error = new RecordingError();
+        final RecordingInteractor interactor = new RecordingInteractor();
+        final RecordingError error = new RecordingError();
 
         new AnnouncementsController(interactor, Runnable::run, error).load(42);
 

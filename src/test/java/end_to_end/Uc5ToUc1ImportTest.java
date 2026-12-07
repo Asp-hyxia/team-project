@@ -1,5 +1,14 @@
 package end_to_end;
 
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.net.URI;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
 import data_access.InMemoryAnnouncementCatalog;
 import data_access.InMemoryTaskRepository;
 import entity.Announcement;
@@ -8,16 +17,9 @@ import interface_adapter.summarize_announcements.AnnouncementTaskImportControlle
 import interface_adapter.summarize_announcements.ImportTasksPresenter;
 import interface_adapter.summarize_announcements.ImportTasksViewModel;
 import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
-import java.net.URI;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.List;
-import org.junit.jupiter.api.Test;
 import use_case.import_tasks.ImportTasksInteractor;
 import use_case.manage_task.TaskHandoffInputBoundary;
 import use_case.manage_task.TaskHandoffInteractor;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class Uc5ToUc1ImportTest {
     private static final Announcement ANNOUNCEMENT = new Announcement(
@@ -32,10 +34,10 @@ class Uc5ToUc1ImportTest {
         private final AnnouncementTaskImportController controller;
 
         private Fixture() {
-            InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
+            final InMemoryAnnouncementCatalog catalog = new InMemoryAnnouncementCatalog();
             catalog.replaceAll(List.of(ANNOUNCEMENT));
-            TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
-            ImportTasksInteractor interactor = new ImportTasksInteractor(
+            final TaskHandoffInputBoundary uc1 = new TaskHandoffInteractor(repository);
+            final ImportTasksInteractor interactor = new ImportTasksInteractor(
                     catalog, uc1, new ImportTasksPresenter(model));
             controller = new AnnouncementTaskImportController(interactor, Runnable::run, failure -> { });
         }
@@ -49,7 +51,7 @@ class Uc5ToUc1ImportTest {
 
     @Test
     void selectedCandidateFlowsThroughUc5ImportUseCaseIntoUc1AndDeduplicates() {
-        Fixture fixture = new Fixture();
+        final Fixture fixture = new Fixture();
 
         fixture.controller.importSelected(List.of(datedCandidate()));
 
@@ -57,9 +59,9 @@ class Uc5ToUc1ImportTest {
         assertEquals(ImportTasksViewModel.Status.CREATED, fixture.model.getState().outcomes.get(0).status);
         assertEquals("Added 1, already in To-Do 0, failed 0.", fixture.model.getState().message);
 
-        List<Task> tasks = fixture.repository.findAll();
+        final List<Task> tasks = fixture.repository.findAll();
         assertEquals(1, tasks.size());
-        Task imported = tasks.get(0);
+        final Task imported = tasks.get(0);
         assertEquals("Submit project", imported.getTitle());
         assertEquals(LocalDate.of(2026, 12, 15), imported.getDueDate());
         assertNull(imported.getDueAt());
@@ -77,8 +79,8 @@ class Uc5ToUc1ImportTest {
 
     @Test
     void candidateWithoutDueDateIsRejectedByTheImportUseCase() {
-        Fixture fixture = new Fixture();
-        SummarizeAnnouncementsViewModel.DeadlineCandidate undated =
+        final Fixture fixture = new Fixture();
+        final SummarizeAnnouncementsViewModel.DeadlineCandidate undated =
                 new SummarizeAnnouncementsViewModel.DeadlineCandidate(
                         "Submit project", "", "Submit the project soon", null, null,
                         ANNOUNCEMENT.getSourceUrl().toString());

@@ -1,16 +1,18 @@
 package interface_adapter.summarize_announcements;
 
+import static org.junit.jupiter.api.Assertions.*;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+
 import org.junit.jupiter.api.Test;
+
 import use_case.import_tasks.ImportTasksInputBoundary;
 import use_case.import_tasks.ImportTasksInputData;
 import use_case.import_tasks.ImportTasksOutputBoundary;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class AnnouncementTaskImportControllerTest {
     private static final class RecordingInteractor implements ImportTasksInputBoundary {
@@ -40,9 +42,11 @@ class AnnouncementTaskImportControllerTest {
 
     @Test
     void rejectedSchedulingPresentsServiceBusyThroughTheCallback() {
-        RecordingInteractor interactor = new RecordingInteractor();
-        RecordingError error = new RecordingError();
-        Executor rejecting = command -> { throw new RejectedExecutionException("pool closed"); };
+        final RecordingInteractor interactor = new RecordingInteractor();
+        final RecordingError error = new RecordingError();
+        final Executor rejecting = command -> {
+            throw new RejectedExecutionException("pool closed");
+        };
 
         new AnnouncementTaskImportController(interactor, rejecting, error).importSelected(List.of(candidate()));
 
@@ -52,15 +56,15 @@ class AnnouncementTaskImportControllerTest {
 
     @Test
     void acceptedSchedulingMapsCandidatesIntoTheInputData() {
-        RecordingInteractor interactor = new RecordingInteractor();
-        RecordingError error = new RecordingError();
+        final RecordingInteractor interactor = new RecordingInteractor();
+        final RecordingError error = new RecordingError();
 
         new AnnouncementTaskImportController(interactor, Runnable::run, error)
                 .importSelected(List.of(candidate()));
 
         assertNull(error.failure);
         assertEquals(1, interactor.inputs.size());
-        ImportTasksInputData.Candidate mapped = interactor.inputs.get(0).candidates.get(0);
+        final ImportTasksInputData.Candidate mapped = interactor.inputs.get(0).candidates.get(0);
         assertEquals("https://canvas.example.edu/courses/42/discussion_topics/7", mapped.announcementUrl);
         assertEquals("Submit project", mapped.title);
         assertEquals("2026-12-15", mapped.due);

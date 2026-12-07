@@ -1,12 +1,13 @@
 package use_case.summarize_announcements;
 
-import entity.Announcement;
 import java.time.Clock;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.stream.Collectors;
+
+import entity.Announcement;
 import use_case.academic_analysis.AcademicAnalysisException;
 import use_case.academic_analysis.AnnouncementAnalysis;
 import use_case.announcements.AnnouncementCatalog;
@@ -45,16 +46,17 @@ public final class SummarizeAnnouncementsInteractor implements SummarizeAnnounce
             return;
         }
 
-        Announcement announcement = catalog.findBySourceUrl(input.announcementUrl).orElse(null);
+        final Announcement announcement = catalog.findBySourceUrl(input.announcementUrl).orElse(null);
         if (announcement == null) {
             presenter.presentFailure(SummarizeAnnouncementsException.Code.ANNOUNCEMENT_NOT_LOADED);
             return;
         }
 
-        AnnouncementAnalysis.Result result;
+        final AnnouncementAnalysis.Result result;
         try {
             result = analysis.analyze(announcement, zone);
-        } catch (AcademicAnalysisException exception) {
+        }
+        catch (AcademicAnalysisException exception) {
             presenter.presentFailure(exception.getCode() == AcademicAnalysisException.Code.MODEL_UNAVAILABLE
                     ? SummarizeAnnouncementsException.Code.SUMMARIZER_UNAVAILABLE
                     : SummarizeAnnouncementsException.Code.INVALID_RESPONSE);
@@ -66,8 +68,8 @@ public final class SummarizeAnnouncementsInteractor implements SummarizeAnnounce
             return;
         }
 
-        String sourceText = textExtractor.plainText(announcement.getContent()).toLowerCase(Locale.ROOT);
-        List<SummarizeAnnouncementsOutputData.Candidate> candidates =
+        final String sourceText = textExtractor.plainText(announcement.getContent()).toLowerCase(Locale.ROOT);
+        final List<SummarizeAnnouncementsOutputData.Candidate> candidates =
                 supportedWithExplicitDueDate(result.deadlineCandidates, sourceText);
         presenter.present(new SummarizeAnnouncementsOutputData(
                 announcement.getTitle(),
@@ -82,17 +84,21 @@ public final class SummarizeAnnouncementsInteractor implements SummarizeAnnounce
     private static List<SummarizeAnnouncementsOutputData.Candidate> supportedWithExplicitDueDate(
             List<AnnouncementAnalysis.Candidate> candidates, String sourceText) {
         return candidates.stream()
-                .filter(candidate -> candidate != null
+                .filter(candidate -> {
+                    return candidate != null
                         && candidate.title != null && !candidate.title.isBlank()
                         && candidate.due != null
                         && candidate.evidence != null && !candidate.evidence.isBlank()
-                        && sourceText.contains(candidate.evidence.strip().toLowerCase(Locale.ROOT)))
-                .map(candidate -> new SummarizeAnnouncementsOutputData.Candidate(
-                        candidate.title,
-                        candidate.due.toString(),
-                        candidate.evidence,
-                        candidate.due.dateTime == null ? candidate.due.date : null,
-                        candidate.due.dateTime == null ? null : candidate.due.dateTime.toInstant()))
+                        && sourceText.contains(candidate.evidence.strip().toLowerCase(Locale.ROOT));
+                })
+                .map(candidate -> {
+                    return new SummarizeAnnouncementsOutputData.Candidate(
+                            candidate.title,
+                            candidate.due.toString(),
+                            candidate.evidence,
+                            candidate.due.dateTime == null ? candidate.due.date : null,
+                            candidate.due.dateTime == null ? null : candidate.due.dateTime.toInstant());
+                })
                 .collect(Collectors.toList());
     }
 }

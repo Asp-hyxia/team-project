@@ -1,18 +1,12 @@
 package view;
 
-import interface_adapter.announcements.AnnouncementsController;
-import interface_adapter.announcements.AnnouncementsViewModel;
-import interface_adapter.find_resources.ResourcesViewModel;
-import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
-import interface_adapter.summarize_announcements.ImportTasksViewModel;
-import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
-import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -26,6 +20,14 @@ import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.table.DefaultTableModel;
+
+import interface_adapter.announcements.AnnouncementsController;
+import interface_adapter.announcements.AnnouncementsViewModel;
+import interface_adapter.find_resources.ResourcesViewModel;
+import interface_adapter.summarize_announcements.AnnouncementTaskImportController;
+import interface_adapter.summarize_announcements.ImportTasksViewModel;
+import interface_adapter.summarize_announcements.SummarizeAnnouncementsController;
+import interface_adapter.summarize_announcements.SummarizeAnnouncementsViewModel;
 
 /** Course selector and announcement list for UC5. */
 public final class AnnouncementsView extends JPanel {
@@ -44,7 +46,9 @@ public final class AnnouncementsView extends JPanel {
     private final JButton addSelectedTodos = new JButton("Add selected to To-Do");
     private final DefaultTableModel rows = new DefaultTableModel(
             new String[]{"Posted", "Announcement", "Potential To-Do"}, 0) {
-        @Override public boolean isCellEditable(int row, int column) { return false; }
+        @Override public boolean isCellEditable(int row, int column) {
+            return false;
+        }
     };
     private final JTable table = new JTable(rows);
     private List<AnnouncementsViewModel.Row> announcements = List.of();
@@ -65,10 +69,10 @@ public final class AnnouncementsView extends JPanel {
         this.summarizeController = summarizeController;
         this.summarizeModel = summarizeModel;
         this.taskImportController = taskImportController;
-        JButton refresh = new JButton("Load announcements");
-        JButton summarizeAll = new JButton("Summarize all");
-        JButton summarizeSelected = new JButton("Summarize selected");
-        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
+        final JButton refresh = new JButton("Load announcements");
+        final JButton summarizeAll = new JButton("Summarize all");
+        final JButton summarizeSelected = new JButton("Summarize selected");
+        final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING));
         controls.add(new JLabel("Course:"));
         controls.add(coursePicker);
         controls.add(refresh);
@@ -79,31 +83,33 @@ public final class AnnouncementsView extends JPanel {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
 
-        int postedWidth =
+        final int postedWidth =
                 table.getFontMetrics(table.getFont()).stringWidth("0000-00-00 00:00") + 16;
 
-        var columns = table.getColumnModel();
+        final var columns = table.getColumnModel();
         columns.getColumn(0).setMinWidth(postedWidth);
         columns.getColumn(0).setMaxWidth(postedWidth);
         columns.getColumn(0).setPreferredWidth(postedWidth);
 
-        columns.getColumn(1).setPreferredWidth(280); // Announcement
-        columns.getColumn(2).setPreferredWidth(500); // Potential To-Do
+        // Announcement
+        columns.getColumn(1).setPreferredWidth(280);
+        // Potential To-Do
+        columns.getColumn(2).setPreferredWidth(500);
         details.setEditable(false);
         details.setLineWrap(true);
         details.setWrapStyleWord(true);
         analysisOutput.setEditable(false);
         analysisOutput.setLineWrap(true);
         analysisOutput.setWrapStyleWord(true);
-        javax.swing.JTabbedPane detailTabs = new javax.swing.JTabbedPane();
+        final javax.swing.JTabbedPane detailTabs = new javax.swing.JTabbedPane();
         detailTabs.addTab("Announcement", new JScrollPane(details));
         detailTabs.addTab("Summary and suggestions", new JScrollPane(analysisOutput));
         potentialTodos.setLayout(new BoxLayout(potentialTodos, BoxLayout.Y_AXIS));
-        JPanel potentialTodoTab = new JPanel(new BorderLayout(6, 6));
+        final JPanel potentialTodoTab = new JPanel(new BorderLayout(6, 6));
         potentialTodoTab.add(new JScrollPane(potentialTodos), BorderLayout.CENTER);
         potentialTodoTab.add(addSelectedTodos, BorderLayout.SOUTH);
         detailTabs.addTab("Potential To-Do", potentialTodoTab);
-        JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
+        final JSplitPane content = new JSplitPane(JSplitPane.VERTICAL_SPLIT,
                 new JScrollPane(table), detailTabs);
         content.setResizeWeight(0.55);
         add(content, BorderLayout.CENTER);
@@ -122,12 +128,12 @@ public final class AnnouncementsView extends JPanel {
             summarizeController.summarizeAll(announcementUrls());
         });
         summarizeSelected.addActionListener(event -> {
-            int selected = table.getSelectedRow();
+            final int selected = table.getSelectedRow();
             if (selected < 0) {
                 status.setText("Select an announcement to summarize.");
                 return;
             }
-            int modelRow = table.convertRowIndexToModel(selected);
+            final int modelRow = table.convertRowIndexToModel(selected);
             analysisOutput.setText("");
             clearPotentialTodos();
             detailTabs.setSelectedIndex(1);
@@ -136,29 +142,39 @@ public final class AnnouncementsView extends JPanel {
         });
         addSelectedTodos.addActionListener(event -> addSelectedToDoItems());
         coursePicker.addActionListener(event -> {
-            if (!updatingCourses) { loadSelectedCourse(); }
+            if (!updatingCourses) {
+                loadSelectedCourse();
+            }
         });
         table.getSelectionModel().addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) { showSelectedAnnouncement(); }
+            if (!event.getValueIsAdjusting()) {
+                showSelectedAnnouncement();
+            }
         });
         courses.addListener(event -> SwingUtilities.invokeLater(this::refreshCourses));
-        summarizeModel.addListener(event -> SwingUtilities.invokeLater(
-                () -> renderAnalysis((SummarizeAnnouncementsViewModel.State) event.getNewValue())));
-        announcementsModel.addListener(event -> SwingUtilities.invokeLater(
-                () -> render((AnnouncementsViewModel.State) event.getNewValue())));
-        importModel.addListener(event -> SwingUtilities.invokeLater(
-                () -> renderImport((ImportTasksViewModel.State) event.getNewValue())));
+        summarizeModel.addListener(event -> {
+            SwingUtilities.invokeLater(
+                    () -> renderAnalysis((SummarizeAnnouncementsViewModel.State) event.getNewValue()));
+        });
+        announcementsModel.addListener(event -> {
+            SwingUtilities.invokeLater(() -> render((AnnouncementsViewModel.State) event.getNewValue()));
+        });
+        importModel.addListener(event -> {
+            SwingUtilities.invokeLater(() -> renderImport((ImportTasksViewModel.State) event.getNewValue()));
+        });
         refreshCourses();
     }
 
     private void refreshCourses() {
-        long selectedId = coursePicker.getSelectedItem() instanceof ResourcesViewModel.CourseOption
+        final long selectedId = coursePicker.getSelectedItem() instanceof ResourcesViewModel.CourseOption
                 ? ((ResourcesViewModel.CourseOption) coursePicker.getSelectedItem()).id : -1;
         updatingCourses = true;
         coursePicker.removeAllItems();
         for (ResourcesViewModel.CourseOption course : courses.getState().courses) {
             coursePicker.addItem(course);
-            if (course.id == selectedId) { coursePicker.setSelectedItem(course); }
+            if (course.id == selectedId) {
+                coursePicker.setSelectedItem(course);
+            }
         }
         updatingCourses = false;
         if (coursePicker.getItemCount() == 0) {
@@ -167,7 +183,7 @@ public final class AnnouncementsView extends JPanel {
     }
 
     private void loadSelectedCourse() {
-        Object selected = coursePicker.getSelectedItem();
+        final Object selected = coursePicker.getSelectedItem();
         if (selected instanceof ResourcesViewModel.CourseOption) {
             controller.load(((ResourcesViewModel.CourseOption) selected).id);
         }
@@ -186,13 +202,18 @@ public final class AnnouncementsView extends JPanel {
             rows.addRow(new Object[]{row.posted, row.title,
                     taskMarkers.getOrDefault(row.url, "Not analyzed")});
         }
-        if (!announcements.isEmpty()) { table.setRowSelectionInterval(0, 0); }
+        if (!announcements.isEmpty()) {
+            table.setRowSelectionInterval(0, 0);
+        }
     }
 
     private void showSelectedAnnouncement() {
-        int selected = table.getSelectedRow();
-        if (selected < 0 || selected >= announcements.size()) { details.setText(""); return; }
-        AnnouncementsViewModel.Row row = announcements.get(selected);
+        final int selected = table.getSelectedRow();
+        if (selected < 0 || selected >= announcements.size()) {
+            details.setText("");
+            return;
+        }
+        final AnnouncementsViewModel.Row row = announcements.get(selected);
         details.setText(row.title + "\n\n" + row.plainText + "\n\nCanvas source: " + row.url);
         details.setCaretPosition(0);
     }
@@ -200,11 +221,13 @@ public final class AnnouncementsView extends JPanel {
     private void renderAnalysis(SummarizeAnnouncementsViewModel.State state) {
         addDeadlineCandidates(state);
         if (!state.rows.isEmpty()) {
-            String url = state.rows.get(0).url;
-            String marker = state.deadlineCandidates.isEmpty() ? "No potential To-Do found"
-                    : "Yes: " + state.deadlineCandidates.stream().map(candidate -> candidate.due.isBlank()
-                                                                    ? candidate.title
-                                                                    : candidate.title + " — " + candidate.due)
+            final String url = state.rows.get(0).url;
+            final String marker = state.deadlineCandidates.isEmpty() ? "No potential To-Do found"
+                    : "Yes: " + state.deadlineCandidates.stream().map(candidate -> {
+                        return candidate.due.isBlank()
+                                ? candidate.title
+                                : candidate.title + " — " + candidate.due;
+                    })
                             .collect(Collectors.joining("; "));
             taskMarkers.put(url, marker);
             for (int row = 0; row < announcements.size(); row++) {
@@ -214,15 +237,27 @@ public final class AnnouncementsView extends JPanel {
                 }
             }
         }
-        StringBuilder text = new StringBuilder();
-        if (!state.rows.isEmpty()) { text.append(state.rows.get(0).title).append("\n"); }
-        if (!state.message.isBlank()) { text.append(state.message).append("\n"); }
-        if (!state.summary.isBlank()) { text.append("\nSummary\n").append(state.summary).append("\n"); }
+        final StringBuilder text = new StringBuilder();
+        if (!state.rows.isEmpty()) {
+            text.append(state.rows.get(0).title).append("\n");
+        }
+        if (!state.message.isBlank()) {
+            text.append(state.message).append("\n");
+        }
+        if (!state.summary.isBlank()) {
+            text.append("\nSummary\n").append(state.summary).append("\n");
+        }
         appendDeadlineCandidates(text, state.deadlineCandidates);
-        if (!state.retrievalNote.isBlank()) { text.append("\n").append(state.retrievalNote); }
+        if (!state.retrievalNote.isBlank()) {
+            text.append("\n").append(state.retrievalNote);
+        }
         if (text.length() > 0) {
-            if (analysisOutput.getText().isBlank()) { analysisOutput.setText(text.toString()); }
-            else { analysisOutput.append("\n\n--------------------\n\n" + text); }
+            if (analysisOutput.getText().isBlank()) {
+                analysisOutput.setText(text.toString());
+            }
+            else {
+                analysisOutput.append("\n\n--------------------\n\n" + text);
+            }
             analysisOutput.setCaretPosition(0);
         }
     }
@@ -230,22 +265,33 @@ public final class AnnouncementsView extends JPanel {
     private static void appendDeadlineCandidates(StringBuilder text,
             List<SummarizeAnnouncementsViewModel.DeadlineCandidate> candidates) {
         text.append("\nPotential To-Do\n");
-        if (candidates.isEmpty()) { text.append("(none)\n"); return; }
+        if (candidates.isEmpty()) {
+            text.append("(none)\n");
+            return;
+        }
         for (SummarizeAnnouncementsViewModel.DeadlineCandidate candidate : candidates) {
             text.append("• ").append(candidate.title);
-            if (!candidate.due.isBlank()) { text.append(" — ").append(candidate.due); }
+            if (!candidate.due.isBlank()) {
+                text.append(" — ").append(candidate.due);
+            }
             text.append("\nEvidence: ").append(candidate.evidence).append("\n");
         }
     }
 
     private void addDeadlineCandidates(SummarizeAnnouncementsViewModel.State state) {
-        if (state.rows.isEmpty() || state.deadlineCandidates.isEmpty()) { return; }
+        if (state.rows.isEmpty() || state.deadlineCandidates.isEmpty()) {
+            return;
+        }
         for (SummarizeAnnouncementsViewModel.DeadlineCandidate candidate : state.deadlineCandidates) {
-            if (candidate.dueDate == null && candidate.dueAt == null) { continue; }
-            String key = candidate.sourceUrl + "|" + candidate.title + "|" + candidate.due;
-            if (importCandidates.containsKey(key)) { continue; }
-            String label = candidate.title + " — " + candidate.due;
-            JCheckBox checkBox = new JCheckBox(label);
+            if (candidate.dueDate == null && candidate.dueAt == null) {
+                continue;
+            }
+            final String key = candidate.sourceUrl + "|" + candidate.title + "|" + candidate.due;
+            if (importCandidates.containsKey(key)) {
+                continue;
+            }
+            final String label = candidate.title + " — " + candidate.due;
+            final JCheckBox checkBox = new JCheckBox(label);
             checkBox.setToolTipText("Evidence: " + candidate.evidence);
             importCandidates.put(key, new PendingImport(candidate, checkBox));
             potentialTodos.add(checkBox);
@@ -262,7 +308,7 @@ public final class AnnouncementsView extends JPanel {
     }
 
     private void addSelectedToDoItems() {
-        List<SummarizeAnnouncementsViewModel.DeadlineCandidate> selected = importCandidates.values().stream()
+        final List<SummarizeAnnouncementsViewModel.DeadlineCandidate> selected = importCandidates.values().stream()
                 .filter(pending -> pending.checkBox.isSelected() && pending.checkBox.isEnabled())
                 .map(pending -> pending.candidate)
                 .collect(Collectors.toList());
@@ -276,14 +322,19 @@ public final class AnnouncementsView extends JPanel {
     }
 
     private void renderImport(ImportTasksViewModel.State state) {
-        if (!state.message.isBlank()) { status.setText(state.message); }
+        if (!state.message.isBlank()) {
+            status.setText(state.message);
+        }
         for (ImportTasksViewModel.Outcome outcome : state.outcomes) {
-            PendingImport pending = findImport(outcome);
-            if (pending == null || !pending.checkBox.isEnabled()) { continue; }
+            final PendingImport pending = findImport(outcome);
+            if (pending == null || !pending.checkBox.isEnabled()) {
+                continue;
+            }
             if (outcome.status == ImportTasksViewModel.Status.CREATED) {
                 pending.checkBox.setText("Added: " + pending.checkBox.getText());
                 pending.checkBox.setEnabled(false);
-            } else if (outcome.status == ImportTasksViewModel.Status.ALREADY_EXISTS) {
+            }
+            else if (outcome.status == ImportTasksViewModel.Status.ALREADY_EXISTS) {
                 pending.checkBox.setText("Already in To-Do: " + pending.checkBox.getText());
                 pending.checkBox.setEnabled(false);
             }
@@ -293,9 +344,11 @@ public final class AnnouncementsView extends JPanel {
 
     private PendingImport findImport(ImportTasksViewModel.Outcome outcome) {
         return importCandidates.values().stream()
-                .filter(pending -> pending.candidate.sourceUrl.equals(outcome.announcementUrl)
+                .filter(pending -> {
+                    return pending.candidate.sourceUrl.equals(outcome.announcementUrl)
                         && pending.candidate.title.equals(outcome.title)
-                        && pending.candidate.due.equals(outcome.due))
+                        && pending.candidate.due.equals(outcome.due);
+                })
                 .findFirst().orElse(null);
     }
 

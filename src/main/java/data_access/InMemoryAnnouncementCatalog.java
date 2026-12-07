@@ -1,11 +1,12 @@
 package data_access;
 
-import entity.Announcement;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+import entity.Announcement;
 import use_case.announcements.AnnouncementCatalog;
 
 /** In-memory catalog of the announcements loaded for the current course. */
