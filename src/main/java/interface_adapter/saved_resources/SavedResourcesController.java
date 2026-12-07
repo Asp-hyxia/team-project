@@ -2,18 +2,13 @@ package interface_adapter.saved_resources;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 import use_case.saved_resources.RemoveSavedResourceInputBoundary;
-import use_case.saved_resources.RemoveSavedResourceOutputBoundary;
-import use_case.saved_resources.RemoveSavedResourceOutputData;
 import use_case.saved_resources.UpdateSavedNoteInputBoundary;
 import use_case.saved_resources.UpdateSavedNoteInputData;
-import use_case.saved_resources.UpdateSavedNoteOutputBoundary;
-import use_case.saved_resources.UpdateSavedNoteOutputData;
 import use_case.saved_resources.ViewSavedResourcesInputBoundary;
 import use_case.saved_resources.ViewSavedResourcesInputData;
-import use_case.saved_resources.ViewSavedResourcesOutputBoundary;
-import use_case.saved_resources.ViewSavedResourcesOutputData;
 
 /**
  * Runs UC4 Saved view actions off the Event Dispatch Thread.
@@ -23,23 +18,23 @@ public final class SavedResourcesController {
     private final RemoveSavedResourceInputBoundary removeInteractor;
     private final UpdateSavedNoteInputBoundary noteInteractor;
     private final Executor worker;
-    private final ViewSavedResourcesOutputBoundary viewOutput;
-    private final RemoveSavedResourceOutputBoundary removeOutput;
-    private final UpdateSavedNoteOutputBoundary noteOutput;
+    private final Runnable onSearchRejected;
+    private final Consumer<String> onRemoveRejected;
+    private final Consumer<String> onNoteRejected;
 
     public SavedResourcesController(ViewSavedResourcesInputBoundary viewInteractor,
                                     RemoveSavedResourceInputBoundary removeInteractor,
                                     UpdateSavedNoteInputBoundary noteInteractor,
-                                    Executor worker, ViewSavedResourcesOutputBoundary viewOutput,
-                                    RemoveSavedResourceOutputBoundary removeOutput,
-                                    UpdateSavedNoteOutputBoundary noteOutput) {
+                                    Executor worker, Runnable onSearchRejected,
+                                    Consumer<String> onRemoveRejected,
+                                    Consumer<String> onNoteRejected) {
         this.viewInteractor = viewInteractor;
         this.removeInteractor = removeInteractor;
         this.noteInteractor = noteInteractor;
         this.worker = worker;
-        this.viewOutput = viewOutput;
-        this.removeOutput = removeOutput;
-        this.noteOutput = noteOutput;
+        this.onSearchRejected = onSearchRejected;
+        this.onRemoveRejected = onRemoveRejected;
+        this.onNoteRejected = onNoteRejected;
     }
 
     /**
@@ -48,9 +43,7 @@ public final class SavedResourcesController {
      * @param query the title search text
      */
     public void search(String query) {
-        submit(() -> viewInteractor.execute(new ViewSavedResourcesInputData(query)), () -> {
-            viewOutput.present(ViewSavedResourcesOutputData.failure("Saved resources could not be loaded."));
-        });
+        submit(() -> viewInteractor.execute(new ViewSavedResourcesInputData(query)), onSearchRejected);
     }
 
     /**
@@ -59,10 +52,7 @@ public final class SavedResourcesController {
      * @param id the saved resource ID
      */
     public void remove(String id) {
-        submit(() -> removeInteractor.execute(id), () -> {
-            removeOutput.present(new RemoveSavedResourceOutputData(id, false,
-                "The saved resource could not be removed."));
-        });
+        submit(() -> removeInteractor.execute(id), () -> onRemoveRejected.accept(id));
     }
 
     /**
@@ -72,9 +62,7 @@ public final class SavedResourcesController {
      * @param note the new note text
      */
     public void updateNote(String id, String note) {
-        submit(() -> noteInteractor.execute(new UpdateSavedNoteInputData(id, note)), () -> {
-            noteOutput.present(UpdateSavedNoteOutputData.failure(id, "The note could not be saved."));
-        });
+        submit(() -> noteInteractor.execute(new UpdateSavedNoteInputData(id, note)), () -> onNoteRejected.accept(id));
     }
 
     private void submit(Runnable task, Runnable rejected) {

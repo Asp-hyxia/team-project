@@ -1,4 +1,4 @@
-package interface_adapter.summarize_announcements;
+package interface_adapter.import_tasks;
 
 import java.beans.PropertyChangeListener;
 import java.beans.PropertyChangeSupport;

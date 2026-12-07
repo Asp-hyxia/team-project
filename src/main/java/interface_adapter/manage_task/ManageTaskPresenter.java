@@ -32,6 +32,14 @@ public final class ManageTaskPresenter implements ManageTaskOutputBoundary {
         model.setState(new ManageTaskViewModel.State(rows, message(output.outcome)));
     }
 
+    public void invalidInput() {
+        presentFailure(Failure.INVALID_INPUT);
+    }
+
+    public void storageFailure() {
+        presentFailure(Failure.STORAGE_ERROR);
+    }
+
     @Override
     public void presentFailure(Failure reason) {
         String message;

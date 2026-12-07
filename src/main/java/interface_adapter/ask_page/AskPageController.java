@@ -6,19 +6,19 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import use_case.ask_page.AskPageException;
 import use_case.ask_page.AskPageInputBoundary;
 import use_case.ask_page.AskPageInputData;
-import use_case.ask_page.AskPageOutputBoundary;
+import java.util.function.Consumer;
 
 /** Runs service work off the UI thread and reports scheduling/execution failures. */
 public final class AskPageController {
     private final AskPageInputBoundary interactor;
     private final Executor worker;
-    private final AskPageOutputBoundary output;
+    private final Consumer<AskPageException.Code> onFailure;
     private final AtomicBoolean running = new AtomicBoolean();
 
-    public AskPageController(AskPageInputBoundary interactor, Executor worker, AskPageOutputBoundary output) {
+    public AskPageController(AskPageInputBoundary interactor, Executor worker, Consumer<AskPageException.Code> onFailure) {
         this.interactor = interactor;
         this.worker = worker;
-        this.output = output;
+        this.onFailure = onFailure;
     }
 
     public void ask(long courseId, String slug, String question) {
@@ -28,14 +28,14 @@ public final class AskPageController {
             worker.execute(() -> {
                 try { interactor.execute(input); }
                 catch (RuntimeException exception) {
-                    output.presentFailure(AskPageException.Code.UNEXPECTED_FAILURE);
+                    onFailure.accept(AskPageException.Code.UNEXPECTED_FAILURE);
                 }
                 finally { running.set(false); }
             });
         }
         catch (RejectedExecutionException exception) {
             running.set(false);
-            output.presentFailure(AskPageException.Code.SERVICE_BUSY);
+            onFailure.accept(AskPageException.Code.SERVICE_BUSY);
         }
     }
 }

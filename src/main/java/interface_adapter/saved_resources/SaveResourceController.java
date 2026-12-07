@@ -6,8 +6,8 @@ import java.util.concurrent.RejectedExecutionException;
 
 import use_case.saved_resources.SaveResourceInputBoundary;
 import use_case.saved_resources.SaveResourceInputData;
-import use_case.saved_resources.SaveResourceOutputBoundary;
-import use_case.saved_resources.SaveResourceOutputData;
+import java.util.function.Consumer;
+
 
 /**
  * Converts UI values into Save Resource input data and schedules the use case.
@@ -15,15 +15,15 @@ import use_case.saved_resources.SaveResourceOutputData;
 public final class SaveResourceController {
     private final SaveResourceInputBoundary interactor;
     private final Executor worker;
-    private final SaveResourceOutputBoundary output;
+    private final Consumer<String> onFailure;
 
     public SaveResourceController(
         SaveResourceInputBoundary interactor,
         Executor worker,
-        SaveResourceOutputBoundary output) {
+        Consumer<String> onFailure) {
         this.interactor = interactor;
         this.worker = worker;
-        this.output = output;
+        this.onFailure = onFailure;
     }
 
     /**
@@ -39,14 +39,14 @@ public final class SaveResourceController {
             worker.execute(() -> saveNow(title, sourceUrl, courseId, courseName));
         }
         catch (RejectedExecutionException exception) {
-            output.present(SaveResourceOutputData.failure("The resource could not be saved."));
+            onFailure.accept("The resource could not be saved.");
         }
     }
 
     private void saveNow(String title, String sourceUrl, Long courseId, String courseName) {
         try {
             if (sourceUrl == null) {
-                output.present(SaveResourceOutputData.failure("The resource URL is required."));
+                onFailure.accept("The resource URL is required.");
             }
             else {
                 final URI url = URI.create(sourceUrl);
@@ -54,10 +54,10 @@ public final class SaveResourceController {
             }
         }
         catch (IllegalArgumentException exception) {
-            output.present(SaveResourceOutputData.failure("The resource URL is invalid."));
+            onFailure.accept("The resource URL is invalid.");
         }
         catch (RuntimeException exception) {
-            output.present(SaveResourceOutputData.failure("The resource could not be saved."));
+            onFailure.accept("The resource could not be saved.");
         }
     }
 }

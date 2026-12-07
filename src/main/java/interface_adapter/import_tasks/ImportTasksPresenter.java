@@ -1,4 +1,4 @@
-package interface_adapter.summarize_announcements;
+package interface_adapter.import_tasks;
 
 import java.util.List;
 import java.util.Objects;
@@ -12,6 +12,10 @@ public final class ImportTasksPresenter implements ImportTasksOutputBoundary {
 
     public ImportTasksPresenter(ImportTasksViewModel model) {
         this.model = Objects.requireNonNull(model);
+    }
+
+    public void schedulingRejected() {
+        presentFailure(Failure.SERVICE_BUSY);
     }
 
     @Override
